@@ -1,0 +1,13 @@
+# Only Postgres runs in Docker; the API and worker run natively so they can use the Mac GPU and the `claude` CLI.
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: reel
+      POSTGRES_PASSWORD: reel
+      POSTGRES_DB: reel
+    ports: ["127.0.0.1:5434:5432"]
+    volumes: [reeldb:/var/lib/postgresql/data]
+volumes:
+  reeldb:

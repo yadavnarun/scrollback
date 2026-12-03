@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build && npm run build:firefox
+
+  backend:
+    # Apple Silicon runner: the pipeline targets macOS (MLX Whisper, MPS).
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg and Postgres 17
+        run: brew install ffmpeg postgresql@17
+      - name: Build pgvector and start Postgres on :5433
+        run: |
+          PG="$(brew --prefix postgresql@17)/bin"
+          echo "$PG" >> "$GITHUB_PATH"
+          git clone --depth 1 --branch v0.8.0 https://github.com/pgvector/pgvector.git "$RUNNER_TEMP/pgvector"
+          make -C "$RUNNER_TEMP/pgvector" PG_CONFIG="$PG/pg_config"
+          make -C "$RUNNER_TEMP/pgvector" PG_CONFIG="$PG/pg_config" install
+          "$PG/initdb" -D "$RUNNER_TEMP/pg" -U reel --auth=trust
+          "$PG/pg_ctl" -D "$RUNNER_TEMP/pg" -o "-p 5433" -l "$RUNNER_TEMP/pg.log" start
+          "$PG/createdb" -p 5433 -U reel reel
+      - uses: astral-sh/setup-uv@v5
+      - name: Install backend
+        working-directory: backend
+        run: uv sync --frozen
+      - name: Test (fast suite; real-model tests are marked slow)
+        working-directory: backend
+        run: uv run pytest -q -m "not slow"

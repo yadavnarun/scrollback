@@ -1,0 +1,117 @@
+from datetime import datetime, timedelta, timezone
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.auth import require_auth
+from app.db import get_session
+from app.models import Event, Insight, Reel, ReviewCard
+from app.learning import record  # self-learning signals
+from app.review import _local_midnight, due_today, ensure_card, preview, schedule
+
+router = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
+REGRADE_GUARD = timedelta(seconds=60)  # a card graded again this soon is a double tap / retry, not a new review
+
+
+def _card_out(c: ReviewCard) -> dict:
+    r = c.insight.reel
+    return {"id": c.id, "question": c.insight.question, "answer": c.insight.answer, "insight": c.insight.text,
+            "reel_id": r.id, "reel_title": r.title or r.source_title, "kind": r.kind,
+            "thumb_url": f"/media/{r.id}/thumb" if r.thumb_path else None, "reps": c.reps,
+            "interval_days": c.interval_days or 0, "ease": c.ease or 2.5,
+            "at_s": c.insight.at_s, "insight_kind": c.insight.kind, "has_video": bool(r.video_path), "url": r.url,
+            # days until the card comes back for each grade (FSRS) — the button labels
+            "next_intervals": preview(c)}
+
+
+@router.get("/review/today")
+def today(limit: int = 5, session: Session = Depends(get_session)):
+    limit = max(1, min(limit, 20))
+    cards = due_today(session, limit)
+    midnight = _local_midnight()
+    reviewed = session.scalar(select(func.count()).select_from(ReviewCard)
+                              .where(ReviewCard.last_reviewed_at >= midnight)) or 0
+    # Earliest card due after today's batch, for the "next recall" line on the finish screen.
+    active = (select(func.min(ReviewCard.due_at)).join(Insight).join(Reel)
+              .where(ReviewCard.suspended.is_(False), Reel.status == "ready", Insight.question.is_not(None),
+                     ReviewCard.id.not_in([c.id for c in cards] or [-1])))
+    next_due = session.scalar(active)
+    if next_due is not None:
+        # Every card due today is in this batch unless the daily limit cut it off, so a leftover card due before
+        # tomorrow waits for tomorrow's batch: never report a time in the past (or later today).
+        next_due = max(next_due, midnight + timedelta(days=1))
+    return {"cards": [_card_out(c) for c in cards], "reviewed_today": reviewed, "daily_limit": limit,
+            "next_due_at": next_due.isoformat() if next_due else None}
+
+
+class Grade(BaseModel):
+    grade: Literal["forgot", "fuzzy", "good"]
+
+
+@router.post("/review/{card_id}")
+def grade(card_id: int, body: Grade, session: Session = Depends(get_session)):
+    card = session.get(ReviewCard, card_id, with_for_update=True)  # two taps at once: the second waits, then no-ops
+    if card is None:
+        raise HTTPException(status_code=404, detail="Card not found")
+    last = card.last_reviewed_at
+    if last is not None and datetime.now(timezone.utc) - _aware(last) < REGRADE_GUARD:
+        prev = session.scalar(select(Event).where(Event.kind == "recall_grade", Event.insight_id == card.insight_id)
+                              .order_by(Event.id.desc()).limit(1))
+        if prev is None or prev.data.get("grade") == body.grade or not prev.data.get("before"):
+            # A double tap or a client retry of a grade that already landed: keep the schedule it set.
+            return {"id": card.id, "due_at": card.due_at.isoformat(), "interval_days": card.interval_days, "duplicate": True}
+        # A different grade right after (undo, then re-grade): replace the last review instead of stacking a second one.
+        _restore(card, prev.data["before"])
+        session.delete(prev)
+    before = _snapshot(card)
+    schedule(card, body.grade)
+    record(session, "recall_grade", reel_id=card.insight.reel_id, insight_id=card.insight_id, grade=body.grade, reps=card.reps,
+           before=before)
+    session.commit()
+    return {"id": card.id, "due_at": card.due_at.isoformat(), "interval_days": card.interval_days, "duplicate": False}
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+class Toggle(BaseModel):
+    on: bool
+
+
+@router.post("/insights/{insight_id}/recall")
+def toggle_recall(insight_id: int, body: Toggle, session: Session = Depends(get_session)):
+    ins = session.get(Insight, insight_id)
+    if ins is None:
+        raise HTTPException(status_code=404, detail="Insight not found")
+    if body.on:
+        if not ins.question:
+            ins.question, ins.answer = "What do you remember about this?", ins.text
+        ensure_card(ins)
+    elif ins.card is not None:
+        ins.card.suspended = True
+    record(session, "recall_on" if body.on else "recall_off", reel_id=ins.reel_id, insight_id=ins.id, text=ins.text)
+    session.commit()
+    return {"id": ins.id, "in_recall": bool(ins.card and not ins.card.suspended)}
+
+
+_SNAP = ("due_at", "interval_days", "ease", "reps", "lapses", "last_reviewed_at", "stability", "difficulty", "state", "step")
+
+
+def _snapshot(card: ReviewCard) -> dict:
+    """The card's schedule before a grade, JSON-safe, so a quick re-grade can replace that grade."""
+    out = {}
+    for f in _SNAP:
+        v = getattr(card, f, None)
+        out[f] = v.isoformat() if isinstance(v, datetime) else v
+    return out
+
+
+def _restore(card: ReviewCard, snap: dict) -> None:
+    for f, v in snap.items():
+        if f in ("due_at", "last_reviewed_at") and isinstance(v, str):
+            v = datetime.fromisoformat(v)
+        setattr(card, f, v)

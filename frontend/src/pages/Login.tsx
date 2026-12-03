@@ -1,0 +1,70 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { KeyRound } from "lucide-react";
+import { errorText, Logo } from "../components/kit";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { api, ApiError } from "../lib/api";
+
+/** Only in-app paths: one leading "/", not "//host" or "/\host" (which browsers treat as another site). */
+const safeNext = (next: string | null): string => (next && /^\/(?![/\\])/.test(next) ? next : "/");
+
+export default function Login() {
+  const [token, setToken] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [params] = useSearchParams();
+  const nav = useNavigate();
+  const input = useRef<HTMLInputElement>(null);
+  const next = safeNext(params.get("next"));
+
+  // Already signed in on this device (a bookmarked /login, Back after signing in): go straight on.
+  useEffect(() => {
+    let alive = true;
+    api.me().then(() => { if (alive) nav(next, { replace: true }); }).catch(() => { /* signed out: stay */ });
+    return () => { alive = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try {
+      await api.login(token.trim());
+      nav(next, { replace: true });
+    } catch (err) {
+      // a wrong code comes back as a 4xx with the server's own (human) wording; anything else gets the house copy
+      setError(err instanceof ApiError && err.status < 500 ? err.message : errorText(err) ?? "Couldn't sign in.");
+      setBusy(false);
+      requestAnimationFrame(() => { input.current?.focus(); input.current?.select(); });
+      return;
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="grid min-h-[calc(100dvh-32px)] place-items-center pt-[env(safe-area-inset-top)]">
+      <div className="w-full max-w-[380px] py-10">
+        <h1 className="animate-rise"><Logo size="lg" /><span className="sr-only"> — sign in</span></h1>
+        <p className="mt-7 animate-rise font-serif text-[22px] leading-[31px] font-normal tracking-[-0.01em] text-foreground text-pretty [animation-delay:60ms]">
+          Everything you saved from your feeds, understood and handed back when it matters.
+        </p>
+
+        <form onSubmit={submit} className="mt-10 animate-rise [animation-delay:120ms]">
+          <label htmlFor="code" className="mb-2 block text-sm font-semibold text-foreground">Access code</label>
+          <div className="relative">
+            <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-subtle-foreground" />
+            <Input ref={input} id="code" type="password" autoComplete="current-password" placeholder="The code from your Mac" className="pl-11"
+              value={token} onChange={(e) => setToken(e.target.value)} autoFocus
+              aria-invalid={!!error || undefined} aria-describedby={error ? "code-err" : "code-help"} />
+          </div>
+          {error
+            ? <p id="code-err" role="alert" className="mt-2 text-sm font-medium text-destructive">{error}</p>
+            : <p id="code-help" className="mt-2 text-meta text-muted-foreground">You only need to do this once on this device.</p>}
+          <Button size="lg" className="mt-6 w-full" disabled={!token || busy}>{busy ? "Checking…" : "Sign in"}</Button>
+        </form>
+
+        <p className="mt-10 text-center text-meta text-subtle-foreground">Your library lives on your Mac. This just proves it's you.</p>
+      </div>
+    </div>
+  );
+}

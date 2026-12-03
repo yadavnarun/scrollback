@@ -1,0 +1,246 @@
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Protocol
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import Creator, MetricsSnapshot, Reel
+from app.storage import Storage
+
+BLOCKED_HINTS = ("login", "rate-limit", "rate limit", "cookies", "401", "403", "checkpoint", "not available")
+
+
+class DownloadFailed(Exception):
+    """A download that didn't work. The message is shown to the owner, so it must be plain and actionable; put
+    library/OS error text in `detail` (kept in reels.error_detail and the logs)."""
+
+    def __init__(self, message: str, detail: str | None = None):
+        super().__init__(message)
+        self.detail = detail
+
+
+class DownloadBlocked(DownloadFailed):
+    pass
+
+
+class TemporaryFailure(DownloadFailed):
+    """Rate limit or a server hiccup — worth retrying automatically later."""
+
+
+@dataclass
+class DownloadResult:
+    video_path: Path | None
+    caption: str | None = None
+    title: str | None = None
+    body_text: str | None = None
+    image_paths: list[Path] = field(default_factory=list)
+    captions: list[dict] | None = None  # creator-made subtitles as [{start, end, text}]
+    captions_lang: str | None = None
+    uploader_handle: str | None = None
+    uploader_name: str | None = None
+    posted_at: datetime | None = None
+    duration_s: float | None = None
+    view_count: int | None = None
+    like_count: int | None = None
+    comment_count: int | None = None
+    raw: dict = field(default_factory=dict)
+
+
+class Downloader(Protocol):
+    def download(self, url: str, dest_dir: Path, cookies: Path | None) -> DownloadResult: ...
+
+
+GONE_HINTS = ("unavailable", "removed", "deleted", "private", "404", "does not exist", "no longer")
+
+
+def classify_ytdlp_error(message: str) -> DownloadFailed:
+    low = message.lower()
+    if any(h in low for h in BLOCKED_HINTS):
+        return DownloadBlocked("The site refused the download.", detail=message)
+    if any(h in low for h in GONE_HINTS):
+        return DownloadFailed("This post isn't available any more — it may have been deleted or made private.",
+                              detail=message)
+    return DownloadFailed("Couldn't download this video. Tap Retry later, or delete it.", detail=message)
+
+
+def unreachable(e: Exception, what: str = "That website") -> DownloadFailed:
+    """A connection error (DNS, refused, TLS) in plain words; the OS error text goes to `detail`."""
+    low = str(e).lower()
+    if any(h in low for h in ("nodename nor servname", "name or service not known", "getaddrinfo",
+                              "temporary failure in name resolution", "no address associated")):
+        return DownloadFailed(f"{what} couldn't be found — check the link.", detail=str(e))
+    return DownloadFailed(f"Couldn't connect to {what[0].lower() + what[1:] if what.startswith('That') else what}. "
+                          "Check the link, or tap Retry later.", detail=str(e))
+
+
+_RAW_KEYS = ("id", "title", "description", "uploader", "uploader_id", "channel", "timestamp", "duration",
+             "view_count", "like_count", "comment_count", "width", "height", "webpage_url", "tags")
+
+
+def pick_handle(info: dict) -> str | None:
+    """The creator's @handle. Instagram's uploader_id is a numeric account id; its username is in `channel`."""
+    key = (info.get("extractor_key") or "").lower()
+    order = ("channel", "uploader_id", "uploader") if key.startswith("instagram") else ("uploader_id", "channel", "uploader")
+    for field in order:
+        value = str(info.get(field) or "").lstrip("@").strip()
+        if value and not value.isdigit() and " " not in value:
+            return value
+    return None
+
+
+class YtDlpDownloader:
+    def __init__(self, max_height: int | None = None):
+        self.max_height = max_height
+
+    def download(self, url: str, dest_dir: Path, cookies: Path | None) -> DownloadResult:
+        import yt_dlp
+
+        h = self.max_height
+        fmt = (f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/b[height<={h}][ext=mp4]/bv*[height<={h}]+ba/b[height<={h}]/best"
+               if h else "best[ext=mp4]/best")
+        opts = {
+            "outtmpl": str(Path(dest_dir) / "original.%(ext)s"),
+            "format": fmt,
+            "merge_output_format": "mp4",
+            "quiet": True,
+            "no_warnings": True,
+            "noprogress": True,
+            "noplaylist": True,
+            "retries": 2,
+        }
+        if cookies and cookies.exists():
+            opts["cookiefile"] = str(cookies)
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                if info.get("_type") == "playlist":
+                    entries = [e for e in info.get("entries") or [] if e]
+                    info = next((e for e in entries if e.get("vcodec") not in (None, "none")), entries[0] if entries else {})
+                path = Path(ydl.prepare_filename(info)) if info else None
+        except yt_dlp.utils.DownloadError as e:
+            raise classify_ytdlp_error(str(e)) from e
+        if not info or info.get("vcodec") == "none" or not path or not path.exists():
+            raise DownloadFailed("This post has no video")
+        ts = info.get("timestamp")
+        captions, captions_lang = None, None
+        if (info.get("extractor_key") or "").lower().startswith("youtube"):
+            captions, captions_lang = _fetch_captions(info)
+        return DownloadResult(
+            captions=captions, captions_lang=captions_lang,
+            video_path=path,
+            caption=info.get("description"),
+            title=info.get("title") if info.get("extractor_key", "").lower().startswith("youtube") else None,
+            uploader_handle=pick_handle(info),
+            uploader_name=info.get("uploader"),
+            posted_at=datetime.fromtimestamp(ts, tz=timezone.utc) if ts else None,
+            duration_s=info.get("duration"),
+            view_count=info.get("view_count"),
+            like_count=info.get("like_count"),
+            comment_count=info.get("comment_count"),
+            raw={k: info.get(k) for k in _RAW_KEYS if info.get(k) is not None},
+        )
+
+
+PROFILE_URLS = {
+    "instagram": "https://www.instagram.com/{h}/", "youtube": "https://www.youtube.com/@{h}",
+    "x": "https://x.com/{h}", "reddit": "https://www.reddit.com/user/{h}", "hn": "https://news.ycombinator.com/user?id={h}",
+}
+
+
+def upsert_creator(session: Session, platform: str, handle: str | None, name: str | None,
+                   profile_url: str | None = None) -> Creator | None:
+    if not handle:
+        return None
+    handle = handle.lstrip("@").lower()[:100]
+    creator = session.scalar(select(Creator).where(Creator.platform == platform, Creator.handle == handle))
+    if creator is None:
+        url = profile_url or (PROFILE_URLS[platform].format(h=handle) if platform in PROFILE_URLS else None)
+        creator = Creator(platform=platform, handle=handle, display_name=name, profile_url=url)
+        session.add(creator)
+        session.flush()
+    return creator
+
+
+def _fetch_captions(info: dict) -> tuple[list[dict] | None, str | None]:
+    from app.pipeline.captions import parse_vtt, pick_caption_track
+
+    track = pick_caption_track(info)
+    if not track:
+        return None, None
+    try:
+        import httpx
+
+        r = httpx.get(track[1], timeout=20, follow_redirects=True)
+        segs = parse_vtt(r.text) if r.status_code == 200 else []
+    except Exception:  # noqa: BLE001 — fall back to speech recognition
+        return None, None
+    return (segs or None), track[0].split("-")[0]
+
+
+def _rekey_reddit_share(session: Session, reel: Reel, raw: dict) -> None:
+    """A Reddit share link (/s/...) becomes the post's real key, so later shares of the post dedupe."""
+    if reel.kind != "reddit" or not reel.source_key.startswith("reddit-share:") or not raw.get("id"):
+        return
+    key = f"reddit:{raw['id']}"
+    if session.scalar(select(Reel.id).where(Reel.source_key == key)):
+        return  # already saved under its real key; keep this one as is
+    reel.source_key = key
+    sub = raw.get("subreddit")
+    reel.url = (f"https://www.reddit.com/r/{sub}/comments/{raw['id']}/" if sub
+                else f"https://www.reddit.com/comments/{raw['id']}/")
+
+
+def _rekey_instagram_share(session: Session, reel: Reel, raw: dict) -> None:
+    import re
+
+    if reel.kind != "instagram" or not reel.source_key.startswith("ig-share:"):
+        return
+    m = re.search(r"/reel/([A-Za-z0-9_-]+)/", raw.get("resolved_url") or "")
+    if not m:
+        return
+    key = f"ig:{m.group(1)}"
+    if session.scalar(select(Reel.id).where(Reel.source_key == key)):
+        return
+    reel.source_key, reel.url = key, f"https://www.instagram.com/reel/{m.group(1)}/"
+
+
+def fetch_step(session: Session, reel: Reel, storage: Storage, downloader: Downloader) -> None:
+    d = storage.reel_dir(reel.id)
+    cookies = storage.cookies_path if storage.cookies_path.exists() and reel.kind == "instagram" else None
+    result = downloader.download(reel.url, d, cookies)
+    if result.uploader_handle and reel.creator_id is None:  # keep the creator a followed-channel poll assigned
+        creator = upsert_creator(session, reel.kind, result.uploader_handle, result.uploader_name)
+        reel.creator_id = creator.id if creator else None
+    reel.caption = result.caption
+    reel.posted_at = result.posted_at
+    reel.duration_s = result.duration_s
+    if result.raw:
+        reel.raw_meta = result.raw
+    _rekey_reddit_share(session, reel, result.raw or {})
+    _rekey_instagram_share(session, reel, result.raw or {})
+    if (result.raw or {}).get("preview_only"):
+        reel.features = {**(reel.features or {}), "partial": True}
+    elif (reel.features or {}).get("partial"):
+        reel.features = {k: v for k, v in reel.features.items() if k != "partial"}
+    if result.title:
+        reel.source_title = result.title
+    if result.body_text is not None:
+        reel.body_text = result.body_text
+    if result.video_path:
+        reel.video_path = storage.relative(result.video_path)
+    if result.captions:
+        text = " ".join(s["text"] for s in result.captions)
+        reel.transcript_original, reel.transcript_lang = text, result.captions_lang
+        reel.transcript_en = text if result.captions_lang == "en" else ""
+        reel.transcript_segments = result.captions
+        reel.features = {**(reel.features or {}), "captions": "manual"}
+    elif (reel.features or {}).get("captions"):
+        reel.features = {k: v for k, v in reel.features.items() if k != "captions"}  # subtitles gone — transcribe
+    if result.image_paths:
+        reel.images = [storage.relative(p) for p in result.image_paths]
+    if any(v is not None for v in (result.view_count, result.like_count, result.comment_count)):
+        session.add(MetricsSnapshot(reel_id=reel.id, views=result.view_count, likes=result.like_count,
+                                    comments=result.comment_count, raw=result.raw))
+    session.flush()

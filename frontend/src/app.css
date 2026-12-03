@@ -1,0 +1,351 @@
+/* Scrollback design system — Tailwind v4 + shadcn/ui tokens. See frontend/DESIGN.md for the rules.
+ *
+ * Voice: witty, warm, precise. Editorial ink typography with vivid, playful accents.
+ * - Ink & paper neutrals, tinted toward the brand hue (h≈45).
+ * - ONE loud colour: "Signal" coral for the brand, primary actions and progress.
+ * - "Marker" yellow only for what the user chose to remember (highlights, starred points).
+ * - Topic hues: 8 vivid-but-balanced colours used as small accents (dots, chips, tile tabs), never as page backgrounds.
+ * Theme follows the system; both themes are first-class.
+ *
+ * Cascade layers: theme < base < components < utilities. (The pre-Tailwind `legacy` layer, styles.css, is gone.)
+ */
+@layer theme, base, components, utilities;
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/funnel-display/wght.css";
+@import "@fontsource-variable/funnel-sans/wght.css";
+@import "@fontsource-variable/literata/opsz.css";
+@import "@fontsource-variable/literata/opsz-italic.css";
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  --radius: 0.875rem;
+
+  /* layout */
+  --gutter: 20px;      /* page side padding; full-bleed rows use -mx-(--gutter) */
+  --tabbar-h: 64px;    /* space reserved at the bottom for the tab bar (0 when the desktop rail replaces it) */
+  --content-w: 720px;  /* reading column */
+  --rail-w: 0px;       /* desktop left rail (248px at ≥1280). The "stage" is the viewport minus the rail. */
+  --stage-center: calc(var(--rail-w) + (100vw - var(--rail-w)) / 2); /* x of the stage's centre line (for fixed UI) */
+  --bottom-bar-h: 0px; /* height of a page's own sticky bottom action bar (set by <BottomBar>); toasts clear it */
+  --toast-bottom: calc(var(--tabbar-h) + 20px + env(safe-area-inset-bottom));
+
+  /* paper & ink */
+  --background: oklch(0.982 0.006 75);
+  --foreground: oklch(0.205 0.014 45);
+  --card: oklch(0.995 0.004 75);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.995 0.004 75);
+  --popover-foreground: var(--foreground);
+  --muted: oklch(0.948 0.009 70);
+  --muted-foreground: oklch(0.49 0.014 50);   /* 6.0:1 on paper */
+  --subtle-foreground: oklch(0.53 0.012 55);  /* 5.0:1 on paper, 4.6:1 on muted — AA for 13px meta */
+  --border: oklch(0.905 0.011 70);
+  --input: oklch(0.89 0.012 70);
+
+  /* signal (brand). The fill is a shade deeper than the logo tile (#f04d2d) so white labels pass AA (4.5:1). */
+  --primary: oklch(0.58 0.195 33);
+  --primary-foreground: oklch(0.99 0.01 60);
+  --ring: oklch(0.6 0.195 33 / 0.55);
+  --brand-ink: oklch(0.52 0.18 33); /* signal as text on paper (5.7:1) */
+
+  /* marker (what you remember) */
+  --marker: oklch(0.9 0.135 98);
+  --marker-foreground: oklch(0.25 0.05 85);
+  --marker-soft: oklch(0.93 0.11 98 / 0.75);
+  --marker-ink: oklch(0.42 0.09 85);
+
+  --secondary: oklch(0.94 0.012 70);
+  --secondary-foreground: var(--foreground);
+  --accent: oklch(0.94 0.012 70);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.54 0.2 27);  /* 5.2:1 */
+  --success: oklch(0.5 0.11 155);     /* 5.4:1 */
+
+  /* topic hues */
+  --t-coral: oklch(0.66 0.19 33);
+  --t-tangerine: oklch(0.72 0.16 60);
+  --t-lime: oklch(0.7 0.17 130);
+  --t-mint: oklch(0.68 0.12 165);
+  --t-cyan: oklch(0.68 0.11 205);
+  --t-sky: oklch(0.66 0.13 240);
+  --t-iris: oklch(0.58 0.17 285);
+  --t-orchid: oklch(0.62 0.19 330);
+  --t-rose: oklch(0.64 0.17 0);
+  --t-slate: oklch(0.55 0.04 250);
+  --t-clay: oklch(0.56 0.09 45);
+
+  --shadow-color: 35 25% 20%;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.165 0.008 50);
+    --foreground: oklch(0.95 0.008 75);
+    --card: oklch(0.205 0.009 50);
+    --card-foreground: var(--foreground);
+    --popover: oklch(0.225 0.01 50);
+    --popover-foreground: var(--foreground);
+    --muted: oklch(0.25 0.01 50);
+    --muted-foreground: oklch(0.72 0.012 65);
+    --subtle-foreground: oklch(0.6 0.012 60);
+    --border: oklch(0.29 0.01 50);
+    --input: oklch(0.33 0.012 50);
+
+    --primary: oklch(0.71 0.18 35);
+    --primary-foreground: oklch(0.18 0.03 35);
+    --ring: oklch(0.71 0.18 35 / 0.6);
+    --brand-ink: oklch(0.76 0.15 38);
+
+    --marker: oklch(0.86 0.15 98);
+    --marker-foreground: oklch(0.22 0.04 85);
+    --marker-soft: oklch(0.86 0.15 98 / 0.22);
+    --marker-ink: oklch(0.88 0.12 98);
+
+    --secondary: oklch(0.26 0.01 50);
+    --accent: oklch(0.26 0.01 50);
+    --destructive: oklch(0.7 0.17 27);
+    --success: oklch(0.76 0.13 155);
+
+    --t-coral: oklch(0.74 0.16 33);
+    --t-tangerine: oklch(0.8 0.14 60);
+    --t-lime: oklch(0.82 0.16 130);
+    --t-mint: oklch(0.8 0.11 165);
+    --t-cyan: oklch(0.8 0.1 205);
+    --t-sky: oklch(0.78 0.11 240);
+    --t-iris: oklch(0.74 0.13 285);
+    --t-orchid: oklch(0.76 0.15 330);
+    --t-rose: oklch(0.76 0.13 0);
+    --t-slate: oklch(0.72 0.03 250);
+    --t-clay: oklch(0.74 0.08 50);
+
+    --shadow-color: 30 30% 2%;
+    color-scheme: dark;
+  }
+}
+@media (max-width: 380px) { :root { --gutter: 16px; } }
+/* tablet: the tab bar becomes a floating dock */
+@media (min-width: 768px) { :root { --tabbar-h: 84px; } }
+/* desktop: a left rail replaces the bar, so nothing is reserved at the bottom; content centres right of the rail */
+@media (min-width: 1280px) { :root { --tabbar-h: 0px; --toast-bottom: 28px; } :root:has([data-shell="tabs"]) { --rail-w: 248px; } }
+/* phone: clear the floating action button when one is showing (from tablet up it sits beside the dock instead) */
+@media (max-width: 767px) { body:has(.fab:not(.hide)) { --toast-bottom: calc(var(--tabbar-h) + 88px + env(safe-area-inset-bottom)); } }
+/* screens without the tab bar (Recall, Share, Welcome, Login) end in a sticky action bar: toasts sit above it, never on
+   it. Pages that render <BottomBar> report its real height; until then assume a 52–60px button + padding (76px), plus an 8px gap. */
+body:has([data-shell="bare"]) { --toast-bottom: calc(max(var(--bottom-bar-h), 76px) + 20px + env(safe-area-inset-bottom)); }
+body:has([data-shell="bare"][data-bottom-bar="none"]) { --toast-bottom: calc(24px + env(safe-area-inset-bottom)); }
+/* any screen with a measured bottom bar (e.g. a tab page with its own sticky CTA) */
+body:has([data-bottom-bar="measured"]) { --toast-bottom: calc(var(--tabbar-h) + var(--bottom-bar-h) + 12px + env(safe-area-inset-bottom)); }
+
+@theme inline {
+  --font-display: "Funnel Display Variable", "Funnel Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Funnel Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans Devanagari", sans-serif;
+  --font-serif: "Literata Variable", "Noto Serif Devanagari", Georgia, serif;
+
+  /* type scale (fixed rem). Display sizes carry their own tight tracking. */
+  --text-2xs: 0.6875rem; --text-2xs--line-height: 1rem;                                   /* 11 eyebrow */
+  --text-meta: 0.8125rem; --text-meta--line-height: 1.125rem;                             /* 13 meta lines */
+  --text-reading: 1.0625rem; --text-reading--line-height: 1.75rem;                        /* 17 serif reading */
+  --text-heading: 1.1875rem; --text-heading--line-height: 1.5rem; --text-heading--letter-spacing: -0.015em; /* 19 */
+  --text-title: 1.625rem; --text-title--line-height: 1.875rem; --text-title--letter-spacing: -0.028em;       /* 26 */
+  --text-display: 2.5rem; --text-display--line-height: 2.625rem; --text-display--letter-spacing: -0.045em;   /* 40 */
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand-ink: var(--brand-ink);
+  --color-marker: var(--marker);
+  --color-marker-foreground: var(--marker-foreground);
+  --color-marker-soft: var(--marker-soft);
+  --color-marker-ink: var(--marker-ink);
+  --color-t-coral: var(--t-coral);
+  --color-t-tangerine: var(--t-tangerine);
+  --color-t-lime: var(--t-lime);
+  --color-t-mint: var(--t-mint);
+  --color-t-cyan: var(--t-cyan);
+  --color-t-sky: var(--t-sky);
+  --color-t-iris: var(--t-iris);
+  --color-t-orchid: var(--t-orchid);
+  --color-t-rose: var(--t-rose);
+  --color-t-slate: var(--t-slate);
+  --color-t-clay: var(--t-clay);
+
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 3px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 6px);
+  --radius-2xl: calc(var(--radius) + 12px);
+
+  --shadow-card: 0 1px 0 hsl(var(--shadow-color) / 0.04), 0 6px 18px -8px hsl(var(--shadow-color) / 0.12);
+  --shadow-float: 0 2px 0 hsl(var(--shadow-color) / 0.04), 0 22px 48px -16px hsl(var(--shadow-color) / 0.28);
+
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise: rise 420ms var(--ease-out-quint) both;
+  --animate-blink: blink 1.2s ease-in-out infinite;
+  --animate-tap: tap 2.4s ease-out infinite; /* "tap here" ring in illustrations */
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes blink { 50% { opacity: 0.3; } }
+  @keyframes tap { 0%, 100% { opacity: 0; transform: scale(1.12); } 18%, 62% { opacity: 1; transform: scale(1); } }
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; -webkit-tap-highlight-color: transparent; }
+  html { @apply bg-background; -webkit-text-size-adjust: 100%; }
+  body { @apply bg-background text-foreground font-sans antialiased; font-size: 15px; line-height: 1.5; overscroll-behavior-y: none;
+    text-rendering: optimizeLegibility; }
+  a { color: inherit; text-decoration: none; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  ::selection { background: var(--marker-soft); }
+  :lang(hi) { line-height: 1.75; }
+  input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+}
+
+@utility tabular { font-variant-numeric: tabular-nums; }
+@utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+/* press feedback for anything tappable that isn't a <Button> */
+@utility press { transition: transform 140ms var(--ease-out-quint), background-color 140ms, color 140ms, opacity 140ms;
+  &:active { transform: scale(0.97); } }
+
+@layer components {
+  /* the marker highlight behind remembered text */
+  .marker { background: linear-gradient(var(--marker-soft), var(--marker-soft)) no-repeat 0 92% / 100% 0.62em;
+    box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .eyebrow { @apply text-2xs font-semibold uppercase tracking-[0.09em] text-muted-foreground; }
+
+  /* topic hue: set --tc, then use bg-(--tc)/15, text-(--tc-ink) … `.tc-<hue>` classes come from topicHue() in kit,
+     which allocates hues so visible topics don't share one. --tc-ink is ≥4.5:1 on paper and on a 16% tint. */
+  [class*="tc-"] { --tc-ink: color-mix(in oklab, var(--tc) 58%, var(--foreground)); }
+  .tc-coral { --tc: var(--t-coral); } /* brand: not used for topics */
+  .tc-tangerine { --tc: var(--t-tangerine); }
+  .tc-lime { --tc: var(--t-lime); }
+  .tc-mint { --tc: var(--t-mint); }
+  .tc-cyan { --tc: var(--t-cyan); }
+  .tc-sky { --tc: var(--t-sky); }
+  .tc-iris { --tc: var(--t-iris); }
+  .tc-orchid { --tc: var(--t-orchid); }
+  .tc-rose { --tc: var(--t-rose); }
+  .tc-slate { --tc: var(--t-slate); }
+  .tc-clay { --tc: var(--t-clay); }
+
+  /* ---- Thumb: one fixed 60×80 slot; pages may resize it with utilities ---- */
+  .thumb { @apply relative flex-none w-[60px] h-20 overflow-hidden rounded-[10px] bg-muted;
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 7%, transparent); }
+  .thumb img { @apply size-full object-cover opacity-0 transition-opacity duration-300; }
+  .thumb img.ok { @apply opacity-100; }
+  .thumb .glyph { @apply absolute left-1 bottom-1 grid size-[18px] place-items-center rounded-[5px] bg-black/55 text-white; }
+  .thumb .glyph svg { @apply size-3; }
+  /* specimen tile for saves with no picture: the title typeset on tinted paper, a hue "tab" on top, the source glyph
+     in its own reserved row at the bottom (text never runs under it). Text is 11px (the floor) and breaks only between
+     words — never mid-word, no hyphens. Lines shown = what fits: 3 in the 80px slot, 2 at ≤71px, 1 at ≤58px; at ≤45px
+     the tile is just the glyph. Container queries do this, so pages only resize the tile (no font overrides).
+     Overlaid badges (citation numbers) belong outside the tile, or in its top-right corner over the tab-free side. */
+  .thumb.tile { @apply grid grid-rows-[1fr_auto] gap-1 px-[6px] pt-[10px] pb-[5px]; container-type: size;
+    background: color-mix(in oklab, var(--kh, var(--t-slate)) 13%, var(--card)); }
+  .thumb.tile::before { content: ""; @apply absolute top-0 left-[6px] h-[4px] w-4 rounded-b-[3px]; background: var(--kh, var(--t-slate)); }
+  .thumb.tile .spec { @apply min-h-0 self-start font-serif text-[11px] leading-[13px] font-semibold text-foreground/80 overflow-hidden;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; letter-spacing: -0.01em;
+    overflow-wrap: normal; word-break: normal; hyphens: manual; }
+  /* (container queries see the content box: tile height − 15px of padding) */
+  @container (max-height: 56px) { .thumb.tile .spec { -webkit-line-clamp: 2; } }
+  @container (max-height: 43px) { .thumb.tile .spec { -webkit-line-clamp: 1; } }
+  @container (max-height: 30px) { .thumb.tile .spec { display: none; } .thumb.tile .glyph { grid-row: 1 / -1; place-self: center; } }
+  .thumb.tile .glyph { @apply static size-3.5 bg-transparent; color: color-mix(in oklab, var(--kh, var(--t-slate)) 70%, var(--foreground)); }
+  .thumb.tile .glyph svg { @apply size-3.5; }
+  /* source hues — never coral (the brand), and no two sources share one */
+  .k-instagram { --kh: var(--t-orchid); } .k-youtube { --kh: var(--t-rose); } .k-x { --kh: var(--t-slate); }
+  .k-reddit { --kh: var(--t-tangerine); } .k-hn { --kh: var(--t-lime); } .k-web { --kh: var(--t-sky); }
+  .k-image { --kh: var(--t-mint); } .k-video { --kh: var(--t-iris); } .k-note { --kh: var(--t-clay); } .k-answer { --kh: var(--t-cyan); }
+
+  /* ---- Markdown (Claude answers, digests, "What you know"); headings are styled by <Markdown> itself. ----
+     Long paragraphs wrap normally: `pretty` + glued citation pills left lines ~30% short. */
+  .md { @apply font-serif text-reading text-foreground; text-wrap: wrap; }
+  .md:lang(hi) { line-height: 2rem; }
+  .md p { @apply mb-3.5 whitespace-pre-wrap; }
+  .md :is(ul, ol) { @apply mb-4 pl-5; }
+  .md ul { list-style: none; }
+  .md ol { list-style: decimal; }
+  .md li { @apply relative my-2; }
+  .md ul > li::before { content: ""; @apply absolute -left-5 top-[0.82em] w-2.5 border-t border-muted-foreground/70; }
+  .md ol > li::marker { @apply font-sans text-[0.875em] font-semibold text-muted-foreground; }
+  .md strong { font-weight: 640; }
+  .md > :first-child { margin-top: 0; }
+  .md > :last-child { margin-bottom: 0; }
+  .md .fresh { animation: md-chunk 380ms var(--ease-out-quint) backwards; }
+  @keyframes md-chunk { from { opacity: 0; } }
+  /* citations: small rounded numerals with a generous hit area */
+  .cite { @apply relative mx-px ml-[3px] inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-muted px-[5px]
+    font-sans text-[11px] leading-none font-bold text-muted-foreground tabular-nums align-[2px] press;
+    box-shadow: inset 0 0 0 1px var(--border); }
+  .cite + .cite { margin-left: 2px; }
+  .cite::after { content: ""; position: absolute; inset: -13px -5px; }
+  .cite:active { @apply bg-marker-soft; }
+  @media (hover: hover) { .cite:hover { @apply bg-marker-soft text-foreground; } }
+
+  /* ---- Sheet option row (legacy `.opt`; new code uses <SheetOption>) ---- */
+  .opt { @apply flex w-full min-h-[52px] items-center gap-3 border-0 bg-transparent px-1 text-left text-base font-medium
+    rounded-none transition-colors active:bg-muted; }
+  .opt + .opt { @apply border-t border-border; }
+  .opt.danger { @apply text-destructive; }
+  .opt svg { @apply size-5 flex-none text-muted-foreground; }
+  .opt.danger svg { @apply text-destructive; }
+
+  /* ---- Icon button (legacy `.iconbtn`; new code uses <IconButton>) ---- */
+  .iconbtn { @apply inline-grid size-11 flex-none place-items-center rounded-full border-0 bg-transparent text-muted-foreground press
+    hover:bg-muted active:bg-muted; }
+  .iconbtn svg { @apply size-[22px]; }
+
+  /* ---- Floating action button (<Fab>). Coral, unless another coral CTA is on screen (`.quiet` → ink). ---- */
+  .fab { @apply fixed z-20 grid size-14 place-items-center rounded-[20px] border-0 bg-primary text-primary-foreground shadow-float;
+    right: max(var(--gutter), calc(50% - var(--content-w) / 2 + var(--gutter)));
+    bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom));
+    transition: transform 260ms var(--ease-out-quint), opacity 200ms, box-shadow 200ms, background-color 200ms, color 200ms; }
+  .fab.quiet { @apply bg-foreground text-background; }
+  .fab:active { transform: scale(0.92); }
+  .fab.hide { transform: translateY(120px); opacity: 0; pointer-events: none; }
+  .fab svg { @apply size-[26px]; stroke-width: 2.25; }
+  /* tablet: beside the floating dock (same baseline), outside the reading column where there's room */
+  @media (min-width: 768px) {
+    .fab { bottom: calc(16px + env(safe-area-inset-bottom));
+      right: max(12px, calc(50% - var(--content-w) / 2 - 72px)); }
+  }
+  @media (min-width: 1280px) { .fab { display: none; } } /* the rail has its own Save button */
+}
+
+/* The tab bar steps aside only while a phone's on-screen keyboard is up (`<html data-kb>`, set by watchKeyboard()
+   in App). Tablets and desktops with a hardware keyboard keep their navigation while the search box is focused. */
+:root[data-kb] [data-slot="tabbar"] { display: none; }
+
+/* Utilities for fixed UI that must line up with the content column on desktop (the column sits right of the rail). */
+/* desktop toasts centre on the content column too */
+@media (min-width: 1280px) { [data-sonner-toaster][data-x-position="center"] { left: var(--stage-center) !important; } }
+
+@utility inset-x-stage { left: var(--rail-w); right: 0; }
+@utility left-stage-center { left: var(--stage-center); }
+
+/* page transitions (same-document, via react-router viewTransition) */
+::view-transition-old(root) { animation: 120ms ease-out both vt-out; }
+::view-transition-new(root) { animation: 240ms var(--ease-out-quint) both vt-in; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(6px); } }

@@ -1,0 +1,104 @@
+"""Turn whatever the share sheet sent into a supported source: kind + dedupe key + canonical URL."""
+import re
+from dataclasses import dataclass
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from app.instagram import UnsupportedUrl, parse_instagram_url
+
+NO_LINK = "Share a link or an image — that didn't contain one."
+_URL = re.compile(r"https?://[^\s<>\"']+", re.I)
+_BARE_IG = re.compile(r"(?:www\.|m\.)?(?:instagram\.com|instagr\.am)/\S+", re.I)
+_YT_ID = r"([A-Za-z0-9_-]{11})"
+_TRACKING = re.compile(r"^(utm_\w+|fbclid|gclid|dclid|msclkid|igsh|igshid|mc_cid|mc_eid|ref_src)$", re.I)
+
+
+@dataclass(frozen=True)
+class ParsedSource:
+    kind: str
+    key: str
+    url: str
+
+
+def _youtube(host: str, path: str, query: dict) -> str | None:
+    if host.endswith("youtu.be"):
+        m = re.match(rf"^/{_YT_ID}", path)
+    elif "youtube.com" in host:
+        m = re.match(rf"^/(?:shorts|live|embed|v)/{_YT_ID}", path)
+        if not m and path.startswith("/watch") and re.fullmatch(_YT_ID, query.get("v", "")):
+            return query["v"]
+    else:
+        return None
+    return m.group(1) if m else None
+
+
+def _normalize_web(parts) -> tuple[str, str]:
+    """Drop tracking params, fragment and trailing slash; key ignores scheme and www."""
+    host = (parts.hostname or "").lower()
+    path = parts.path.rstrip("/")
+    query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not _TRACKING.match(k)])
+    netloc = host + (f":{parts.port}" if parts.port else "")
+    url = urlunsplit((parts.scheme.lower(), netloc, path or "/", query, ""))
+    key_host = host.removeprefix("www.")
+    return f"web:{key_host}{path}" + (f"?{query}" if query else ""), url
+
+
+def parse_source(text: str) -> ParsedSource:
+    text = text or ""
+    m = _URL.search(text)
+    if not m and _BARE_IG.search(text):
+        m = _BARE_IG.search(text)
+    if not m:
+        raise UnsupportedUrl(NO_LINK)
+    raw = m.group(0).rstrip(".,);!?")
+    if not raw.lower().startswith("http"):
+        raw = "https://" + raw
+    parts = urlsplit(raw)
+    host = (parts.hostname or "").lower()
+    path = parts.path
+    query = dict(parse_qsl(parts.query))
+
+    if "instagram.com" in host or "instagr.am" in host:
+        if (mm := re.match(r"^/share/(?:reel|p)/([A-Za-z0-9_-]+)", path)):
+            # newer app share links carry a share id, not the reel's code; resolved during fetch
+            return ParsedSource("instagram", f"ig-share:{mm.group(1)}", f"https://www.instagram.com{mm.group(0)}/")
+        p = parse_instagram_url(raw)
+        if p.kind == "profile":
+            return ParsedSource("creator", f"creator:instagram:{p.handle.lower()}", p.url)
+        return ParsedSource("instagram", f"ig:{p.shortcode}", p.url)
+
+    if "youtube.com" in host and (mm := re.match(r"^/(@[\w.-]+|channel/[\w-]+|c/[\w.-]+|user/[\w.-]+)", path)):
+        ident = mm.group(1)
+        handle = ident.lstrip("@").split("/")[-1].lower()
+        url = f"https://www.youtube.com/{ident}"
+        return ParsedSource("creator", f"creator:youtube:{handle}", url)
+
+    if (yt := _youtube(host, path, query)):
+        return ParsedSource("youtube", f"yt:{yt}", f"https://www.youtube.com/watch?v={yt}")
+
+    if host.split(".")[-2:] in (["x", "com"], ["twitter", "com"], ["fxtwitter", "com"], ["vxtwitter", "com"]):
+        if (mm := re.match(r"^/([A-Za-z0-9_]{1,15})/status(?:es)?/(\d+)", path)):
+            return ParsedSource("x", f"x:{mm.group(2)}", f"https://x.com/{mm.group(1)}/status/{mm.group(2)}")
+
+    if host == "redd.it" and (mm := re.match(r"^/([a-z0-9]+)", path)):
+        return ParsedSource("reddit", f"reddit:{mm.group(1)}", f"https://www.reddit.com/comments/{mm.group(1)}/")
+    if host.endswith("reddit.com"):
+        if (mm := re.match(r"^/r/([^/]+)/comments/([a-z0-9]+)", path)):
+            return ParsedSource("reddit", f"reddit:{mm.group(2)}",
+                                f"https://www.reddit.com/r/{mm.group(1)}/comments/{mm.group(2)}/")
+        if (mm := re.match(r"^/comments/([a-z0-9]+)", path)):
+            return ParsedSource("reddit", f"reddit:{mm.group(1)}", f"https://www.reddit.com/comments/{mm.group(1)}/")
+        if (mm := re.match(r"^/r/([^/]+)/s/([A-Za-z0-9]+)", path)):
+            return ParsedSource("reddit", f"reddit-share:{mm.group(2)}",
+                                f"https://www.reddit.com/r/{mm.group(1)}/s/{mm.group(2)}")
+
+    if host == "news.ycombinator.com" and path == "/item" and query.get("id", "").isdigit():
+        return ParsedSource("hn", f"hn:{query['id']}", f"https://news.ycombinator.com/item?id={query['id']}")
+
+    if parts.scheme.lower() in ("http", "https") and host:
+        from app.pipeline.source_registry import match_plugin
+
+        if (plugged := match_plugin(raw)) is not None:  # installed source plugins, before the generic web fallback
+            return plugged
+        key, url = _normalize_web(parts)
+        return ParsedSource("web", key, url)
+    raise UnsupportedUrl(NO_LINK)

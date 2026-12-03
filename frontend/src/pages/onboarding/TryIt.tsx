@@ -1,0 +1,78 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowUpRight, Check, ClipboardPaste } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { api } from "@/lib/api";
+import { pickLink } from "@/components/AddSheet";
+import { errorText } from "@/components/kit";
+import { buzz } from "@/lib/ux";
+import { StepHead } from "./parts";
+
+export type FirstSave = { id: number; duplicate: boolean; retried?: boolean };
+
+/** Step 3 — make the first save right here (same call as the Save sheet: `api.share`). */
+export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s: FirstSave) => void }) {
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canPaste = typeof navigator !== "undefined" && !!navigator.clipboard?.readText;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const text = link.trim();
+    if (!text) return;
+    setBusy(true); setError(null);
+    try {
+      const r = await api.share(pickLink(text)) as { id: number; duplicate?: boolean; retried?: boolean; previous_status?: string | null };
+      buzz([10, 40, 14]);
+      onSaved({ id: r.id, duplicate: !!r.duplicate, retried: !!r.duplicate && (r.retried ?? r.previous_status === "failed") });
+    } catch (err) { setError(errorText(err) || "Couldn't save that."); } finally { setBusy(false); }
+  }
+
+  async function paste() {
+    try {
+      const t = await navigator.clipboard.readText();
+      const u = pickLink(t);
+      if (u) { setLink(u); setError(null); } else setError("Nothing to paste. Copy a link first.");
+    } catch { setError("Couldn't read the clipboard. Long-press the box to paste."); }
+  }
+
+  if (saved) return (
+    <div>
+      <StepHead eyebrow="Try it" title={saved.duplicate ? "Already in your library" : "Saved. It's being understood."}>
+        {saved.retried ? "You'd saved it before and it didn't work then, so it's being tried again now."
+          : saved.duplicate
+          ? "You'd saved that one before, so nothing new was added."
+          : "Scrollback is watching or reading it now. It usually takes under a minute, and you don't need to wait."}
+      </StepHead>
+      <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-card p-4 shadow-card dark:border-transparent">
+        <span className="grid size-11 flex-none place-items-center rounded-full bg-success/15 text-success"><Check className="size-5" strokeWidth={2.5} /></span>
+        <div className="min-w-0 flex-1">
+          <div className="font-display text-[17px] leading-[22px] font-semibold">Your first save</div>
+          <div className="truncate text-meta text-muted-foreground">{link || "The link you shared"}</div>
+        </div>
+        <Button asChild variant="ghost" size="sm"><Link to={`/reels/${saved.id}`}>Open<ArrowUpRight /></Link></Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div>
+      <StepHead eyebrow="Try it" title="Make your first save">
+        Paste a link to any reel, video, post, thread or article. It'll be understood and filed for you.
+      </StepHead>
+      <form onSubmit={save} className="flex gap-2">
+        <Input placeholder="Paste any link" aria-label="Link to save" inputMode="url" autoComplete="off"
+          value={link} onChange={(e) => { setLink(e.target.value); setError(null); }} />
+        {!link.trim() && canPaste
+          ? <Button type="button" variant="secondary" className="h-12" onClick={paste}><ClipboardPaste />Paste</Button>
+          : <Button className="h-12 px-5" disabled={!link.trim() || busy}>{busy ? "Saving…" : "Save"}</Button>}
+      </form>
+      {error && <p role="alert" className="mt-3 text-sm font-medium text-destructive">{error}</p>}
+      <p className="mt-6 text-meta text-muted-foreground">
+        Works with Instagram, YouTube, Reddit, X, Hacker News and any web page. Screenshots can be added from the <b className="font-semibold text-foreground">+</b> button later.
+      </p>
+    </div>
+  );
+}

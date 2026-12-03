@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Scrollback — one command to manage the background service on this Mac.
+#
+#   deploy/scrollback install     run at login and keep it running (restarts if it stops)
+#   deploy/scrollback status      is it up? API, database, worker, tunnel
+#   deploy/scrollback logs        follow the log (Ctrl-C to stop following)
+#   deploy/scrollback restart     restart everything (e.g. after pulling new code)
+#   deploy/scrollback stop        stop until the next `start` or login
+#   deploy/scrollback start       start it again
+#   deploy/scrollback uninstall   remove the background service
+#
+# macOS lists it under System Settings › General › Login Items as "scrollback".
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SELF="$ROOT/deploy/scrollback"
+LABEL="app.scrollback"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+OLD_LABELS=()   # labels of earlier installs to clean up on install (none yet)
+LOG_DIR="$ROOT/data/logs"
+LOG="$LOG_DIR/scrollback.log"
+DOMAIN="gui/$(id -u)"
+PORT="$(grep -E '^APP_PORT=' "$ROOT/backend/.env" 2>/dev/null | cut -d= -f2)"; PORT="${PORT:-47613}"
+
+loaded() { launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; }
+
+rotate_log() {  # keep the log under ~20 MB: one previous copy is kept as .1
+  mkdir -p "$LOG_DIR"
+  if [ -f "$LOG" ] && [ "$(stat -f%z "$LOG")" -gt 20000000 ]; then mv -f "$LOG" "$LOG.1"; fi
+}
+
+write_plist() {
+  mkdir -p "$(dirname "$PLIST")" "$LOG_DIR"
+  cat > "$PLIST" <<EOT
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array><string>$SELF</string><string>run</string></array>
+  <key>WorkingDirectory</key><string>$ROOT</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>$LOG</string>
+  <key>StandardErrorPath</key><string>$LOG</string>
+</dict></plist>
+EOT
+  plutil -lint -s "$PLIST"
+}
+
+wait_up() {
+  for _ in $(seq 1 60); do curl -s -m 2 "localhost:$PORT/api/health" >/dev/null && { echo "Up: http://localhost:$PORT"; return 0; }; sleep 2; done
+  echo "Not answering yet — see: $SELF logs"; return 1
+}
+
+case "${1:-help}" in
+  run)  # what launchd calls; not for direct use
+    rotate_log
+    echo "=== scrollback starting $(date '+%Y-%m-%d %H:%M:%S') ==="
+    exec "$ROOT/deploy/run.sh" ;;
+  install)
+    for old in ${OLD_LABELS[@]+"${OLD_LABELS[@]}"}; do
+      launchctl bootout "$DOMAIN/$old" 2>/dev/null || true
+      rm -f "$HOME/Library/LaunchAgents/$old.plist"
+    done
+    loaded && launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+    sleep 1
+    write_plist
+    launchctl bootstrap "$DOMAIN" "$PLIST"
+    echo "Installed as \"scrollback\" ($LABEL). Logs: $LOG"
+    wait_up ;;
+  uninstall)
+    launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+    rm -f "$PLIST"; echo "Removed. Data in $ROOT/data is untouched." ;;
+  start)
+    loaded || launchctl bootstrap "$DOMAIN" "$PLIST"
+    launchctl kickstart "$DOMAIN/$LABEL"; wait_up ;;
+  stop)
+    launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null && echo "Stopped (starts again at next login, or: $SELF start)" || echo "Not running." ;;
+  restart)
+    if loaded; then launchctl kickstart -k "$DOMAIN/$LABEL"; else launchctl bootstrap "$DOMAIN" "$PLIST"; fi
+    wait_up ;;
+  status)
+    if loaded; then
+      launchctl print "$DOMAIN/$LABEL" | awk '/^\tstate =|^\tpid =|last exit code/ {sub(/^\t/,""); print "service: " $0}'
+    else echo "service: not installed/loaded"; fi
+    curl -s -m 3 "localhost:$PORT/api/health" >/dev/null && echo "api:     up on :$PORT" || echo "api:     DOWN"
+    if ! perl -e 'alarm 10; exec @ARGV' docker info >/dev/null 2>&1; then echo "db:      DOWN (Docker Desktop not running or not responding)"
+    elif perl -e 'alarm 10; exec @ARGV' docker compose -f "$ROOT/deploy/docker-compose.yml" exec -T db pg_isready -U reel >/dev/null 2>&1; then echo "db:      up"
+    else echo "db:      DOWN (container not ready)"; fi
+    pgrep -f "python3? -m app.worker" >/dev/null && echo "worker:  running" || echo "worker:  not running"
+    pgrep -f "cloudflared.*deploy/cloudflared.yml" >/dev/null && echo "tunnel:  running" || echo "tunnel:  not running"
+    echo "log:     $LOG" ;;
+  logs)
+    tail -n 100 -f "$LOG" ;;
+  *)
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

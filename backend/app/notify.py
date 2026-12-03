@@ -1,0 +1,117 @@
+"""Opt-in Web Push: item filed / failed, and one Recall reminder a day."""
+import base64
+import json
+import logging
+from datetime import date, datetime
+from pathlib import Path
+from typing import Protocol
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.models import PushSubscription
+
+log = logging.getLogger("reel.notify")
+REMINDER_HOUR = 9
+
+
+class Notifier(Protocol):
+    def send(self, session: Session, title: str, body: str, url: str) -> int | None: ...
+
+
+def _vapid_path() -> Path:
+    return Path(get_settings().data_dir).resolve() / "vapid_private.pem"
+
+
+def vapid_public_key() -> str:
+    """Application server key (base64url, uncompressed P-256 point); generates the key pair on first use."""
+    from cryptography.hazmat.primitives import serialization
+    from py_vapid import Vapid01
+
+    path = _vapid_path()
+    if not path.exists():
+        v = Vapid01()
+        v.generate_keys()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        v.save_key(str(path))
+        path.chmod(0o600)
+    v = Vapid01.from_file(str(path))
+    raw = v.public_key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+class WebPushNotifier:
+    last_error: str | None = None
+
+    def send(self, session: Session, title: str, body: str, url: str) -> int:
+        """Returns how many devices accepted the notification."""
+        from pywebpush import WebPushException, webpush
+
+        self.last_error: str | None = None  # the first failure, in plain words (for /api/push/test)
+        subs = session.scalars(select(PushSubscription)).all()
+        if not subs:
+            return 0
+        delivered = 0
+        vapid_public_key()  # make sure keys exist
+        payload = json.dumps({"title": title, "body": body, "url": url})
+        for s in subs:
+            try:
+                webpush({"endpoint": s.endpoint, "keys": {"p256dh": s.p256dh, "auth": s.auth}}, payload,
+                        vapid_private_key=str(_vapid_path()), vapid_claims={"sub": "mailto:scrollback@localhost"},
+                        timeout=10)
+                delivered += 1
+            except WebPushException as e:
+                status = getattr(e.response, "status_code", None)
+                if status in (404, 410):  # subscription gone (app uninstalled / permission revoked)
+                    session.delete(s)
+                    self.last_error = self.last_error or ("A device's notification subscription has expired — turn "
+                                                          "notifications off and on again on that device.")
+                else:
+                    log.warning("push failed: %s", e)
+                    self.last_error = self.last_error or (f"The push service refused the notification (HTTP {status})."
+                                                          if status else "Couldn't reach the push service.")
+            except Exception as e:  # noqa: BLE001 — a notification must never break processing
+                log.exception("push failed")
+                self.last_error = self.last_error or f"Couldn't send the notification ({type(e).__name__})."
+        session.commit()
+        return delivered
+
+
+def safe_notify(notifier: Notifier | None, session: Session, title: str, body: str, url: str) -> int:
+    if notifier is None:
+        return 0
+    try:
+        return notifier.send(session, title, body, url) or 0
+    except Exception:  # noqa: BLE001
+        log.exception("notify failed")
+        return 0
+
+
+def recall_reminder_due(session: Session, now: datetime | None = None, last_sent: date | None = None) -> bool:
+    from app.review import due_today
+
+    now = now or datetime.now().astimezone()
+    if now.hour < REMINDER_HOUR or last_sent == now.date():
+        return False
+    return bool(due_today(session, 1))
+
+
+def _state_path() -> Path:
+    return Path(get_settings().data_dir).resolve() / "state.json"
+
+
+def maybe_send_recall_reminder(session: Session, notifier: Notifier | None) -> None:
+    if notifier is None or not session.scalar(select(PushSubscription.id).limit(1)):
+        return
+    try:
+        state = json.loads(_state_path().read_text())
+    except (OSError, ValueError):
+        state = {}
+    last = date.fromisoformat(state["recall_reminder"]) if state.get("recall_reminder") else None
+    if not recall_reminder_due(session, last_sent=last):
+        return
+    if not safe_notify(notifier, session, "Today's recall is ready", "A minute of recall keeps what you saved.", "/recall"):
+        return  # nothing delivered — try again at the next check
+    state["recall_reminder"] = datetime.now().astimezone().date().isoformat()
+    _state_path().write_text(json.dumps(state))

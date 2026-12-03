@@ -1,0 +1,66 @@
+import logging
+import os
+import threading
+from pathlib import Path
+from urllib.parse import urlencode
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, RedirectResponse
+
+from app import auth
+from app.api import (ask, browse, creators, digests, export, collections, media, practice, push, reels, review, search, settings,
+                     tidy, topics)
+from app.config import get_settings
+from app.deps import get_embedder, get_reranker
+
+
+def _mount_frontend(app: FastAPI, dist: Path) -> None:
+    @app.post("/share-target")
+    async def share_target(request: Request):
+        """Used only before the service worker is installed: pass links on; files need the SW."""
+        form = await request.form()
+        fields = {k: str(form.get(k)) for k in ("title", "text", "url") if form.get(k)}
+        return RedirectResponse("/share?" + urlencode(fields), status_code=303)
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith(("api/", "media/")):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = (dist / path).resolve()
+        if path and candidate.is_file() and dist.resolve() in candidate.parents:
+            no_cache = candidate.name in ("sw.js", "index.html", "manifest.webmanifest")
+            headers = {"Cache-Control": "no-cache"} if no_cache else {"Cache-Control": "public, max-age=31536000, immutable"}
+            return FileResponse(candidate, headers=headers)
+        return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+def warm_up_models() -> threading.Thread:
+    """Load the search models in the background so the first search after a restart isn't slow."""
+    def run():
+        try:
+            get_embedder().embed(["warm up"], kind="query")
+            get_reranker().score("warm up", ["warm up"])
+        except Exception:  # noqa: BLE001 — loads lazily on first use instead
+            logging.getLogger("reel.api").exception("model warm-up failed")
+    t = threading.Thread(target=run, name="warm-up", daemon=True)
+    t.start()
+    return t
+
+
+def create_app() -> FastAPI:
+    if get_settings().app_token in ("", "change-me"):
+        raise RuntimeError("Set APP_TOKEN in backend/.env (deploy/run.sh creates one) — refusing to start with the default.")
+    app = FastAPI(title="Scrollback")
+    for module in (auth, reels, topics, settings, media, search, ask, review, browse, tidy, digests, practice, push, creators, export, collections):
+        app.include_router(module.router)
+    from app.api.today import router as today_router; app.include_router(today_router)  # noqa: E702
+    from app.api.learning import router as learning_router; app.include_router(learning_router)  # noqa: E702
+    if os.environ.get("REEL_WARMUP", "1") == "1":
+        warm_up_models()  # background thread; the API serves immediately
+    dist = get_settings().frontend_dist
+    if (dist / "index.html").exists():
+        _mount_frontend(app, dist)
+    return app
+
+
+app = create_app()

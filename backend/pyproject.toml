@@ -1,0 +1,55 @@
+[project]
+name = "scrollback"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "demucs>=4.0.1",
+    "easyocr>=1.7.2",
+    "fastapi>=0.165.0",
+    "fastembed>=0.9.1",
+    "filetype>=1.2.0",
+    "fsrs>=6.3.4",
+    "httpx>=0.29.0",
+    "imagehash>=4.3.2",
+    "instructor>=1.18.0",
+    "itsdangerous>=2.2.0",
+    "jsonschema>=4.26.0",
+    "librosa>=0.11.0",
+    "litellm>=1.112.1",
+    "mlx-whisper>=0.4.3",
+    "pgvector>=0.5.1",
+    "pillow-heif>=1.9.0",
+    "procrastinate>=3.12.0,<3.13",
+    "psycopg[binary]>=3.3.9",
+    "pydantic-settings>=2.16.3",
+    "python-multipart>=0.0.34",
+    "pywebpush>=2.5.0",
+    "rapidfuzz>=3.14.7",
+    "rapidocr-onnxruntime>=1.4.4",
+    "silero-vad>=6.3",
+    "sqlalchemy>=2",
+    "trafilatura>=2.4.0",
+    "transnetv2-pytorch>=1.0.5",
+    "uvicorn[standard]>=0.55.0",
+    "yt-dlp>=2026.11.23",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.17.0",
+    "inspect-ai>=0.3.294",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+markers = ["slow: downloads models / runs real ML (deselect with -m 'not slow')"]
+filterwarnings = [
+    "ignore::DeprecationWarning:easyocr.*",
+    "ignore::DeprecationWarning:torch.*",
+    "ignore::UserWarning:torch.*",
+    "ignore:SOCKS support in urllib3",
+    "ignore::FutureWarning:torch.*",
+]

@@ -1,0 +1,15 @@
+.superpowers/
+__pycache__/
+.venv/
+node_modules/
+dist/
+data/
+.env
+*.pyc
+.pytest_cache/
+*.tsbuildinfo
+deploy/cloudflared.yml
+data-demo/
+
+# Inspect AI eval logs (backend/evals)
+backend/logs/

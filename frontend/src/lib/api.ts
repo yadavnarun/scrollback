@@ -1,0 +1,174 @@
+import { SSEParser } from "./util";
+
+export type TopicRef = { id: number; name: string };
+export type ReelCard = {
+  id: number; kind: string; source_key: string; url: string | null; source_title: string | null; status: "queued" | "processing" | "ready" | "failed";
+  error: string | null; error_code: string | null; current_step: string | null; title: string | null; summary: string | null;
+  thumb_aspect: "portrait" | "landscape"; partial?: boolean; link_reason?: string | null;
+  thumb_url: string | null; creator_handle: string | null; topics: TopicRef[]; note: string | null;
+  created_at: string | null; snippet?: string; match?: string;
+};
+export type InsightT = { id: number; text: string; importance: "core" | "supporting" | "trivia"; in_recall: boolean;
+  kind: "fact" | "principle" | "tactic"; try_it: string | null; practicing: boolean; at_s: number | null;
+  feedback?: "not_useful" | null };
+export type PracticeT = { id: number; insight_id: number; text: string; try_it: string | null; status: "planned" | "done" | "dropped";
+  week_start: string; reel_id: number; reel_title: string | null; kind: string; thumb_url: string | null };
+export type ReelDetail = ReelCard & {
+  insights: InsightT[]; tags: string[]; collections?: { id: number; name: string; source: "user" | "ai" | "auto" }[]; caption: string | null; transcript_original: string | null;
+  transcript_lang: string | null; transcript_en: string | null; screen_text: string | null;
+  body_text: string | null; image_urls: string[]; transcript_segments: { start: number; end: number; text: string }[];
+  video_url: string | null; features: Record<string, unknown>; duration_s: number | null; posted_at: string | null;
+  metrics: { views: number | null; likes: number | null; comments: number | null } | null;
+  error_detail?: string | null;
+};
+export type Topic = { id: number; name: string; description: string | null; count: number };
+export type Stats = { total: number; ready: number; processing: number; failed: number; worker_alive: boolean };
+export type RecallCard = { id: number; question: string; answer: string; insight: string; reel_id: number; reel_title: string | null;
+  kind: string; thumb_url: string | null; reps: number };
+export type Creator = { id: number; handle: string; name: string | null; platform: string; url: string | null; followed: boolean; count: number };
+export type CreatorItem = { id: number; title: string | null; hook: string | null; format: string | null; duration_s: number | null;
+  views: number | null; likes: number | null; comments: number | null; thumb_url: string | null; kind: string };
+export type CreatorDetail = { id: number; handle: string; name: string | null; platform: string; url: string | null; followed: boolean;
+  last_polled_at: string | null; poll_error: string | null; count: number; avg_views: number | null; top: CreatorItem[];
+  analysis: string | null; analysis_citations: Citation[]; analysis_at: string | null };
+export type ListQuery = { topic_id?: number; status?: string; kind?: string; creator_id?: number; tag?: string; technique?: string; collection_id?: number; from?: string; to?: string; cursor?: string | null; limit?: number };
+export type Page = { items: ReelCard[]; total: number; next_cursor: string | null };
+export type Scope = { topic_ids?: number[]; kinds?: string[] };
+export type Citation = { n: number; reel_id: number; title: string; creator_handle: string | null; thumb_url: string | null; kind?: string };
+export type ChatMessage = { id?: number; role: "user" | "assistant"; content: string; citations: Citation[] };
+/** The active AI provider as `/api/settings` describes it (provider-neutral; see backend/app/ai). */
+export type AiStatus = {
+  provider: string; label: string | null; ok: boolean; detail: string;
+  health: { ok: boolean; detail: string; binary: string | null; missing_keys: string[] } | null;
+  capabilities: { schema: "native" | "prompt"; images: "native" | "path" | "none"; streaming: "tokens" | "once" } | null;
+  /** model per task: pipeline (understanding), ask (answers), fast (query planning) */
+  models: Partial<Record<"pipeline" | "ask" | "fast", string | null>>;
+  available?: string[];
+};
+export type AppSettings = {
+  cookies_uploaded: boolean; cookies_updated_at: string | null; claude_cli_available: boolean;
+  models: Record<string, string>; reddit_configured?: boolean; last_backup?: string | null;
+  /** absent on older backends — fall back to `claude_cli_available` */
+  ai?: AiStatus;
+};
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = init.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : undefined;
+  const r = await fetch(path, { credentials: "include", headers, ...init });
+  if (r.status === 401 && !path.endsWith("/login")) {
+    const next = encodeURIComponent(location.pathname + location.search);
+    if (!location.pathname.startsWith("/login")) location.assign(`/login?next=${next}`);
+    throw new ApiError(401, "Not signed in");
+  }
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { const b = await r.json(); msg = typeof b.detail === "string" ? b.detail : JSON.stringify(b.detail); } catch { /* */ }
+    throw new ApiError(r.status, msg);
+  }
+  return r.status === 204 ? (undefined as T) : r.json();
+}
+
+const json = (body: unknown) => JSON.stringify(body);
+
+export const api = {
+  login: (token: string) => req("/api/login", { method: "POST", body: json({ token }) }),
+  logout: () => req("/api/logout", { method: "POST" }),
+  me: () => req("/api/me"),
+  share: (text: string, note?: string) =>
+    req<{ id: number; status: string; duplicate: boolean; retried?: boolean; previous_status?: string | null; followed_creator?: { id: number; handle: string; platform: string } }>("/api/reels", { method: "POST", body: json({ text, note }) }),
+  creator: (id: number) => req<CreatorDetail>(`/api/creators/${id}`),
+  followCreator: (id: number, on: boolean) => req<{ followed: boolean }>(`/api/creators/${id}/follow`, { method: "POST", body: json({ on }) }),
+  analyseCreator: (id: number) => req(`/api/creators/${id}/analyse`, { method: "POST" }),
+  upload: (file: File, note?: string) => {
+    const fd = new FormData(); fd.append("file", file); if (note) fd.append("note", note);
+    return req<{ id: number; status: string; duplicate: boolean; retried?: boolean; previous_status?: string | null }>("/api/reels/upload", { method: "POST", body: fd });
+  },
+  reels: (q: ListQuery = {}) => {
+    const p = new URLSearchParams();
+    Object.entries(q).forEach(([k, v]) => v !== undefined && v !== null && v !== "" && p.set(k, String(v)));
+    return req<Page>(`/api/reels?${p}`);
+  },
+  related: (id: number) => req<{ items: ReelCard[] }>(`/api/reels/${id}/related`),
+  recallToday: (limit = 5) => req<{ cards: RecallCard[] }>(`/api/review/today?limit=${limit}`),
+  grade: (cardId: number, grade: "forgot" | "fuzzy" | "good") => req(`/api/review/${cardId}`, { method: "POST", body: json({ grade }) }),
+  setRecall: (insightId: number, on: boolean) => req<{ in_recall: boolean }>(`/api/insights/${insightId}/recall`, { method: "POST", body: json({ on }) }),
+  creators: () => req<Creator[]>("/api/creators"),
+  sources: () => req<{ kind: string; count: number }[]>("/api/sources"),
+  timeline: () => req<{ month: string; count: number }[]>("/api/timeline"),
+  resurface: () => req<{ item: ReelCard | null }>("/api/resurface"),
+  reel: (id: number) => req<ReelDetail>(`/api/reels/${id}`),
+  patchReel: (id: number, body: { note?: string; tags?: string[]; topic_ids?: number[] }) =>
+    req<ReelDetail>(`/api/reels/${id}`, { method: "PATCH", body: json(body) }),
+  retry: (id: number) => req<ReelCard>(`/api/reels/${id}/retry`, { method: "POST" }),
+  deleteReel: (id: number) => req(`/api/reels/${id}`, { method: "DELETE" }),
+  reprocessAll: (fromStep: "understand" | "media" = "understand") => req<{ queued: number }>(`/api/reels/reprocess-all?from_step=${fromStep}`, { method: "POST" }),
+  topics: () => req<Topic[]>("/api/topics"),
+  topic: (id: number) => req<Topic & { synthesis: string | null; synthesis_citations: Citation[]; synthesis_at: string | null; new_since_synthesis: number }>(`/api/topics/${id}`),
+  synthesize: (id: number) => req(`/api/topics/${id}/synthesize`, { method: "POST" }),
+  topicSuggestions: () => req<{ id: number; from_id: number; from_name: string; into_id: number; into_name: string; reason: string | null }[]>("/api/topic-suggestions"),
+  actOnSuggestion: (id: number, action: "accept" | "dismiss") => req(`/api/topic-suggestions/${id}`, { method: "POST", body: json({ action }) }),
+  runTidy: () => req("/api/topic-suggestions/run", { method: "POST" }),
+  digests: () => req<{ id: number; week_start: string; markdown: string; citations: Citation[]; item_count: number; created_at: string }[]>("/api/digests"),
+  runDigest: () => req("/api/digests/run", { method: "POST" }),
+  practiceWeek: () => req<PracticeT[]>("/api/practice/week"),
+  planPractice: (insightId: number) => req<PracticeT>("/api/practice", { method: "POST", body: json({ insight_id: insightId }) }),
+  updatePractice: (id: number, status: "done" | "dropped" | "later") => req<PracticeT>(`/api/practice/${id}`, { method: "POST", body: json({ status }) }),
+  renameTopic: (id: number, name: string) => req<Topic>(`/api/topics/${id}`, { method: "PATCH", body: json({ name }) }),
+  mergeTopic: (id: number, into_id: number) => req<Topic>(`/api/topics/${id}/merge`, { method: "POST", body: json({ into_id }) }),
+  stats: () => req<Stats>("/api/stats"),
+  search: (q: string, f: { kinds?: string[]; topicIds?: number[] } = {}) => {
+    const p = new URLSearchParams({ q });
+    f.kinds?.forEach((k) => p.append("kind", k));
+    f.topicIds?.forEach((t) => p.append("topic_id", String(t)));
+    return req<{ items: ReelCard[]; interpreted_as?: string | null }>(`/api/search?${p}`);
+  },
+  settings: () => req<AppSettings>("/api/settings"),
+  uploadCookies: (file: File) => {
+    const fd = new FormData(); fd.append("file", file);
+    return req("/api/settings/cookies", { method: "PUT", body: fd });
+  },
+  conversations: () => req<{ id: number; title: string; created_at: string }[]>("/api/conversations"),
+  conversation: (id: number) => req<{ id: number; title: string; messages: ChatMessage[] }>(`/api/conversations/${id}`),
+  deleteConversation: (id: number) => req(`/api/conversations/${id}`, { method: "DELETE" }),
+  saveAnswer: (messageId: number) => req<{ id: number; duplicate: boolean }>(`/api/messages/${messageId}/save`, { method: "POST" }),
+};
+
+export type AskHandlers = {
+  onStatus?: (msg: string) => void;
+  onMeta: (m: { conversation_id: number; sources: Citation[] }) => void;
+  onToken: (t: string) => void;
+  onDone: (messageId?: number) => void;
+  onError: (msg: string) => void;
+};
+
+export async function askStream(question: string, conversationId: number | null, h: AskHandlers, signal?: AbortSignal, scope?: Scope) {
+  const r = await fetch("/api/ask", {
+    method: "POST", credentials: "include", signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, conversation_id: conversationId, scope: scope ?? null }),
+  });
+  if (!r.ok || !r.body) {
+    h.onError(r.status === 401 ? "Not signed in" : `Request failed (${r.status})`);
+    return;
+  }
+  let finished = false;
+  const parser = new SSEParser((event, data: any) => {
+    if (event === "status") h.onStatus?.(data.message);
+    else if (event === "meta") h.onMeta(data);
+    else if (event === "token") h.onToken(String(data));
+    else if (event === "done") { finished = true; h.onDone(data?.message_id); }
+    else if (event === "error") { finished = true; h.onError(data.message); }
+  });
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    parser.push(dec.decode(value, { stream: true }));
+  }
+  if (!finished) h.onError("The connection dropped before the answer finished.");
+}

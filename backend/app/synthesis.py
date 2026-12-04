@@ -64,7 +64,7 @@ def _topic_items(session: Session, topic_id: int, vault_id: int) -> list[Reel]:
 
     return list(session.scalars(select(Reel).where(Reel.status == "ready", Reel.topics.any(Topic.id == topic_id),
                                                    _in_vault(vault_id), has_substance())
-                                .order_by(Reel.created_at.desc()).limit(MAX_ITEMS)))
+                                .order_by(Reel.created_at.desc(), Reel.id.desc()).limit(MAX_ITEMS)))
 
 
 def _ready_count(session: Session, topic_id: int, vault_id: int | None = None) -> int:

@@ -188,7 +188,7 @@ def creator_items(session: Session, creator_id: int, scope=None) -> list[dict]:
         from app.vaults import visible
 
         q = q.where(visible(scope))
-    rows = session.scalars(q.order_by(Reel.created_at.desc()).limit(60)).all()
+    rows = session.scalars(q.order_by(Reel.created_at.desc(), Reel.id.desc()).limit(60)).all()
     out = []
     for r in rows:
         f = r.features or {}

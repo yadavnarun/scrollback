@@ -30,7 +30,8 @@ def test_synthesize_topic_stores_markdown_and_citations(db_session, owner_vault)
     ts = db_session.get(TopicSynthesis, (t.id, owner_vault))
     assert ts.markdown.startswith("- Losses") and ts.item_count == 3 and ts.built_at
     topic_name, sources = fs.calls[0]
-    assert topic_name == "Behavioral Economics" and len(sources) == 3 and "insight 0" in sources[0].text
+    assert topic_name == "Behavioral Economics" and len(sources) == 3
+    assert sorted(s.text for s in sources)[0].count("insight 0") == 1  # every item is a source (order = newest first)
     assert [c["n"] for c in ts.citations] == [1, 2, 3]
 
 

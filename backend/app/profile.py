@@ -98,7 +98,7 @@ def gather_inputs(session: Session, now: datetime | None = None, user_id: int | 
                             .where(Collection.user_id == uid)
                             .group_by(Collection.id).order_by(Collection.position)).all()
     recent_titles = session.scalars(select(Reel.title).where(Reel.status == "ready", Reel.title.is_not(None), mine)
-                                    .order_by(Reel.created_at.desc()).limit(12)).all()
+                                    .order_by(Reel.created_at.desc(), Reel.id.desc()).limit(12)).all()
 
     events = session.scalars(select(Event).where(Event.user_id == uid, Event.created_at >= now - timedelta(days=180))
                              .order_by(Event.created_at.desc()).limit(3000)).all()

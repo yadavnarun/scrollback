@@ -42,6 +42,7 @@ def _seg(text):
     return [{"start": 0.5, "end": 4.0, "text": text, "avg_logprob": -0.2, "no_speech_prob": 0.01}]
 
 
+@pytest.mark.mlx
 def test_mlx_english_copies_text(monkeypatch, tmp_path):
     import mlx_whisper
 
@@ -50,6 +51,7 @@ def test_mlx_english_copies_text(monkeypatch, tmp_path):
     assert (t.text, t.language, t.text_en) == ("Hello there", "en", "Hello there")
 
 
+@pytest.mark.mlx
 def test_mlx_hindi_leaves_english_for_claude(monkeypatch, tmp_path):
     import mlx_whisper
 
@@ -61,6 +63,7 @@ def test_mlx_hindi_leaves_english_for_claude(monkeypatch, tmp_path):
 
 
 @pytest.mark.slow
+@pytest.mark.mlx
 def test_real_mlx_whisper_tiny_runs(tmp_path):
     v = make_video(tmp_path / "v.mp4", seconds=3)
     wav = media.extract_audio(v, tmp_path / "a.wav")

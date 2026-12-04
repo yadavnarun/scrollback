@@ -1,0 +1,16 @@
+# NVIDIA GPU for the workers (Whisper, Demucs, shot detection, EasyOCR). Needs the NVIDIA driver (>= 560) and the
+# NVIDIA Container Toolkit on the host, and the cuda image:
+#
+#   SCROLLBACK_IMAGE=ghcr.io/yadavnarun/scrollback:cuda   # in .env (or SCROLLBACK_TARGET=cuda to build it)
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+#
+# Check: docker compose exec worker python -c "import torch, ctranslate2; print(torch.cuda.is_available(), ctranslate2.get_cuda_device_count())"
+services:
+  worker:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all          # or device_ids: ["0"]
+              capabilities: [gpu]

@@ -1,0 +1,116 @@
+# Scrollback, self-hosted with Docker (Linux, Windows/WSL, or a Mac without the native setup).
+#
+#   cp .env.example .env          # pick your AI provider (API key or Ollama)
+#   docker compose up -d          # http://localhost:47613
+#   docker compose exec api scrollback token     # your access code
+#
+# NVIDIA GPU: set SCROLLBACK_IMAGE=ghcr.io/yadavnarun/scrollback:cuda (or SCROLLBACK_TARGET=cuda to build it) and
+# add docker-compose.gpu.yml:  docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+# HTTPS for your phone: the `tunnel` profile (Cloudflare Tunnel) or Caddy — docs/self-hosting.md.
+# Upgrades, backups, volumes, resources: docs/self-hosting.md.
+
+x-app: &app
+  image: ${SCROLLBACK_IMAGE:-ghcr.io/yadavnarun/scrollback:latest}
+  build:
+    context: .
+    target: ${SCROLLBACK_TARGET:-cpu}
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATABASE_URL: postgresql+psycopg://reel:${POSTGRES_PASSWORD:-reel}@db:5432/reel
+    DATA_DIR: /data
+    SCROLLBACK_CONFIG: /config/scrollback.yaml
+  volumes:
+    - data:/data                                   # media, thumbnails, backups, your access code
+    - models:/models                               # downloaded models (Whisper, OCR, embeddings): ~3 GB
+    - ${SCROLLBACK_CONFIG_DIR:-./config}:/config   # scrollback.yaml (+ prompts/); the app's Settings edit it
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: reel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reel}
+      POSTGRES_DB: reel
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reel -d reel"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    # Not published by default. To reach it from the host (psql, a GUI), uncomment:
+    # ports: ["127.0.0.1:5432:5432"]
+
+  migrate:  # applies database migrations, then exits; api and worker wait for it
+    <<: *app
+    command: migrate
+    restart: "no"
+    depends_on:
+      db: {condition: service_healthy}
+
+  api:
+    <<: *app
+    command: api
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-47613}:8000"
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  worker:  # processes saves; REEL_WORKERS processes in this one container (each ~5 GB RAM at peak with the default models)
+    <<: *app
+    command: worker
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/data/worker.heartbeat') > 120)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10m
+      retries: 3
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  backup:  # daily pg_dump into the data volume (backups/reel-YYYY-MM-DD.sql.gz), last 14 kept
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    user: "${PUID:-10001}:${PGID:-10001}"   # the app's user, so Settings can see the backups
+    environment:
+      TZ: ${TZ:-UTC}
+      PGHOST: db
+      PGUSER: reel
+      PGPASSWORD: ${POSTGRES_PASSWORD:-reel}
+      PGDATABASE: reel
+    volumes:
+      - data:/data
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -o pipefail; umask 077; mkdir -p /data/backups
+        while true; do
+          f=/data/backups/reel-$$(date +%F).sql.gz
+          if [ ! -s "$$f" ]; then
+            if pg_dump | gzip > "$$f.tmp"; then mv "$$f.tmp" "$$f"; echo "backup written: $$f"
+            else rm -f "$$f.tmp"; echo "backup failed" >&2; fi
+            ls -1 /data/backups/reel-*.sql.gz | head -n -14 | xargs -r rm -f
+          fi
+          sleep 3600
+        done
+    depends_on:
+      db: {condition: service_healthy}
+
+  tunnel:  # Cloudflare Tunnel: HTTPS on your own domain without opening ports. `--profile tunnel` to start it.
+    image: cloudflare/cloudflared:2026.11.1
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on: [api]
+
+volumes:
+  db:
+  data:
+  models:

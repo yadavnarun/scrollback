@@ -7,12 +7,16 @@ Speed (measured on the owner's reels, Apple M-series): TransNetV2 runs on the GP
 rewritten as 2D ones (PyTorch's CPU/MPS conv3d is a slow fallback; output identical), candidate frames are decoded in
 parallel, frames that are pixel-identical to the one before skip OCR, RapidOCR reads several frames at once, and
 EasyOCR's Hindi sampling runs on the GPU alongside it.
+
+Device: `pipeline.steps.visual.device` (auto | cpu | cuda | mps; see app.pipeline.devices). The conv3d→conv2d rewrite
+is applied only on Apple hardware (MPS, or the CPU of a Mac); on Linux CPUs and NVIDIA GPUs the stock layers are fast.
 """
 import json
 import logging
 import re
 import shutil
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -210,32 +214,38 @@ def _split_conv3d(model) -> None:
                 setattr(module, name, _conv3d_as_2d(child))
 
 
-def _best_torch_device() -> str:
-    try:
-        import torch
+def _best_torch_device(preference: str | None = None) -> str:
+    from app.pipeline.devices import torch_device
 
-        return "mps" if torch.backends.mps.is_available() else "cpu"
+    try:
+        return torch_device(preference)
     except Exception:  # noqa: BLE001
         return "cpu"
 
 
+def _wants_conv2d(device: str) -> bool:
+    """The conv3d→conv2d rewrite pays off only where PyTorch's conv3d is a slow fallback: MPS and Apple CPUs."""
+    return device == "mps" or sys.platform == "darwin"
+
+
 class TransNetShotDetector:
-    _model = None
+    _models: dict = {}  # rewritten (conv2d) or stock -> the loaded model, shared by every detector in the process
     _lock = Lock()
 
     def __init__(self, device: str | None = None):
-        self.device = device
+        self.device = device  # None / "auto" = best available (pipeline.steps.visual.device)
 
-    def _load(self):
+    def _load(self, conv2d: bool = True):
         with self._lock:
-            if TransNetShotDetector._model is None:
+            if conv2d not in TransNetShotDetector._models:
                 from transnetv2_pytorch import TransNetV2
 
                 model = TransNetV2(device="cpu")
                 model.eval()
-                _split_conv3d(model)
-                TransNetShotDetector._model = model
-        return TransNetShotDetector._model
+                if conv2d:
+                    _split_conv3d(model)
+                TransNetShotDetector._models[conv2d] = model
+        return TransNetShotDetector._models[conv2d]
 
     def _predict(self, model, frames, device: str):
         import torch
@@ -260,8 +270,8 @@ class TransNetShotDetector:
         frames = np.frombuffer(raw, np.uint8).reshape([-1, 27, 48, 3])
         if len(frames) == 0:
             return [(0.0, duration(video))]
-        model = self._load()
-        device = self.device or _best_torch_device()
+        device = _best_torch_device(self.device)
+        model = self._load(_wants_conv2d(device))
         with self._lock:
             try:
                 single = self._predict(model, frames, device)
@@ -284,7 +294,7 @@ class EasyOcrEngine:
     def read(self, image: Path) -> list[str]:
         import easyocr
 
-        device = self.device or _best_torch_device()  # MPS: same text, ~2x faster than the CPU
+        device = _best_torch_device(self.device)  # MPS: same text, ~2x faster than the CPU
         key = (tuple(self.languages), device)
         with self._lock:
             if key not in self._readers:

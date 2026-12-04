@@ -10,6 +10,7 @@ dependencies = [
     "easyocr>=1.7.2",
     "fastapi>=0.165.0",
     "fastembed>=0.9.1",
+    "faster-whisper>=1.2.1",
     "filetype>=1.2.0",
     "fsrs>=6.3.4",
     "httpx>=0.29.0",
@@ -20,7 +21,7 @@ dependencies = [
     "jsonschema>=4.26.0",
     "librosa>=0.11.0",
     "litellm>=1.112.1",
-    "mlx-whisper>=0.4.3",
+    "mlx-whisper>=0.4.3; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "pgvector>=0.5.1",
     "pillow-heif>=1.9.0",
     "procrastinate>=3.12.0,<3.13",
@@ -40,6 +41,44 @@ dependencies = [
     "yt-dlp>=2026.11.23",
 ]
 
+[project.optional-dependencies]
+# Which PyTorch build to install on Linux (no effect on macOS, which always gets PyPI's build with Apple GPU support).
+#   uv sync --extra cpu    CPU-only wheels from download.pytorch.org: a few hundred MB instead of ~3 GB of NVIDIA
+#                          libraries. The Docker `cpu` image and CI use it.
+#   uv sync --extra cuda   CUDA 12 wheels (cu126), matching faster-whisper's CTranslate2 (CUDA 12 + cuDNN 9). The
+#                          Docker `cuda` image uses it.
+#   uv sync                PyPI's default build (CUDA 13 on Linux x86_64): works on the CPU; for an NVIDIA GPU
+#                          prefer --extra cuda, since CTranslate2 needs the CUDA 12 libraries.
+cpu = ["torch", "torchaudio", "torchvision"]
+cuda = ["torch", "torchaudio", "torchvision"]
+
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "cuda" }]]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cu126", extra = "cuda", marker = "sys_platform == 'linux'" },
+]
+torchaudio = [
+    { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cu126", extra = "cuda", marker = "sys_platform == 'linux'" },
+]
+torchvision = [
+    { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cu126", extra = "cuda", marker = "sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
 [dependency-groups]
 dev = [
     "httpx2>=2.17.0",
@@ -48,7 +87,10 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-markers = ["slow: downloads models / runs real ML (deselect with -m 'not slow')"]
+markers = [
+    "slow: downloads models / runs real ML (deselect with -m 'not slow')",
+    "mlx: needs MLX Whisper (Apple Silicon); skipped automatically elsewhere",
+]
 filterwarnings = [
     "ignore::DeprecationWarning:easyocr.*",
     "ignore::DeprecationWarning:torch.*",

@@ -1,3 +1,4 @@
+import logging
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -9,6 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.models import Reel
 from app.storage import Storage
+
+log = logging.getLogger("reel.transcribe")
 
 
 @dataclass
@@ -89,57 +92,73 @@ def separate_in_windows(stereo, sr: int, window_s: int, separate) -> "np.ndarray
 
 
 class AudioCleaner:
-    """Separates vocals from music (Demucs htdemucs) and finds speech regions (Silero VAD)."""
+    """Separates vocals from music (Demucs htdemucs) and finds speech regions (Silero VAD).
 
-    def __init__(self):
+    `device` (None / "auto" = best available, or cpu / cuda / mps) runs Demucs; `separate=False` skips Demucs and
+    finds speech in the original mix (much faster on a CPU, but music under speech then reaches Whisper)."""
+
+    def __init__(self, device: str | None = None, separate: bool = True):
         self._lock = Lock()
         self._sep = None
         self._vad = None
+        self.device = device
+        self.separate = separate
+
+    def _load_vad(self):
+        if self._vad is None:
+            from silero_vad import load_silero_vad
+
+            self._vad = load_silero_vad()
 
     def _load(self):
         if self._sep is None:
-            import torch
             from demucs.pretrained import get_model
-            from silero_vad import load_silero_vad
 
-            self._dev = "mps" if torch.backends.mps.is_available() else "cpu"
             self._sep = get_model("htdemucs")
             self._sep.eval()
-            self._vad = load_silero_vad()
 
-    def speech(self, wav: Path):
-        """Returns (vocals as 16 kHz mono float32, [(start_s, end_s), ...])."""
-        import tempfile
-
+    def _vocals(self, wav: Path, d: Path):
         import numpy as np
         import torch
         from demucs.apply import apply_model
+
+        from app.pipeline.devices import empty_cache, torch_device
+
+        self._load()
+        dev = torch_device(self.device)
+        st = d / "st.wav"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(wav), "-ac", "2", "-ar", "44100",
+                        "-sample_fmt", "s16", str(st)], check=True)
+        stereo = _read_pcm(st)
+        vocal_idx = self._sep.sources.index("vocals")
+
+        def separate(chunk):
+            with torch.no_grad():
+                src = apply_model(self._sep, torch.from_numpy(np.ascontiguousarray(chunk))[None].to(dev),
+                                  device=dev, progress=False)[0]
+            out = src[vocal_idx].mean(0).cpu().numpy()
+            del src
+            empty_cache(dev)
+            return out
+        vocals = separate_in_windows(stereo, 44100, 300, separate)
+        del stereo
+        v44 = d / "v44.wav"
+        _write_pcm(v44, vocals, 44100)
+        return v44
+
+    def speech(self, wav: Path):
+        """Returns (vocals — or the whole mix with separate=False — as 16 kHz mono float32, [(start_s, end_s), ...])."""
+        import tempfile
+
+        import torch
         from silero_vad import get_speech_timestamps
 
         with self._lock:
-            self._load()
+            self._load_vad()
             with tempfile.TemporaryDirectory() as d:
-                st = Path(d) / "st.wav"
-                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(wav), "-ac", "2", "-ar", "44100",
-                                "-sample_fmt", "s16", str(st)], check=True)
-                stereo = _read_pcm(st)
-                vocal_idx = self._sep.sources.index("vocals")
-
-                def separate(chunk):
-                    with torch.no_grad():
-                        src = apply_model(self._sep, torch.from_numpy(np.ascontiguousarray(chunk))[None].to(self._dev),
-                                          device=self._dev, progress=False)[0]
-                    out = src[vocal_idx].mean(0).cpu().numpy()
-                    del src
-                    if self._dev == "mps":
-                        torch.mps.empty_cache()
-                    return out
-                vocals = separate_in_windows(stereo, 44100, 300, separate)
-                del stereo
-                v44 = Path(d) / "v44.wav"
-                _write_pcm(v44, vocals, 44100)
+                src = self._vocals(wav, Path(d)) if self.separate else wav
                 v16 = Path(d) / "v16.wav"
-                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(v44), "-ac", "1", "-ar", "16000", str(v16)],
+                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-ac", "1", "-ar", "16000", str(v16)],
                                check=True)
                 audio = _read_pcm(v16)[0]
             ts = get_speech_timestamps(torch.from_numpy(audio), self._vad, sampling_rate=16000, min_speech_duration_ms=300)
@@ -157,33 +176,48 @@ def _read_pcm(path: Path):
     return np.ascontiguousarray(a.reshape(-1, ch).T)
 
 
-def _write_pcm(path: Path, mono, rate: int) -> None:
+def _write_pcm(path, mono, rate: int) -> None:
+    """16-bit mono WAV to a path or a binary file object."""
     import wave
 
     import numpy as np
 
-    with wave.open(str(path), "wb") as w:
+    with wave.open(str(path) if isinstance(path, (str, Path)) else path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(rate)
         w.writeframes((np.clip(mono, -1, 1) * 32767).astype(np.int16).tobytes())
 
 
-class MlxWhisperTranscriber:
-    """Vocals-only, speech-regions-only Whisper (large-v3-turbo on the Mac GPU), with hallucination filtering.
+def finish_transcript(segments: list[dict], language: str | None, speech_s: float) -> Transcript:
+    """The engine-independent end of transcription: drop hallucinations, join the text, and keep English as is
+    (English translation of non-English speech is left to the AI in the understand step)."""
+    segments = clean_segments(segments)
+    text = " ".join(s["text"] for s in segments).strip()
+    if _only_stock_phrases(text) and speech_s < 6:
+        segments, text = [], ""  # Whisper's favourite hallucinations on short vocal-ish music
+    lang = (language or None) if text else None
+    return Transcript(text=text, language=lang, text_en=text if lang == "en" else "", segments=segments,
+                      speech_seconds=speech_s)
 
-    English translation of non-English speech is left to Claude.
-    """
 
-    def __init__(self, model: str = "mlx-community/whisper-large-v3-turbo", cleaner=None, language: str | None = None):
-        self.model = model
-        self.language = language  # None = detect per item (pipeline.steps.transcribe.language)
+class SpeechRegionTranscriber:
+    """Base for engines: vocals only (Demucs), speech regions only (Silero VAD), then `_recognise` on those regions,
+    then hallucination filtering. Subclasses implement `_recognise(audio, clips) -> (segments, language)` where
+    `audio` is 16 kHz mono float32, `clips` [(start_s, end_s)], and each segment a dict with start, end, text and,
+    when the engine has them, avg_logprob / no_speech_prob (used to drop low-confidence segments)."""
+
+    language: str | None = None
+
+    def __init__(self, cleaner=None, language: str | None = None):
         self.cleaner = cleaner
+        self.language = language  # None = detect per item (pipeline.steps.transcribe.language)
         self._lock = Lock()
 
-    def transcribe(self, wav: Path) -> Transcript:
-        import mlx_whisper
+    def _recognise(self, audio, clips: list[tuple[float, float]]) -> tuple[list[dict], str | None]:
+        raise NotImplementedError
 
+    def transcribe(self, wav: Path) -> Transcript:
         cleaner = self.cleaner or AudioCleaner()
         self.cleaner = cleaner
         audio, regions = cleaner.speech(wav)
@@ -191,20 +225,196 @@ class MlxWhisperTranscriber:
         if speech_s < MIN_SPEECH_S:
             return Transcript(text="", language=None, text_en="", segments=[], speech_seconds=speech_s)
         clips = merge_regions(regions, pad=0.3, join_gap=0.8, duration=len(audio) / 16000)
-        with self._lock:  # one GPU job at a time
-            out = mlx_whisper.transcribe(
-                audio, path_or_hf_repo=self.model, task="transcribe", verbose=None,
-                condition_on_previous_text=False,
-                clip_timestamps=",".join(f"{s:.2f},{e:.2f}" for s, e in clips),
-                no_speech_threshold=0.6, compression_ratio_threshold=2.4, logprob_threshold=-1.0,
-                **({"language": self.language} if self.language else {}))
-        segments = clean_segments(out.get("segments") or [])
-        text = " ".join(s["text"] for s in segments).strip()
-        if _only_stock_phrases(text) and speech_s < 6:
-            segments, text = [], ""  # Whisper's favourite hallucinations on short vocal-ish music
-        lang = out.get("language") if text else None
-        return Transcript(text=text, language=lang, text_en=text if lang == "en" else "", segments=segments,
-                          speech_seconds=speech_s)
+        with self._lock:  # one model job at a time
+            segments, lang = self._recognise(audio, clips)
+        return finish_transcript(segments, lang, speech_s)
+
+
+# Short, engine-neutral Whisper model names (pipeline.steps.transcribe.model) and their MLX repos.
+_MLX_REPOS = {"tiny": "whisper-tiny", "turbo": "whisper-large-v3-turbo", "large-v3-turbo": "whisper-large-v3-turbo",
+              "large": "whisper-large-v3-mlx", "distil-large-v3": "distil-whisper-large-v3",
+              "distil-medium.en": "distil-whisper-medium.en"}
+_MLX_SUFFIXED = {"tiny.en", "base", "base.en", "small", "small.en", "medium", "medium.en", "large-v1", "large-v2",
+                 "large-v3"}
+
+
+def mlx_repo(model: str) -> str:
+    """"large-v3-turbo" -> "mlx-community/whisper-large-v3-turbo"; a repo id (or unknown name) is used as is."""
+    if model in _MLX_REPOS:
+        return f"mlx-community/{_MLX_REPOS[model]}"
+    if model in _MLX_SUFFIXED:
+        return f"mlx-community/whisper-{model}-mlx"
+    return model
+
+
+def faster_whisper_model(model: str) -> str:
+    """"mlx-community/whisper-large-v3-turbo" -> "large-v3-turbo" (a config written for MLX keeps working on Linux);
+    faster-whisper's own names, CTranslate2 repo ids and local paths are used as is."""
+    m = re.fullmatch(r"mlx-community/(distil-)?whisper-([\w.-]+?)(-mlx)?(-(?:\d+bit|fp16|fp32|f16|q4))?", model)
+    if not m:
+        return model
+    name = ("distil-" if m.group(1) else "") + m.group(2)
+    return name
+
+
+class MlxWhisperTranscriber(SpeechRegionTranscriber):
+    """Whisper on the Mac GPU with MLX (Apple Silicon only): large-v3-turbo by default."""
+
+    def __init__(self, model: str = "large-v3-turbo", cleaner=None, language: str | None = None):
+        super().__init__(cleaner, language)
+        self.model = model
+
+    def _recognise(self, audio, clips):
+        import mlx_whisper
+
+        out = mlx_whisper.transcribe(
+            audio, path_or_hf_repo=mlx_repo(self.model), task="transcribe", verbose=None,
+            condition_on_previous_text=False,
+            clip_timestamps=",".join(f"{s:.2f},{e:.2f}" for s, e in clips),
+            no_speech_threshold=0.6, compression_ratio_threshold=2.4, logprob_threshold=-1.0,
+            **({"language": self.language} if self.language else {}))
+        return out.get("segments") or [], out.get("language")
+
+
+class FasterWhisperTranscriber(SpeechRegionTranscriber):
+    """Whisper with CTranslate2 (faster-whisper): Linux, Windows and Intel/Apple CPUs, and NVIDIA GPUs.
+
+    `device`: auto (CUDA if CTranslate2 sees a GPU, else CPU) | cpu | cuda (mps means cpu: CTranslate2 has no Apple
+    GPU backend). `compute_type`: auto (float16 on CUDA, int8 on the CPU) or any CTranslate2 type (int8_float16,
+    float32, …). Models download from Hugging Face on first use (HF_HOME)."""
+
+    _models: dict = {}
+    _load_lock = Lock()
+
+    def __init__(self, model: str = "large-v3-turbo", cleaner=None, language: str | None = None,
+                 device: str | None = "auto", compute_type: str = "auto", beam_size: int = 5, cpu_threads: int = 0):
+        super().__init__(cleaner, language)
+        self.model, self.device, self.compute_type = model, device, compute_type
+        self.beam_size, self.cpu_threads = beam_size, cpu_threads
+
+    @staticmethod
+    def resolve_device(device: str | None) -> str:
+        if device in ("cpu", "mps"):
+            return "cpu"
+        try:
+            import ctranslate2
+
+            gpus = ctranslate2.get_cuda_device_count()
+        except Exception:  # noqa: BLE001
+            gpus = 0
+        if device == "cuda" and not gpus:
+            log.warning("faster-whisper: device cuda was asked for but CTranslate2 sees no GPU; using the CPU")
+        return "cuda" if gpus else "cpu"
+
+    def _whisper(self):
+        device = self.resolve_device(self.device)
+        compute = self.compute_type if self.compute_type not in (None, "", "auto") else (
+            "float16" if device == "cuda" else "int8")
+        key = (faster_whisper_model(self.model), device, compute, self.cpu_threads)
+        with self._load_lock:
+            if key not in self._models:
+                from faster_whisper import WhisperModel
+
+                self._models.clear()  # one model per process: a config change frees the previous one
+                log.info("loading faster-whisper %s on %s (%s)", key[0], device, compute)
+                self._models[key] = WhisperModel(key[0], device=device, compute_type=compute,
+                                                 cpu_threads=self.cpu_threads)
+            return self._models[key]
+
+    def _recognise(self, audio, clips):
+        model = self._whisper()
+        segs, info = model.transcribe(
+            audio, task="transcribe", language=self.language or None, beam_size=self.beam_size,
+            condition_on_previous_text=False, clip_timestamps=[t for c in clips for t in c],
+            no_speech_threshold=0.6, compression_ratio_threshold=2.4, log_prob_threshold=-1.0)
+        out = [{"start": s.start, "end": s.end, "text": s.text, "avg_logprob": s.avg_logprob,
+                "no_speech_prob": s.no_speech_prob} for s in segs]  # a generator: decoding happens here
+        return out, getattr(info, "language", None)
+
+
+# ISO 639-1 codes for the language names OpenAI-style verbose_json returns ("english", "hindi", …)
+_LANGUAGE_CODES = {
+    "english": "en", "hindi": "hi", "urdu": "ur", "bengali": "bn", "punjabi": "pa", "marathi": "mr", "gujarati": "gu",
+    "tamil": "ta", "telugu": "te", "kannada": "kn", "malayalam": "ml", "nepali": "ne", "spanish": "es",
+    "french": "fr", "german": "de", "italian": "it", "portuguese": "pt", "dutch": "nl", "russian": "ru",
+    "ukrainian": "uk", "polish": "pl", "turkish": "tr", "arabic": "ar", "persian": "fa", "hebrew": "he",
+    "chinese": "zh", "japanese": "ja", "korean": "ko", "vietnamese": "vi", "thai": "th", "indonesian": "id",
+    "malay": "ms", "tagalog": "tl", "swedish": "sv", "norwegian": "no", "danish": "da", "finnish": "fi",
+    "greek": "el", "czech": "cs", "romanian": "ro", "hungarian": "hu",
+}
+
+
+def language_code(lang: str | None) -> str | None:
+    if not lang:
+        return None
+    lang = lang.strip().lower()
+    if len(lang) <= 3:
+        return lang
+    return _LANGUAGE_CODES.get(lang)
+
+
+class ApiTranscriber(SpeechRegionTranscriber):
+    """Whisper as a service through LiteLLM's `transcription` (OpenAI-compatible /audio/transcriptions): OpenAI
+    (`openai/whisper-1`), Groq (`groq/whisper-large-v3-turbo`), Azure, Deepgram, or any OpenAI-compatible server with
+    `api_base` (e.g. a local faster-whisper-server / Speaches). Keys come from the environment (OPENAI_API_KEY,
+    GROQ_API_KEY, …). Music is still removed and only speech regions are sent: everything else is silenced, and long
+    audio goes in windows of `WINDOW_S` (the services cap uploads at ~25 MB)."""
+
+    WINDOW_S = 600
+
+    def __init__(self, model: str = "openai/whisper-1", cleaner=None, language: str | None = None,
+                 api_base: str | None = None, timeout_s: float = 300):
+        super().__init__(cleaner, language)
+        self.model, self.api_base, self.timeout_s = model, api_base, timeout_s
+
+    def _call(self, wav_bytes: bytes):
+        import litellm
+
+        kwargs = {"model": self.model, "file": ("speech.wav", wav_bytes), "response_format": "verbose_json",
+                  "timeout": self.timeout_s}
+        if self.language:
+            kwargs["language"] = self.language
+        if self.api_base:
+            kwargs["api_base"] = self.api_base
+        return litellm.transcription(**kwargs)
+
+    @staticmethod
+    def _field(obj, name, default=None):
+        if isinstance(obj, dict):
+            return obj.get(name, default)
+        return getattr(obj, name, default)
+
+    def _recognise(self, audio, clips):
+        import io
+
+        import numpy as np
+
+        masked = np.zeros_like(audio)
+        for s, e in clips:
+            masked[int(s * 16000):int(e * 16000)] = audio[int(s * 16000):int(e * 16000)]
+        out: list[dict] = []
+        langs: list[str] = []
+        total = len(audio) / 16000
+        start = 0.0
+        while start < total:
+            end = min(total, start + self.WINDOW_S)
+            inside = [(max(s, start), min(e, end)) for s, e in clips if e > start and s < end]
+            if inside:
+                buf = io.BytesIO()
+                _write_pcm(buf, masked[int(start * 16000):int(end * 16000)], 16000)
+                r = self._call(buf.getvalue())
+                if lang := language_code(self._field(r, "language")):
+                    langs.append(lang)
+                segs = self._field(r, "segments") or []
+                if segs:
+                    for seg in segs:
+                        d = {k: self._field(seg, k) for k in ("start", "end", "text", "avg_logprob", "no_speech_prob")}
+                        d["start"], d["end"] = float(d["start"] or 0) + start, float(d["end"] or 0) + start
+                        out.append({k: v for k, v in d.items() if v is not None})
+                elif (text := (self._field(r, "text") or "").strip()):  # a service without segments: one per window
+                    out.append({"start": inside[0][0], "end": inside[-1][1], "text": text})
+            start = end
+        return out, (max(set(langs), key=langs.count) if langs else None)
 
 
 def transcribe_step(session: Session, reel: Reel, storage: Storage, transcriber: Transcriber) -> None:

@@ -17,6 +17,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # The table only held history. A downgrade below 0017 isn't supported (Procrastinate's schema stays), so nothing
-    # needs it back.
-    pass
+    # The table only held history, and a downgrade below 0017 isn't supported either.
+    raise NotImplementedError("0018 is irreversible (the old `jobs` table and its history were dropped). Scrollback "
+                              "migrations are forward-only; restore a backup instead (docs/upgrading.md).")

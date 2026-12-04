@@ -2,10 +2,10 @@ from datetime import date, datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
-    BigInteger, Column, Computed, Date, DateTime, Float, ForeignKey, Index, Integer, SmallInteger, String, Table, Text,
-    UniqueConstraint,
-    func,
+    BigInteger, CheckConstraint, Column, Computed, Date, DateTime, Float, ForeignKey, Index, Integer, SmallInteger,
+    String, Table, Text, UniqueConstraint, func,
 )
+from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -60,6 +60,7 @@ class Collection(Base):
 class ReelCollection(Base):
     """An item in a collection. source 'user' = the owner put it there; 'ai' = suggested, not yet confirmed."""
     __tablename__ = "reel_collections"
+    __table_args__ = (Index("ix_reel_collections_collection", "collection_id"),)
     reel_id: Mapped[int] = mapped_column(ForeignKey("reels.id", ondelete="CASCADE"), primary_key=True)
     collection_id: Mapped[int] = mapped_column(ForeignKey("collections.id", ondelete="CASCADE"), primary_key=True)
     source: Mapped[str] = mapped_column(String(10), default="user", server_default="user")
@@ -82,6 +83,10 @@ class Topic(Base):
 
 class Reel(Base):
     __tablename__ = "reels"
+    __table_args__ = (
+        Index("ix_reels_created", "created_at", "id"),
+        Index("ix_reels_tags", "tags", postgresql_using="gin"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[str] = mapped_column(String(20), default="instagram", server_default="instagram")
     source_key: Mapped[str] = mapped_column(String(400), unique=True)
@@ -150,11 +155,12 @@ class Insight(Base):
 class ReviewCard(Base):
     """Spaced-retrieval schedule for one insight (FSRS; see app/review.py)."""
     __tablename__ = "review_cards"
+    __table_args__ = (Index("ix_review_cards_due", "due_at", postgresql_where=sql_text("NOT suspended")),)
     id: Mapped[int] = mapped_column(primary_key=True)
     insight_id: Mapped[int] = mapped_column(ForeignKey("insights.id", ondelete="CASCADE"), unique=True)
     due_at: Mapped[datetime] = _now()
-    interval_days: Mapped[float] = mapped_column(Float, default=0, server_default="0")
-    ease: Mapped[float] = mapped_column(Float, default=2.5, server_default="2.5")
+    interval_days: Mapped[float] = mapped_column(Float, default=0, server_default=sql_text("0"))
+    ease: Mapped[float] = mapped_column(Float, default=2.5, server_default=sql_text("2.5"))
     reps: Mapped[int] = mapped_column(default=0, server_default="0")
     lapses: Mapped[int] = mapped_column(default=0, server_default="0")
     suspended: Mapped[bool] = mapped_column(default=False, server_default="false")
@@ -303,7 +309,8 @@ class Event(Base):
 class Profile(Base):
     """Single row (id=1): what the app has learned about the owner. Owner edits win over the learned text."""
     __tablename__ = "profile"
-    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    __table_args__ = (CheckConstraint("id = 1", name="profile_id_check"),)
+    id: Mapped[int] = mapped_column(primary_key=True, default=1, server_default="1", autoincrement=False)
     markdown: Mapped[str] = mapped_column(Text, default="", server_default="")
     learned_context: Mapped[str] = mapped_column(Text, default="", server_default="")
     prompt_context: Mapped[str] = mapped_column(Text, default="", server_default="")

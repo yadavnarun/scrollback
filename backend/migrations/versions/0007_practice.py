@@ -26,3 +26,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DROP TABLE IF EXISTS practices")
+    op.execute("ALTER TABLE insights DROP COLUMN IF EXISTS try_it")
+    op.execute("ALTER TABLE insights DROP COLUMN IF EXISTS kind")

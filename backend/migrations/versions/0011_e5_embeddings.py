@@ -20,4 +20,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    pass
+    raise NotImplementedError("0011 is irreversible: the 384-dim embeddings it replaced are gone. Scrollback "
+                              "migrations are forward-only; restore a backup instead (docs/upgrading.md).")

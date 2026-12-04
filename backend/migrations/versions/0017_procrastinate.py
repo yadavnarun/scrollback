@@ -1,9 +1,11 @@
 """job queue moves to Procrastinate: its schema, a `job_queue` compatibility view, and the waiting jobs
 
 1. Procrastinate's own schema (procrastinate_jobs, _workers, _events, _periodic_defers and its SQL functions),
-   taken from the installed package's schema.sql, if it isn't there yet. The package is pinned to 3.12.x in
-   pyproject.toml: when upgrading Procrastinate, add a migration that runs each new file from
-   procrastinate/sql/migrations with procrastinate.contrib.alembic.migrations_utils.run_procrastinate_sql.
+   if it isn't there yet: Procrastinate 3.12.0's schema.sql, vendored in migrations/sql so this migration builds
+   the same schema whatever Procrastinate version is installed (it used to read the installed package's file; for
+   3.12.x that is the identical text). When upgrading Procrastinate, add a migration that runs each new file from
+   procrastinate/sql/migrations with procrastinate.contrib.alembic.migrations_utils.run_procrastinate_sql and sets
+   `procrastinate_schema` to the new version (docs/upgrading.md; tests/test_migrations.py enforces it).
 2. `job_queue`: a read-only view in the old `jobs` shape (kind strings, reel_id, pending/running/done/failed),
    mapped by app.models.Job, so status checks keep working. Its task -> kind mapping mirrors app.jobs.spec_for.
 3. Jobs still waiting (pending) or cut off mid-run (running) in the old `jobs` table are queued in Procrastinate
@@ -13,12 +15,16 @@
 Revision ID: 0017
 """
 import json
+from pathlib import Path
 
 from alembic import op
 from sqlalchemy import text
 
 revision = "0017"
 down_revision = "0016"
+procrastinate_schema = "03.12.00"  # the Procrastinate schema version the database has after this migration
+
+SCHEMA_SQL = Path(__file__).resolve().parent.parent / "sql" / "procrastinate_03.12.00_schema.sql"
 
 VIEW = """CREATE OR REPLACE VIEW job_queue AS
 SELECT j.id, j.task_name,
@@ -59,11 +65,9 @@ def _spec(kind: str, reel_id):
 def upgrade() -> None:
     bind = op.get_bind()
     if bind.scalar(text("SELECT to_regclass('procrastinate_jobs')")) is None:
-        from procrastinate.schema import SchemaManager
-
         cur = bind.connection.dbapi_connection.cursor()  # a multi-statement script: run it without parameters
         try:
-            cur.execute(SchemaManager.get_schema())
+            cur.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
         finally:
             cur.close()
     op.execute(VIEW)
@@ -87,5 +91,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("DROP VIEW IF EXISTS job_queue")
-    # Procrastinate's schema is left in place (it may hold jobs); `procrastinate schema` tooling can remove it.
+    # The queue now lives in procrastinate_jobs; going back would mean copying it into the old `jobs` table, which
+    # nothing does.
+    raise NotImplementedError("0017 is irreversible (the job queue moved to Procrastinate). Scrollback migrations "
+                              "are forward-only; restore a backup instead (docs/upgrading.md).")

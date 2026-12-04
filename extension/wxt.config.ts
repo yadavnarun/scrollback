@@ -6,6 +6,7 @@ export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   imports: false, // explicit imports keep the code greppable
   vite: () => ({ plugins: [tailwindcss()] }),
+  // The manifest version comes from package.json (WXT default), which release-please bumps on each release.
   manifest: ({ browser }) => ({
     name: "Scrollback",
     description: "Save the page you're on to your Scrollback library — then actually remember it.",

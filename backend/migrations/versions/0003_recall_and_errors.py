@@ -33,3 +33,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DROP TABLE IF EXISTS review_cards")
+    op.execute("DROP INDEX IF EXISTS ix_reels_tags")
+    op.execute("DROP INDEX IF EXISTS ix_reels_created")
+    op.execute("ALTER TABLE reels DROP COLUMN IF EXISTS error_code")
+    for col in ("answer", "question", "importance"):
+        op.execute(f"ALTER TABLE insights DROP COLUMN IF EXISTS {col}")

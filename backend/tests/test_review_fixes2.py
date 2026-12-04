@@ -37,9 +37,11 @@ def _card(db, text, due, last=None):
 
 
 def test_daily_limit_counts_cards_already_reviewed_today(db_session):
+    from app.review import _local_midnight
     now = datetime.now(timezone.utc)
+    reviewed_at = max(_local_midnight() + timedelta(seconds=1), now - timedelta(minutes=5))  # "today" even just after midnight
     for n in range(3):
-        _card(db_session, f"done{n}", now + timedelta(days=3), last=now - timedelta(minutes=5))
+        _card(db_session, f"done{n}", now + timedelta(days=3), last=reviewed_at)
     for n in range(6):
         _card(db_session, f"due{n}", now - timedelta(days=1))
     assert len(due_today(db_session, 5)) == 2

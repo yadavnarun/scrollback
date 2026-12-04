@@ -21,10 +21,17 @@ def collection_refs(r):
     return refs(r)
 
 
+def _steps(kind: str | None) -> list[str]:
+    """The pipeline steps a save of this kind goes through with the current config (for progress dots)."""
+    from app.pipeline.steps import item_steps
+
+    return item_steps(kind or "instagram")
+
+
 def reel_card(r: Reel) -> dict:
     return {
         "id": r.id, "kind": r.kind, "source_key": r.source_key, "url": r.url, "source_title": r.source_title, "status": r.status, "error": r.error,
-        "current_step": r.current_step, "error_code": r.error_code, "title": r.title, "summary": r.summary,
+        "current_step": r.current_step, "steps": _steps(r.kind), "error_code": r.error_code, "title": r.title, "summary": r.summary,
         "thumb_aspect": _aspect(r), "partial": bool((r.features or {}).get("partial")),
         "thumb_url": f"/media/{r.id}/thumb" if r.thumb_path else None,
         "creator_handle": r.creator.handle if r.creator else None,

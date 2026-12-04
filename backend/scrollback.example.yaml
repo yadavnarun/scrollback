@@ -1,0 +1,114 @@
+# yaml-language-server: $schema=./scrollback.schema.json
+#
+# Scrollback configuration — every option, at its default.
+#
+#   cp scrollback.example.yaml scrollback.yaml      # then delete what you don't change
+#
+# Where values come from, lowest to highest priority:
+#   built-in defaults  <  this file  <  backend/.env  <  environment variables
+# so anything set in backend/.env or the environment wins (and is read-only in Settings › Pipeline).
+# Secrets and machine settings — APP_TOKEN, SESSION_SECRET, DATABASE_URL, DATA_DIR, API keys, REDDIT_CLIENT_* —
+# stay in backend/.env and are not allowed here.
+#
+# Another path: SCROLLBACK_CONFIG=/path/to/scrollback.yaml. Any key can also be set in the environment with a double
+# underscore per level, e.g. PIPELINE__STEPS__VISUAL__MAX_KEYFRAMES=6. Unknown keys are an error (typos don't pass
+# silently): check with `uv run python -m app.config check`, list values and their source with `… show`.
+#
+# Changes apply without a restart: workers re-read this file before each item, the API on each request. Pipeline
+# changes affect new saves; use Reprocess (Settings › Advanced) to apply them to older ones.
+# Full guide: docs/configuration.md
+
+ai:
+  # claude-cli | codex-cli | antigravity-cli | gemini-cli | copilot-cli | api | an installed provider plugin
+  # (docs/providers.md). Old name: AI_PROVIDER.
+  provider: claude-cli
+  # Model per task; empty (null) = `default`, else the provider's own default (claude-cli: sonnet / sonnet / haiku).
+  models:
+    default: null      # one model for every task (AI_MODEL)
+    pipeline: null     # understanding each save, craft notes — your strongest vision model (AI_MODEL_PIPELINE)
+    ask: null          # Ask answers, topic write-ups, creator analysis, your profile (AI_MODEL_ASK)
+    fast: null         # query planning, translation, links, tidy-ups, fact checks — small and cheap (AI_MODEL_FAST)
+  timeout_s: 300       # seconds before one AI call is abandoned (AI_TIMEOUT_S / CLAUDE_TIMEOUT_S)
+  api_base: null       # `api` provider only: custom endpoint, e.g. http://my-box:11434 for a remote Ollama (AI_API_BASE)
+  bins:                # where the CLIs are, if not on the service's PATH (CLAUDE_BIN, CODEX_BIN, …)
+    claude: claude
+    codex: codex
+    agy: agy
+    gemini: gemini
+    copilot: copilot
+
+pipeline:
+  long_video_s: 900    # videos longer than this keep only frames + thumbnail, not the file (LONG_VIDEO_S)
+  # Steps run in this order. Every step has `enabled`; fetch can't be turned off. Plugin steps (docs/extending.md)
+  # appear here under their own name.
+  steps:
+    fetch:             # download the post, video, page or upload
+      enabled: true
+    media:             # thumbnail, audio track, small 480p copy of videos
+      enabled: true
+    visual:            # shot detection, keyframes, on-screen text (OCR)
+      enabled: true
+      max_keyframes: 10          # most frames / attached images kept per save and shown to the AI (MAX_KEYFRAMES)
+      ocr_languages: [en, hi]    # EasyOCR languages (OCR_LANGUAGES); Latin text is read by RapidOCR either way
+    transcribe:        # speech to text with Whisper (vocals only, speech regions only)
+      enabled: true
+      model: mlx-community/whisper-large-v3-turbo   # WHISPER_MODEL
+      language: null             # force a spoken language ("en", "hi", …); null = detect per save
+    craft:             # videos: how it was made (editing, transitions, effects) and how to recreate it
+      enabled: true
+    understand:        # the AI writes title, summary, key points, Recall questions, topics and tags
+      enabled: true
+      max_key_points: 8          # most key points per save
+      max_key_points_long: 12    # … for long saves (more text than long_chars)
+      long_chars: 4000
+      max_topics: 2              # most topics one save is filed under
+    verify:            # a cheaper model fact-checks the notes against the save's own sources
+      enabled: true
+      mode: check+rewrite        # off | check (trim unsupported/vague points) | check+rewrite (also re-write bad notes once)
+      rewrite_below_score: 55    # re-write when the check scores the notes below this (0-100) …
+      rewrite_unsupported_fraction: 0.3   # … or when more than this share of key points is unsupported
+      rewrite_timeout_s: 150     # cap on the re-write; the first draft is kept if it takes longer
+    index:             # embeddings for search, Ask and related saves
+      enabled: true
+  # Skip steps for one kind of save: instagram, youtube, x, reddit, hn, web, image, video, note (+ plugin kinds).
+  per_source: {}
+  # per_source:
+  #   web:
+  #     skip: [craft]
+  #   reddit:
+  #     skip: [visual, craft]
+
+recall:
+  daily_limit: 5             # cards in each day's Recall
+  desired_retention: 0.9     # target chance you still remember a card when it's due (FSRS); higher = more reviews
+  reminder_hour: 9           # local hour after which the daily Recall reminder is sent
+
+digest:
+  enabled: true
+  weekday: monday            # the day each digest week starts; last week's digest is written on this day
+
+search:
+  max_distance: 0.3          # how loosely meaning-based search may match (SEARCH_MAX_DISTANCE)
+  related_max_distance: 0.2  # how close another save must be to show as related (RELATED_MAX_DISTANCE)
+  connect_max_distance: 0.21 # how close earlier saves must be to be linked to a new one (CONNECT_MAX_DISTANCE)
+  rerank_min_score: -7.0     # relevance floor for meaning-only matches (cross-encoder score) …
+  rerank_relative_gap: 3.0   # … and no more than this below the best meaning-only match …
+  rerank_keyword_floor: -3.0 # … and at least this when the query also matched saves by keyword
+
+# Kinds of saves Scrollback accepts. A turned-off kind is refused when shared (existing saves stay).
+sources:
+  instagram: {enabled: true}
+  youtube: {enabled: true}
+  x: {enabled: true}
+  reddit: {enabled: true}
+  hn: {enabled: true}
+  web: {enabled: true}
+  image: {enabled: true}
+  video: {enabled: true}
+  note: {enabled: true}      # answers saved from Ask
+  creator: {enabled: true}   # following a creator by sharing their profile link
+
+prompts:
+  # A folder with your own prompt templates. A file there named like a built-in one (backend/app/prompts/*.j2,
+  # e.g. understand_instructions.j2) replaces it; the rest stay built-in. Relative to this file. null = built-ins only.
+  dir: null

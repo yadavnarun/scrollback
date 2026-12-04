@@ -1,0 +1,740 @@
+{
+  "$defs": {
+    "AiBins": {
+      "additionalProperties": false,
+      "properties": {
+        "claude": {
+          "default": "claude",
+          "description": "Path to the Claude Code CLI (CLAUDE_BIN).",
+          "title": "Claude",
+          "type": "string"
+        },
+        "codex": {
+          "default": "codex",
+          "description": "Path to the Codex CLI (CODEX_BIN).",
+          "title": "Codex",
+          "type": "string"
+        },
+        "agy": {
+          "default": "agy",
+          "description": "Path to the Antigravity CLI (AGY_BIN).",
+          "title": "Agy",
+          "type": "string"
+        },
+        "gemini": {
+          "default": "gemini",
+          "description": "Path to the Gemini CLI (GEMINI_BIN).",
+          "title": "Gemini",
+          "type": "string"
+        },
+        "copilot": {
+          "default": "copilot",
+          "description": "Path to the Copilot CLI (COPILOT_BIN).",
+          "title": "Copilot",
+          "type": "string"
+        }
+      },
+      "title": "AiBins",
+      "type": "object"
+    },
+    "AiConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "default": "claude-cli",
+          "description": "Which AI does the work: claude-cli, codex-cli, antigravity-cli, gemini-cli, copilot-cli, api, or an installed provider plugin. See docs/providers.md.",
+          "title": "Provider",
+          "type": "string"
+        },
+        "models": {
+          "$ref": "#/$defs/AiModels",
+          "description": "Model per task. Empty = AI_MODEL / models.default, else the provider's default."
+        },
+        "timeout_s": {
+          "default": 300,
+          "description": "Seconds before one AI call is abandoned.",
+          "maximum": 3600,
+          "minimum": 10,
+          "title": "Timeout S",
+          "type": "integer"
+        },
+        "api_base": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`api` provider only: a custom endpoint (remote Ollama, an OpenAI-compatible server).",
+          "title": "Api Base"
+        },
+        "bins": {
+          "$ref": "#/$defs/AiBins",
+          "description": "Where the CLI binaries are, if not on the service's PATH."
+        }
+      },
+      "title": "AiConfig",
+      "type": "object"
+    },
+    "AiModels": {
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One model for every task (AI_MODEL). Empty = the provider's default.",
+          "title": "Default"
+        },
+        "pipeline": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Understanding each save, with its frames; craft notes. Your strongest vision model.",
+          "title": "Pipeline"
+        },
+        "ask": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ask answers, topic write-ups, creator analysis, your profile.",
+          "title": "Ask"
+        },
+        "fast": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Query planning, translation, links between saves, tidy-ups, fact checks. Small and cheap.",
+          "title": "Fast"
+        }
+      },
+      "title": "AiModels",
+      "type": "object"
+    },
+    "DigestConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Write a weekly digest of what you saved.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "weekday": {
+          "default": "monday",
+          "description": "The day each digest week starts. The digest of the week that just ended is written on this day.",
+          "enum": [
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday"
+          ],
+          "title": "Weekday",
+          "type": "string"
+        }
+      },
+      "title": "DigestConfig",
+      "type": "object"
+    },
+    "PerSource": {
+      "additionalProperties": false,
+      "properties": {
+        "instagram": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "youtube": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "x": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reddit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "hn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "web": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "image": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "video": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "note": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "creator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "PerSource",
+      "type": "object"
+    },
+    "Pipeline": {
+      "additionalProperties": false,
+      "properties": {
+        "long_video_s": {
+          "default": 900,
+          "description": "Videos longer than this keep only frames and a thumbnail, not the file (LONG_VIDEO_S).",
+          "minimum": 30,
+          "title": "Long Video S",
+          "type": "integer"
+        },
+        "steps": {
+          "$ref": "#/$defs/PipelineSteps",
+          "description": "Pipeline steps in the order they run: `enabled` plus each step's options."
+        },
+        "per_source": {
+          "$ref": "#/$defs/PerSource",
+          "description": "Per kind of save (instagram, youtube, web, …): steps to skip."
+        }
+      },
+      "title": "Pipeline",
+      "type": "object"
+    },
+    "PipelineSteps": {
+      "additionalProperties": false,
+      "properties": {
+        "fetch": {
+          "$ref": "#/$defs/StepOptions",
+          "description": "Download the post, video, page or upload.",
+          "title": "Downloading"
+        },
+        "media": {
+          "$ref": "#/$defs/StepOptions",
+          "description": "Thumbnail, audio track and a small 480p copy of videos.",
+          "title": "Preparing video"
+        },
+        "visual": {
+          "$ref": "#/$defs/VisualOptions",
+          "description": "Shot detection, keyframes and on-screen text (OCR).",
+          "title": "Reading images"
+        },
+        "transcribe": {
+          "$ref": "#/$defs/TranscribeOptions",
+          "description": "Speech to text (vocals only, speech regions only) with Whisper.",
+          "title": "Transcribing"
+        },
+        "craft": {
+          "$ref": "#/$defs/StepOptions",
+          "description": "For videos: how it was made — editing, transitions, effects — and how to recreate it.",
+          "title": "Analysing the edit"
+        },
+        "understand": {
+          "$ref": "#/$defs/UnderstandOptions",
+          "description": "The AI writes the title, summary, key points, Recall questions, topics and tags.",
+          "title": "Writing notes"
+        },
+        "verify": {
+          "$ref": "#/$defs/VerifyOptions",
+          "description": "A second, cheaper model fact-checks the notes against the save's own sources.",
+          "title": "Checking notes"
+        },
+        "index": {
+          "$ref": "#/$defs/StepOptions",
+          "description": "Embed everything for meaning-based search, Ask and related saves.",
+          "title": "Adding to search"
+        }
+      },
+      "title": "PipelineSteps",
+      "type": "object"
+    },
+    "PromptsConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "dir": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Folder with your own prompt templates (*.j2). A file there with the same name as a built-in template replaces it. Relative paths are relative to this config file.",
+          "title": "Dir"
+        }
+      },
+      "title": "PromptsConfig",
+      "type": "object"
+    },
+    "RecallConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "daily_limit": {
+          "default": 5,
+          "description": "Cards in each day's Recall.",
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Daily Limit",
+          "type": "integer"
+        },
+        "desired_retention": {
+          "default": 0.9,
+          "description": "Target chance you still remember a card when it comes back (FSRS). Higher = more frequent reviews.",
+          "maximum": 0.99,
+          "minimum": 0.7,
+          "title": "Desired Retention",
+          "type": "number"
+        },
+        "reminder_hour": {
+          "default": 9,
+          "description": "Hour of the day (local time) after which the daily Recall reminder is sent.",
+          "maximum": 23,
+          "minimum": 0,
+          "title": "Reminder Hour",
+          "type": "integer"
+        }
+      },
+      "title": "RecallConfig",
+      "type": "object"
+    },
+    "SearchConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "max_distance": {
+          "default": 0.3,
+          "description": "How loosely meaning-based search may match (cosine distance; the reranker decides relevance). SEARCH_MAX_DISTANCE.",
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Max Distance",
+          "type": "number"
+        },
+        "related_max_distance": {
+          "default": 0.2,
+          "description": "How close another save must be to show as related (RELATED_MAX_DISTANCE).",
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Related Max Distance",
+          "type": "number"
+        },
+        "connect_max_distance": {
+          "default": 0.21,
+          "description": "How close earlier saves must be to be linked to a new one (CONNECT_MAX_DISTANCE).",
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Connect Max Distance",
+          "type": "number"
+        },
+        "rerank_min_score": {
+          "default": -7.0,
+          "description": "Relevance floor for meaning-only matches (cross-encoder score).",
+          "title": "Rerank Min Score",
+          "type": "number"
+        },
+        "rerank_relative_gap": {
+          "default": 3.0,
+          "description": "…and no more than this below the best meaning-only match.",
+          "minimum": 0,
+          "title": "Rerank Relative Gap",
+          "type": "number"
+        },
+        "rerank_keyword_floor": {
+          "default": -3.0,
+          "description": "…and at least this when the query also matched saves by keyword.",
+          "title": "Rerank Keyword Floor",
+          "type": "number"
+        }
+      },
+      "title": "SearchConfig",
+      "type": "object"
+    },
+    "SourceConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Accept new saves of this kind.",
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "title": "SourceConfig",
+      "type": "object"
+    },
+    "SourceSteps": {
+      "additionalProperties": false,
+      "properties": {
+        "skip": {
+          "description": "Steps to skip for saves of this kind.",
+          "items": {
+            "enum": [
+              "fetch",
+              "media",
+              "visual",
+              "transcribe",
+              "craft",
+              "understand",
+              "verify",
+              "index"
+            ],
+            "type": "string"
+          },
+          "title": "Skip",
+          "type": "array"
+        }
+      },
+      "title": "SourceSteps",
+      "type": "object"
+    },
+    "Sources": {
+      "additionalProperties": false,
+      "properties": {
+        "instagram": {
+          "$ref": "#/$defs/SourceConfig"
+        },
+        "youtube": {
+          "$ref": "#/$defs/SourceConfig"
+        },
+        "x": {
+          "$ref": "#/$defs/SourceConfig"
+        },
+        "reddit": {
+          "$ref": "#/$defs/SourceConfig"
+        },
+        "hn": {
+          "$ref": "#/$defs/SourceConfig"
+        },
+        "web": {
+          "$ref": "#/$defs/SourceConfig"
+        },
+        "image": {
+          "$ref": "#/$defs/SourceConfig"
+        },
+        "video": {
+          "$ref": "#/$defs/SourceConfig"
+        },
+        "note": {
+          "$ref": "#/$defs/SourceConfig"
+        },
+        "creator": {
+          "$ref": "#/$defs/SourceConfig"
+        }
+      },
+      "title": "Sources",
+      "type": "object"
+    },
+    "StepOptions": {
+      "additionalProperties": false,
+      "description": "Base class for a step's options. Every step has `enabled`; subclass to add your own (unknown keys are rejected).",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Run this step for new saves. Reprocess to apply a change to older ones.",
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "title": "StepOptions",
+      "type": "object"
+    },
+    "TranscribeOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Run this step for new saves. Reprocess to apply a change to older ones.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "model": {
+          "default": "mlx-community/whisper-large-v3-turbo",
+          "description": "Whisper model (Hugging Face repo) for speech-to-text (WHISPER_MODEL).",
+          "title": "Model",
+          "type": "string"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Force a spoken language (ISO code, e.g. \"en\", \"hi\"). Empty = detect it per save.",
+          "title": "Language"
+        }
+      },
+      "title": "TranscribeOptions",
+      "type": "object"
+    },
+    "UnderstandOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Run this step for new saves. Reprocess to apply a change to older ones.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "max_key_points": {
+          "default": 8,
+          "description": "Most key points written per save.",
+          "maximum": 30,
+          "minimum": 1,
+          "title": "Max Key Points",
+          "type": "integer"
+        },
+        "max_key_points_long": {
+          "default": 12,
+          "description": "Most key points for long saves (transcript + text over long_chars).",
+          "maximum": 30,
+          "minimum": 1,
+          "title": "Max Key Points Long",
+          "type": "integer"
+        },
+        "long_chars": {
+          "default": 4000,
+          "description": "A save with more text than this counts as long.",
+          "minimum": 500,
+          "title": "Long Chars",
+          "type": "integer"
+        },
+        "max_topics": {
+          "default": 2,
+          "description": "Most topics (shelves) one save is filed under.",
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Max Topics",
+          "type": "integer"
+        }
+      },
+      "title": "UnderstandOptions",
+      "type": "object"
+    },
+    "VerifyOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Run this step for new saves. Reprocess to apply a change to older ones.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "mode": {
+          "default": "check+rewrite",
+          "description": "off = no check; check = a fast model checks the notes against the sources and trims unsupported or vague points; check+rewrite = also re-writes misleading notes once.",
+          "enum": [
+            "off",
+            "check",
+            "check+rewrite"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "rewrite_below_score": {
+          "default": 55,
+          "description": "Re-write when the check scores the notes below this (0-100).",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Rewrite Below Score",
+          "type": "integer"
+        },
+        "rewrite_unsupported_fraction": {
+          "default": 0.3,
+          "description": "…or when more than this share of key points is unsupported.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Rewrite Unsupported Fraction",
+          "type": "number"
+        },
+        "rewrite_timeout_s": {
+          "default": 150,
+          "description": "Cap on the re-write: give up on it (keep the first draft) after this many seconds.",
+          "maximum": 1800,
+          "minimum": 10,
+          "title": "Rewrite Timeout S",
+          "type": "integer"
+        }
+      },
+      "title": "VerifyOptions",
+      "type": "object"
+    },
+    "VisualOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Run this step for new saves. Reprocess to apply a change to older ones.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "max_keyframes": {
+          "default": 10,
+          "description": "Most frames (or attached images) kept per save and shown to the AI.",
+          "maximum": 40,
+          "minimum": 1,
+          "title": "Max Keyframes",
+          "type": "integer"
+        },
+        "ocr_languages": {
+          "default": [
+            "en",
+            "hi"
+          ],
+          "description": "EasyOCR language codes for on-screen text (Latin text is read by RapidOCR either way).",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Ocr Languages",
+          "type": "array"
+        }
+      },
+      "title": "VisualOptions",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "ai": {
+      "$ref": "#/$defs/AiConfig",
+      "description": "Which AI provider and models do the work."
+    },
+    "pipeline": {
+      "$ref": "#/$defs/Pipeline",
+      "description": "How each save is processed."
+    },
+    "recall": {
+      "$ref": "#/$defs/RecallConfig",
+      "description": "Daily Recall (spaced repetition)."
+    },
+    "digest": {
+      "$ref": "#/$defs/DigestConfig",
+      "description": "The weekly digest."
+    },
+    "search": {
+      "$ref": "#/$defs/SearchConfig",
+      "description": "Search and related-save thresholds."
+    },
+    "sources": {
+      "$ref": "#/$defs/Sources",
+      "description": "Kinds of saves Scrollback accepts."
+    },
+    "prompts": {
+      "$ref": "#/$defs/PromptsConfig",
+      "description": "Your own prompt templates."
+    }
+  },
+  "title": "Scrollback configuration",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Scrollback's scrollback.yaml. Precedence: built-in defaults < this file < backend/.env < environment variables. Secrets stay in backend/.env. See docs/configuration.md."
+}

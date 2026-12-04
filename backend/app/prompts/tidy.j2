@@ -1,0 +1,5 @@
+These are the topics (shelves) in a personal knowledge library. Suggest merges ONLY where two topics are clearly the same shelf or one is a narrow slice of another. Merge the smaller into the larger. Use exact names. Return an empty list if nothing clearly belongs together.
+
+{% for t in topics %}
+- {{ t.name }} ({{ t.count }} saved){{ ": " ~ t.get("description") if t.get("description") else "" }}{{ "\n" if not loop.last else "" }}
+{%- endfor %}

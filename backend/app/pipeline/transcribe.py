@@ -175,8 +175,9 @@ class MlxWhisperTranscriber:
     English translation of non-English speech is left to Claude.
     """
 
-    def __init__(self, model: str = "mlx-community/whisper-large-v3-turbo", cleaner=None):
+    def __init__(self, model: str = "mlx-community/whisper-large-v3-turbo", cleaner=None, language: str | None = None):
         self.model = model
+        self.language = language  # None = detect per item (pipeline.steps.transcribe.language)
         self.cleaner = cleaner
         self._lock = Lock()
 
@@ -195,7 +196,8 @@ class MlxWhisperTranscriber:
                 audio, path_or_hf_repo=self.model, task="transcribe", verbose=None,
                 condition_on_previous_text=False,
                 clip_timestamps=",".join(f"{s:.2f},{e:.2f}" for s, e in clips),
-                no_speech_threshold=0.6, compression_ratio_threshold=2.4, logprob_threshold=-1.0)
+                no_speech_threshold=0.6, compression_ratio_threshold=2.4, logprob_threshold=-1.0,
+                **({"language": self.language} if self.language else {}))
         segments = clean_segments(out.get("segments") or [])
         text = " ".join(s["text"] for s in segments).strip()
         if _only_stock_phrases(text) and speech_s < 6:

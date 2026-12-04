@@ -23,6 +23,7 @@ const Digest = lazy(() => import("./pages/Digest"));
 const Login = lazy(() => import("./pages/Login"));
 const Recall = lazy(() => import("./pages/Recall"));
 const Settings = lazy(() => import("./pages/Settings"));
+const PipelineSettings = lazy(() => import("./pages/settings/Pipeline"));
 const Share = lazy(() => import("./pages/Share"));
 const Welcome = lazy(() => import("./pages/onboarding/Welcome"));
 
@@ -88,6 +89,7 @@ export default function App() {
           <Route path="/ask" element={<Ask />} />
           <Route path="/ask/:cid" element={<Ask />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/settings/pipeline" element={<PipelineSettings />} />
           <Route path="/welcome" element={<Welcome />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

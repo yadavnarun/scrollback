@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import importlib
 import logging
-from functools import lru_cache
+import threading
 from importlib.metadata import entry_points
 from typing import Callable
 
@@ -65,13 +65,26 @@ def load_provider_factory(name: str) -> Callable:
     return ep.load()
 
 
-@lru_cache
+_providers: dict[str, tuple[object, Provider]] = {}
+_providers_lock = threading.Lock()
+
+
 def get_provider(name: str | None = None) -> Provider:
-    """The active provider (AI_PROVIDER, default claude-cli), built once and cached."""
+    """The active provider (ai.provider / AI_PROVIDER, default claude-cli). Cached until the settings change (an
+    edited scrollback.yaml gives a new Settings object), so switching provider or models needs no restart."""
     settings = get_settings()
     name = (name or settings.ai_provider or "claude-cli").strip().lower()
+    with _providers_lock:
+        hit = _providers.get(name)
+        if hit is not None and hit[0] is settings:
+            return hit[1]
     provider = load_provider_factory(name)(settings)
     if not isinstance(provider, Provider):
         raise ProviderError(f"Provider {name!r} doesn't implement the Provider interface (app.ai.base.Provider)",
                             kind="config", provider=name)
+    with _providers_lock:
+        _providers[name] = (settings, provider)
     return provider
+
+
+get_provider.cache_clear = _providers.clear  # type: ignore[attr-defined]

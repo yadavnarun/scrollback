@@ -20,14 +20,25 @@ from app.models import Insight, Reel, ReviewCard
 
 GRADES = ("forgot", "fuzzy", "good")
 RATING = {"forgot": Rating.Again, "fuzzy": Rating.Hard, "good": Rating.Good}
-DAILY_LIMIT = 5
-DESIRED_RETENTION = 0.9
+DAILY_LIMIT = 5            # default; the config's recall.daily_limit wins (see daily_limit())
+DESIRED_RETENTION = 0.9    # default; recall.desired_retention
 
 
-@lru_cache(maxsize=2)
+def daily_limit() -> int:
+    from app.config import get_settings
+
+    return get_settings().recall.daily_limit
+
+
 def _scheduler(fuzz: bool = True) -> Scheduler:
-    return Scheduler(desired_retention=DESIRED_RETENTION, learning_steps=(), relearning_steps=(),
-                     enable_fuzzing=fuzz)
+    from app.config import get_settings
+
+    return _scheduler_for(fuzz, get_settings().recall.desired_retention)
+
+
+@lru_cache(maxsize=8)
+def _scheduler_for(fuzz: bool, retention: float) -> Scheduler:
+    return Scheduler(desired_retention=retention, learning_steps=(), relearning_steps=(), enable_fuzzing=fuzz)
 
 
 def seed_difficulty(ease: float | None, lapses: int | None) -> float:
@@ -106,8 +117,9 @@ def _local_midnight() -> datetime:
     return now.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def due_today(session: Session, limit: int = DAILY_LIMIT) -> list[ReviewCard]:
+def due_today(session: Session, limit: int | None = None) -> list[ReviewCard]:
     """At most `limit` cards per local day (minus those already reviewed today), most overdue first."""
+    limit = daily_limit() if limit is None else limit
     midnight = _local_midnight()
     reviewed = session.scalar(select(func.count()).select_from(ReviewCard)
                               .where(ReviewCard.last_reviewed_at >= midnight)) or 0

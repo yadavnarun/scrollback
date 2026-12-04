@@ -28,13 +28,10 @@ class LLMSuggester:
     def suggest(self, topics: list[dict]) -> list[dict]:
         from app.ai import structured
 
-        listing = "\n".join(f"- {t['name']} ({t['count']} saved){': ' + t['description'] if t.get('description') else ''}"
-                             for t in topics)
-        prompt = ("These are the topics (shelves) in a personal knowledge library. Suggest merges ONLY where two topics are "
-                  "clearly the same shelf or one is a narrow slice of another. Merge the smaller into the larger. "
-                  "Use exact names. Return an empty list if nothing clearly belongs together.\n\n" + listing)
-        data = structured(prompt, self.SCHEMA, task="fast", model=self.model,
-                          system="You keep a personal library's topics tidy.", timeout=120)
+        from app.prompts import render
+
+        prompt = render("tidy", topics=[{"description": None, **t} for t in topics])
+        data = structured(prompt, self.SCHEMA, task="fast", model=self.model, system=render("tidy_system"), timeout=120)
         return data.get("merges", [])
 
 

@@ -28,7 +28,7 @@ def list_digests(limit: int = 12, session: Session = Depends(get_session)):
 def run_this_week(session: Session = Depends(get_session)):
     from app import jobs
 
-    start = week_bounds(datetime.now(ZoneInfo(get_settings().timezone)).date())[0]
+    start = week_bounds(datetime.now(ZoneInfo(get_settings().timezone)).date(), get_settings().digest.weekday_index)[0]
     jobs.enqueue(session, None, kind=f"digest:{start.isoformat()}")
     session.commit()
     return {"queued": True, "week_start": start.isoformat()}

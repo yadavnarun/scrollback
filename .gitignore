@@ -13,3 +13,8 @@ data-demo/
 
 # Inspect AI eval logs (backend/evals)
 backend/logs/
+
+# Local configuration (see backend/scrollback.example.yaml)
+backend/scrollback.yaml
+backend/scrollback.yaml.bak
+backend/.scrollback.yaml.*

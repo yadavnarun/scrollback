@@ -37,13 +37,11 @@ def build_deps() -> Deps:
     return Deps(
         storage=Storage(s.data_dir.resolve()),
         fetchers=fetchers,
-        transcriber=MlxWhisperTranscriber(s.whisper_model),
+        transcriber=MlxWhisperTranscriber(s.whisper_model),  # model/language follow the config per job
         shots=TransNetShotDetector(),
         ocr=HybridOcr(RapidOcrEngine(), EasyOcrEngine(s.ocr_languages, min_confidence=0.2)),  # only its Devanagari lines are used
         analyzer=LLMAnalyzer(),
         embedder=FastEmbedder(s.embed_model),
-        max_keyframes=s.max_keyframes,
-        long_video_s=s.long_video_s,
         synthesizer=LLMSynthesizer(),
         suggester=LLMSuggester(),
         notifier=WebPushNotifier(),
@@ -138,6 +136,13 @@ async def recover_interrupted() -> int:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from app.config import ConfigError
+
+    try:
+        get_settings()
+    except ConfigError as e:
+        logging.getLogger("reel.worker").error("%s", e)
+        raise SystemExit(2)
     if "--recover" in sys.argv[1:]:
         print(f"requeued {asyncio.run(recover_interrupted())} interrupted job(s)")
         return

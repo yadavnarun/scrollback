@@ -38,14 +38,10 @@ class LLMLinker:
     def explain(self, item, neighbours):
         from app.ai import structured
 
-        def fmt(d):
-            return f"[{d['id']}] {d['title']}: {d['summary']}"
-        prompt = ("A new item was saved to a personal library. For each earlier item below, say in at most 15 words how it "
-                  "connects to the new one (e.g. same idea, a concrete example of it, contradicts it, builds on it). "
-                  "Leave out any that aren't meaningfully connected.\n\nNEW: " + fmt(item) +
-                  "\n\nEARLIER:\n" + "\n".join(fmt(n) for n in neighbours))
-        data = structured(prompt, self.SCHEMA, task="fast", model=self.model,
-                          system="You connect ideas in a personal library.", timeout=90)
+        from app.prompts import render
+
+        prompt = render("connect", item=item, neighbours=neighbours)
+        data = structured(prompt, self.SCHEMA, task="fast", model=self.model, system=render("connect_system"), timeout=90)
         return {int(x["id"]): x["reason"].strip() for x in data.get("links", []) if x.get("reason", "").strip()}
 
 

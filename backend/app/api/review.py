@@ -28,8 +28,10 @@ def _card_out(c: ReviewCard) -> dict:
 
 
 @router.get("/review/today")
-def today(limit: int = 5, session: Session = Depends(get_session)):
-    limit = max(1, min(limit, 20))
+def today(limit: int | None = None, session: Session = Depends(get_session)):
+    from app.review import daily_limit
+
+    limit = daily_limit() if limit is None else max(1, min(limit, 100))
     cards = due_today(session, limit)
     midnight = _local_midnight()
     reviewed = session.scalar(select(func.count()).select_from(ReviewCard)

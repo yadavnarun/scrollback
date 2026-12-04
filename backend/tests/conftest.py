@@ -5,6 +5,8 @@ os.environ.setdefault("APP_TOKEN", "test-token")
 os.environ.setdefault("SESSION_SECRET", "test-secret")
 os.environ.setdefault("COOKIE_SECURE", "false")
 os.environ.setdefault("REEL_WARMUP", "0")
+# Never pick up a developer's own backend/scrollback.yaml: tests start from the built-in defaults.
+os.environ.setdefault("SCROLLBACK_CONFIG", os.path.join(os.path.dirname(__file__), "fixtures", "no-such-scrollback.yaml"))
 # Tests use a bag-of-words fake embedder whose distances are larger than e5's; production defaults are e5-calibrated.
 os.environ.setdefault("RELATED_MAX_DISTANCE", "0.75")
 os.environ.setdefault("CONNECT_MAX_DISTANCE", "0.6")

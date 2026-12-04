@@ -1,0 +1,7 @@
+These are posts by @{{ handle }} that the owner saved, with performance numbers where known.
+
+{% for i in items %}
+[{{ loop.index }}] views={{ i.views }} likes={{ i.likes }} comments={{ i.comments }} length={{ i.duration_s }}s format={{ i.format | pyrepr }} hook={{ i.hook | pyrepr }} title={{ i.title | pyrepr }}
+{% endfor %}
+
+Explain what works for this creator, for someone who makes content and wants to learn from them: compare top and weak performers; patterns in hooks, formats, length and topics; 3 concrete tactics to copy. Markdown, 6-10 bullets under 2-3 short ### headings, cite posts as [n]. Say plainly when there are too few posts or numbers to be sure.

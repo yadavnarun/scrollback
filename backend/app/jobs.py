@@ -147,9 +147,9 @@ def worker_alive(data_dir, max_age_s: float = 120) -> bool:
 # ---------- crashed / interrupted jobs ----------
 
 def _crash_message(attempts: int, step: str | None) -> str:
-    from app.pipeline.steps import STEP_DOING
+    from app.pipeline.steps import step_doing
 
-    doing = STEP_DOING.get(step or "", "processing it")
+    doing = step_doing(step)
     return f"Processing kept stopping while {doing} ({attempts} tries). Tap Retry, or delete it."
 
 

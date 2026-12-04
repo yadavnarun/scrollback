@@ -140,9 +140,9 @@ def json_instructions(schema: dict) -> str:
 
 
 def repair_prompt(prompt: str, reply: str, problem: str) -> str:
-    return (f"{prompt}\n\n<previous_reply>\n{reply[:6000]}\n</previous_reply>\n"
-            f"Your previous reply was not valid JSON for the schema ({problem}). "
-            "Reply again with ONLY the corrected JSON object.")
+    from app.prompts import render
+
+    return render("repair_json", prompt=prompt, reply=reply, problem=problem)
 
 
 def is_strict_schema(schema: dict) -> bool:
@@ -203,7 +203,7 @@ def load_dotenv_credentials(env_file: str | Path = ".env") -> None:
         return
     from app.config import Settings
 
-    own = set(Settings.model_fields)  # the app's own settings (APP_TOKEN, …) never go into the environment
+    own = set(Settings.model_fields) | Settings.legacy_names()  # the app's own settings (APP_TOKEN, …) never go into the environment
     for k, v in dotenv_values(path).items():
         if v and k not in os.environ and k.lower() not in own and _CRED.search(k):
             os.environ[k] = v

@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Bell, Blocks, ChevronDown, ChevronRight, Cpu, DatabaseBackup, Download, Globe, HardDrive, LogOut, PencilLine, RefreshCw,
-  RotateCcw, Smartphone, Sparkles, Upload, Wand2,
+  RotateCcw, Smartphone, Sparkles, Upload, Wand2, Workflow,
 } from "lucide-react";
 import { confirmDialog, ErrorState, errorText, Health, Icon, SectionLabel, toast, TopBar, useApi, useHealth } from "../components/kit";
 import { Markdown } from "../components/Markdown";
@@ -245,6 +245,9 @@ export default function Settings() {
               : <>It restarts by itself; if it doesn't, run <Code>deploy/run.sh</Code> on your Mac.</>}
           </Row>
           <AiRow s={d} />
+          <Row icon={<Workflow />} title="Pipeline & AI" to="/settings/pipeline">
+            Steps each save goes through, the AI provider and models, Recall and digest — saved to <Code>scrollback.yaml</Code>.
+          </Row>
           <Row icon={<DatabaseBackup />} title="Backups" badge={<Badge tone={d.last_backup ? "ok" : "idle"}>{d.last_backup ? "On" : "Pending"}</Badge>}>
             {d.last_backup ? <>Last backup {d.last_backup}. Kept 14 days in <Code>data/backups</Code> on your Mac.</> : "No backup yet — one is made every day."}
           </Row>

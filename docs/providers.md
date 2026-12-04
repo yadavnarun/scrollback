@@ -2,7 +2,9 @@
 
 Scrollback sends every AI call (understanding a saved item, craft notes, quality checks, Ask, topic write-ups,
 query planning, …) through one small interface in `backend/app/ai/`. You choose which AI does the work with
-`AI_PROVIDER` in `backend/.env`, then restart the app (`./deploy/run.sh`, or your launchd service).
+`ai.provider` in `backend/scrollback.yaml` (or Settings › Pipeline & AI in the app; no restart needed), or the older
+`AI_PROVIDER` in `backend/.env`. The `AI_*` variables below map to the `ai:` section — see
+[configuration.md](configuration.md). API keys always stay in `backend/.env`.
 
 | `AI_PROVIDER` | What it uses | You pay with |
 |---|---|---|

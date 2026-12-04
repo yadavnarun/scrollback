@@ -13,7 +13,7 @@ from app.config import get_settings
 from app.models import PushSubscription
 
 log = logging.getLogger("reel.notify")
-REMINDER_HOUR = 9
+REMINDER_HOUR = 9  # default; recall.reminder_hour in the config wins
 
 
 class Notifier(Protocol):
@@ -92,7 +92,7 @@ def recall_reminder_due(session: Session, now: datetime | None = None, last_sent
     from app.review import due_today
 
     now = now or datetime.now().astimezone()
-    if now.hour < REMINDER_HOUR or last_sent == now.date():
+    if now.hour < get_settings().recall.reminder_hour or last_sent == now.date():
         return False
     return bool(due_today(session, 1))
 

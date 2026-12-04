@@ -15,8 +15,9 @@ log = logging.getLogger("reel.digest")
 MAX_ITEMS = 40
 
 
-def week_bounds(day: date) -> tuple[date, date]:
-    start = day - timedelta(days=day.weekday())
+def week_bounds(day: date, first_weekday: int = 0) -> tuple[date, date]:
+    """The 7-day week containing `day`, starting on `first_weekday` (0 = Monday)."""
+    start = day - timedelta(days=(day.weekday() - first_weekday) % 7)
     return start, start + timedelta(days=6)
 
 
@@ -67,7 +68,10 @@ def build_digest(session: Session, week_start: date, synthesizer) -> Digest | No
 def digest_due_week(session: Session, today: date | None = None) -> date | None:
     """Last week's start date if it has saves but no digest yet."""
     today = today or datetime.now(ZoneInfo(get_settings().timezone)).date()
-    last_start = week_bounds(today)[0] - timedelta(days=7)
+    cfg = get_settings().digest
+    if not cfg.enabled:
+        return None
+    last_start = week_bounds(today, cfg.weekday_index)[0] - timedelta(days=7)
     week_end = datetime.combine(last_start + timedelta(days=7), time.min, tzinfo=ZoneInfo(get_settings().timezone))
     existing = session.scalar(select(Digest).where(Digest.week_start == last_start))
     if existing and existing.created_at >= week_end:

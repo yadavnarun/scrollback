@@ -164,6 +164,9 @@ deploy/scrollback stop | start | uninstall
 
 `deploy/run.sh` is what the service runs; use it directly only for a foreground session (Ctrl-C stops it).
 
+To upgrade to a new release (backup, rebuild, restart, which applies database migrations, and how to roll back), see
+[docs/upgrading.md](docs/upgrading.md).
+
 ### Get it on your phone (Cloudflare Tunnel)
 
 The app listens only on `127.0.0.1:47613` (set `APP_PORT` in `backend/.env` to change it). A dedicated
@@ -201,20 +204,36 @@ Reddit blocks anonymous API reads, so Reddit posts need a free app key:
    ```
 3. Restart `./deploy/run.sh`.
 
-## Settings (`backend/.env`)
+## Configure
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `AI_PROVIDER` | `claude-cli` | Which AI does the work: `claude-cli`, `codex-cli` (ChatGPT plan), `antigravity-cli` (Google account), `gemini-cli`, `copilot-cli`, or `api` (OpenAI / Anthropic / Gemini / Azure / GitHub Models / Ollama via LiteLLM). See [docs/providers.md](docs/providers.md) |
-| `AI_MODEL_PIPELINE` | `sonnet` on `claude-cli` | Model that understands each item (`haiku` is faster and lighter on your plan) |
-| `AI_MODEL_ASK` | `sonnet` on `claude-cli` | Model that writes answers |
-| `AI_MODEL_FAST` | `haiku` on `claude-cli` | Model that turns questions into search queries and runs quick checks |
-| `WHISPER_MODEL` | `mlx-community/whisper-large-v3-turbo` | Speech-to-text model |
-| `LONG_VIDEO_S` | `900` | Videos longer than this keep only frames and a thumbnail, not the file |
-| `SEARCH_MAX_DISTANCE` | `0.6` | How loosely meaning-based search can match (higher matches more, less relevant) |
+Two files in `backend/`:
 
-The older `CLAUDE_MODEL_PIPELINE` / `CLAUDE_MODEL_ASK` / `CLAUDE_MODEL_FAST` names still work with `claude-cli`. To add an AI
-provider or a new kind of link as a plugin, see [docs/extending.md](docs/extending.md).
+- **`scrollback.yaml`** — how Scrollback works: the AI provider and models, which pipeline steps run (and their
+  options, per kind of save), Recall, the weekly digest, search thresholds, accepted kinds of saves, and your own
+  prompt templates. Start from `cp scrollback.example.yaml scrollback.yaml` (every option, documented), or change it
+  in the app under **Settings › Pipeline & AI**. Changes apply without a restart (to new saves; Reprocess for old ones).
+- **`.env`** — secrets and machine settings: `APP_TOKEN`, `SESSION_SECRET`, `DATABASE_URL`, API keys, Reddit keys.
+  Anything set here (or in the environment) wins over the YAML.
+
+```yaml
+# backend/scrollback.yaml
+ai:
+  provider: codex-cli
+  models: {fast: gpt-5-codex-mini}
+pipeline:
+  steps:
+    craft: {enabled: false}
+    verify: {mode: check}
+  per_source:
+    web: {skip: [visual]}
+recall: {daily_limit: 8}
+```
+
+`uv run python -m app.config check` validates it (unknown keys and bad values are named), `… show` lists every value
+and where it comes from. Editors autocomplete it from `scrollback.schema.json`. The older `.env` names (`AI_PROVIDER`,
+`AI_MODEL_*`, `WHISPER_MODEL`, `MAX_KEYFRAMES`, `SEARCH_MAX_DISTANCE`, …) keep working. Full guide:
+[docs/configuration.md](docs/configuration.md); AI providers: [docs/providers.md](docs/providers.md); plugins (AI
+providers, sources, pipeline steps): [docs/extending.md](docs/extending.md).
 
 ## Notes and limits
 
@@ -242,6 +261,9 @@ docker compose -f docker-compose.dev.yml up -d db      # test database on :5433
 cd backend && uv run pytest -q                         # add -m "not slow" to skip real-model tests
 cd frontend && npm test && npm run dev                 # dev server proxies /api to :47613
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide: tests, Conventional Commits and releases, and how
+database migrations are written and checked.
 
 ## License
 

@@ -1,0 +1,8 @@
+A new item was saved to a personal library. For each earlier item below, say in at most 15 words how it connects to the new one (e.g. same idea, a concrete example of it, contradicts it, builds on it). Leave out any that aren't meaningfully connected.
+
+NEW: [{{ item.id }}] {{ item.title }}: {{ item.summary }}
+
+EARLIER:
+{% for n in neighbours %}
+[{{ n.id }}] {{ n.title }}: {{ n.summary }}{{ "\n" if not loop.last else "" }}
+{%- endfor %}

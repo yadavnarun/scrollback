@@ -1,7 +1,7 @@
 import logging
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -9,23 +9,21 @@ from sqlalchemy.orm import Session
 from app import jobs
 from app.ai.base import ProviderError
 from app.models import Job, Reel
-from datetime import timedelta
-
-from app.pipeline.fetch import Downloader, DownloadBlocked, DownloadFailed, TemporaryFailure, fetch_step
+from app.pipeline.fetch import Downloader, DownloadBlocked, DownloadFailed, TemporaryFailure
+from app.pipeline.index import Embedder
+from app.pipeline.registry import BUILTIN_STEPS, StepContext, all_steps, configured_steps, get_step
+from app.pipeline.transcribe import Transcriber
+from app.pipeline.understand import Analyzer
+from app.pipeline.visual import OcrEngine, ShotDetector
+from app.storage import Storage
 
 AUTO_RETRIES = 3
-from app.pipeline.index import Embedder, index_step
-from app.pipeline.media import media_step
-from app.pipeline.transcribe import Transcriber, transcribe_step
-from app.pipeline.craft import craft_step
-from app.pipeline.understand import Analyzer, understand_step
-from app.pipeline.verify import verify_step
-from app.pipeline.visual import OcrEngine, ShotDetector, visual_step
-from app.storage import Storage
 
 log = logging.getLogger("reel.pipeline")
 
-STEP_ORDER = ["fetch", "media", "visual", "transcribe", "craft", "understand", "verify", "index"]
+# The built-in steps in their default order. The real per-item list comes from app.pipeline.registry + the config
+# (plugins, steps turned off, per-source skips): see configured_steps / item_steps.
+STEP_ORDER = [s.name for s in BUILTIN_STEPS]
 _SITE = {"instagram": "Instagram", "youtube": "YouTube", "x": "X", "reddit": "Reddit", "hn": "Hacker News",
          "web": "The website"}
 
@@ -49,20 +47,19 @@ class UnreadableMedia(Exception):
 
 
 # What the owner sees when a step fails for a reason we didn't word ourselves. Technical detail goes to
-# reels.error_detail and the log, never into reels.error.
-STEP_MESSAGE = {
-    "fetch": "Couldn't download this. Check the link, or tap Retry later.",
-    "media": "Couldn't open this item's video. Tap Retry, or delete it.",
-    "visual": "Couldn't read this item's images or video frames. Tap Retry, or delete it.",
-    "transcribe": "Couldn't transcribe this item's audio. Tap Retry.",
-    "craft": "Couldn't analyse how this video was made. Tap Retry.",
-    "understand": "Couldn't write notes for this item. Tap Retry.",
-    "verify": "Couldn't check this item's notes. Tap Retry.",
-    "index": "Couldn't add this item to search. Tap Retry.",
-}
-STEP_DOING = {"fetch": "downloading it", "media": "preparing its video", "visual": "reading its images",
-              "transcribe": "transcribing its audio", "craft": "analysing its video", "understand": "writing its notes",
-              "verify": "checking its notes", "index": "adding it to search"}
+# reels.error_detail and the log, never into reels.error. (Plugin steps bring their own `failure` / `doing`.)
+STEP_MESSAGE = {s.name: s.failure for s in BUILTIN_STEPS}
+STEP_DOING = {s.name: s.doing for s in BUILTIN_STEPS}
+
+
+def step_message(step: str) -> str | None:
+    s = get_step(step)
+    return getattr(s, "failure", None) if s is not None else None
+
+
+def step_doing(step: str | None) -> str:
+    s = get_step(step or "")
+    return getattr(s, "doing", None) or "processing it"
 AI_MESSAGE = "Your AI provider couldn't finish this item. Check Settings › AI, then tap Retry."
 
 
@@ -79,7 +76,7 @@ def friendly_error(kind: str, step: str, e: Exception, cookies_uploaded: bool = 
         return plain_message(e, "process this item")
     if error_code(kind, step, e) == "ai":
         return AI_MESSAGE
-    return STEP_MESSAGE.get(step, "Something went wrong while processing this. Tap Retry, or delete it.")
+    return step_message(step) or "Something went wrong while processing this. Tap Retry, or delete it."
 
 
 def error_detail(step: str, e: BaseException) -> str:
@@ -123,8 +120,8 @@ class Deps:
     ocr: OcrEngine
     analyzer: Analyzer
     embedder: Embedder
-    max_keyframes: int = 10
-    long_video_s: float = 900
+    max_keyframes: int | None = None  # None = the config (pipeline.steps.visual.max_keyframes); set to override
+    long_video_s: float | None = None  # None = the config (pipeline.long_video_s)
     synthesizer: object | None = None
     suggester: object | None = None
     notifier: object | None = None
@@ -134,21 +131,24 @@ class Deps:
     verifier: object | None = None
 
 
-def _run(step: str, session: Session, reel: Reel, deps: Deps) -> None:
-    match step:
-        case "fetch":
-            if reel.kind not in deps.fetchers:
-                raise ValueError(f"No fetcher for {reel.kind} items")
-            fetch_step(session, reel, deps.storage, deps.fetchers[reel.kind])
-        case "media": media_step(session, reel, deps.storage, deps.long_video_s)
-        case "visual": visual_step(session, reel, deps.storage, deps.shots, deps.ocr, deps.max_keyframes,
-                                   deps.long_video_s)
-        case "transcribe": transcribe_step(session, reel, deps.storage, deps.transcriber)
-        case "craft": craft_step(session, reel, deps.storage, deps.craft, deps.shots)
-        case "understand": understand_step(session, reel, deps.storage, deps.analyzer)
-        case "verify": verify_step(session, reel, deps.storage, deps.verifier, deps.analyzer)
-        case "index": index_step(session, reel, deps.embedder)
-        case _: raise ValueError(f"unknown step {step}")
+def item_steps(kind: str, settings=None) -> list[str]:
+    """Names of the steps a save of this kind goes through with the current config (for progress in the app)."""
+    from app.config import get_settings
+
+    return [st.name for st in configured_steps(kind, settings or get_settings())]
+
+
+def _start_index(plan: list, current: str | None) -> int:
+    """Where to (re)start: the current step if it's in the plan; if it was turned off since, the next planned step
+    after it in the global order; otherwise the beginning."""
+    names = [st.name for st in plan]
+    if current in names:
+        return names.index(current)
+    order = [st.name for st in all_steps()]
+    if current in order:
+        pos = order.index(current)
+        return next((i for i, n in enumerate(names) if order.index(n) > pos), len(names))
+    return 0
 
 
 def _discard_files(deps: Deps, reel_id: int) -> None:
@@ -164,10 +164,15 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
     if reel.status == "ready" and reel.current_step is None:
         return  # stale job for an item that's already done
     first_time = reel.processed_at is None  # reprocessing shouldn't re-notify or re-link
-    step = reel.current_step if reel.current_step in STEP_ORDER else "fetch"
+    from app.config import get_settings
+
+    settings = get_settings()  # read once per job: a config change applies from the next item
+    plan = configured_steps(reel.kind, settings)
+    start = _start_index(plan, reel.current_step)
     reel.status, reel.error, reel.error_code, reel.error_detail = "processing", None, None, None
     session.commit()
-    for step in STEP_ORDER[STEP_ORDER.index(step):]:
+    for st in plan[start:]:
+        step = st.name
         fresh = session.get(Reel, reel_id, populate_existing=True)  # pick up edits made meanwhile (e.g. a note)
         if fresh is None:  # deleted while processing — stop quietly and tidy its files
             _discard_files(deps, reel_id)
@@ -177,7 +182,12 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
         session.commit()
         try:
             t0 = time.monotonic()
-            _run(step, session, reel, deps)
+            options = settings.pipeline.step(step)
+            if not st.applies_to(reel, options):
+                log.info("reel %s %s skipped (doesn't apply)", reel_id, step)
+                continue
+            st.run(StepContext(session=session, item=reel, storage=deps.storage, deps=deps, options=options,
+                               settings=settings))
             session.commit()
             log.info("reel %s %s %.1fs", reel_id, step, time.monotonic() - t0)
         except Exception as e:  # noqa: BLE001 — recorded on the reel for the owner to see and retry
@@ -253,7 +263,7 @@ def retry_reel(session: Session, reel_id: int, from_step: str | None = None) -> 
 
 
 def reprocess_all(session: Session, from_step: str = "understand") -> int:
-    if from_step not in STEP_ORDER:
+    if get_step(from_step) is None:
         raise ValueError(from_step)
     reels = session.scalars(select(Reel).where(Reel.status == "ready")).all()
     for r in reels:

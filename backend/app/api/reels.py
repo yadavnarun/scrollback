@@ -27,6 +27,16 @@ from app.learning import record  # self-learning signals
 router = APIRouter(prefix="/api/reels", dependencies=[Depends(require_auth)])
 
 
+_KIND_NAME = {"instagram": "Instagram", "youtube": "YouTube", "x": "X", "reddit": "Reddit", "hn": "Hacker News",
+              "web": "web page", "image": "image", "video": "video", "note": "saved answer", "creator": "creator"}
+
+
+def _check_source_enabled(kind: str) -> None:
+    if not get_settings().source_enabled(kind):
+        raise HTTPException(status_code=422, detail=f"Saving {_KIND_NAME.get(kind, kind)} links is turned off "
+                                                    f"(sources.{kind}.enabled in Settings › Pipeline).")
+
+
 class ShareIn(BaseModel):
     text: str
     note: str | None = None
@@ -65,6 +75,7 @@ def share(body: ShareIn, response: Response, session: Session = Depends(get_sess
         parsed = parse_source(body.text)
     except UnsupportedUrl as e:
         raise HTTPException(status_code=422, detail=str(e))
+    _check_source_enabled(parsed.kind)
     note = (body.note or "").strip() or None
     if parsed.kind == "creator":
         return _follow_from_share(session, parsed, response)
@@ -163,6 +174,7 @@ async def upload(response: Response, file: UploadFile = File(...), note: str | N
         raise HTTPException(status_code=415, detail=NOT_MEDIA)
     mime, ext = found
     is_video = mime in VIDEO_TYPES
+    _check_source_enabled("video" if is_video else "image")
     limit = MAX_VIDEO if is_video else MAX_IMAGE
     tmp = storage.root / "uploads" / f"incoming-{uuid.uuid4().hex}{ext}"
     tmp.parent.mkdir(parents=True, exist_ok=True)

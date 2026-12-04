@@ -1,0 +1,16 @@
+Topic: {{ topic }}
+
+<sources>
+{% for s in sources %}
+<source n="{{ s.n }}" title="{{ s.title }}">
+{{ s.text }}
+</source>
+{% if not loop.last %}
+
+{% endif %}
+{% else %}
+
+{% endfor %}
+</sources>
+
+Write 'What you know' about this topic as Markdown: 4-8 bullets (group under 1-3 short ### headings only if the ideas clearly cluster). Each bullet is one key idea, concrete and memorable, merging what several sources say, with [n] citations. Plain English. No intro or conclusion sentences.

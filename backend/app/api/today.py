@@ -11,7 +11,7 @@ from app.auth import require_auth
 from app.config import get_settings
 from app.db import get_session
 from app.models import Digest, Insight, Reel, ReelLink, ReviewCard
-from app.review import DAILY_LIMIT, _local_midnight, due_today
+from app.review import _local_midnight, daily_limit, due_today
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
 
@@ -33,7 +33,7 @@ def _with_insight(r: Reel) -> dict:
 
 
 def _recall(session: Session) -> dict:
-    due = len(due_today(session, DAILY_LIMIT))
+    due = len(due_today(session, daily_limit()))
     end_of_day = _local_midnight() + timedelta(days=1)
     nxt = session.scalar(
         select(func.min(ReviewCard.due_at)).join(Insight).join(Reel)

@@ -1,0 +1,17 @@
+{#- The user prompt for `verify`: the instructions, the save's own sources, and the notes to check. -#}
+{% include "verify_instructions.j2" %}
+
+
+<sources>
+{% for name, text in sources.items() %}
+
+<{{ name }}>
+{{ text }}
+</{{ name }}>
+{% endfor %}
+
+</sources>
+
+<notes>
+{{ notes }}
+</notes>

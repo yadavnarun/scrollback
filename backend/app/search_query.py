@@ -39,9 +39,10 @@ class LLMTranslator:
     def translate(self, q: str) -> str:
         from app.ai import structured
 
-        data = structured(f"Translate this search query (romanized Hindi / Hinglish) into a short English search query. "
-                          f"Keep names and technical terms.\n\n{q}", self.SCHEMA, task="fast",
-                          system="You translate search queries. Output only the schema.", timeout=60)
+        from app.prompts import render
+
+        data = structured(render("translate_query", query=q), self.SCHEMA, task="fast",
+                          system=render("translate_query_system"), timeout=60)
         return data["english"].strip()
 
 

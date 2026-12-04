@@ -312,8 +312,8 @@ def test_two_watchdogs_racing_recover_a_job_once(committed):
 
 
 def test_procrastinate_version_matches_the_applied_schema():
-    """Migration 0017 applied this version's schema.sql. Upgrading Procrastinate needs a migration that runs its
-    new SQL migration files (see 0017's docstring) — then bump this."""
+    """The worker code targets 3.12 (app.worker uses its private Worker API). Upgrading Procrastinate needs a migration
+    that runs its new SQL migration files (docs/upgrading.md, "Upgrading Procrastinate"); then bump this."""
     import procrastinate.metadata
 
     assert procrastinate.metadata.extract_metadata()["version"].startswith("3.12.")

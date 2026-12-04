@@ -190,15 +190,10 @@ class LLMCreatorAnalyst:
     def analyse(self, handle: str, items: list[dict]) -> str:
         from app.ai import structured
 
-        rows = "\n".join(f"[{n}] views={i['views']} likes={i['likes']} comments={i['comments']} length={i['duration_s']}s "
-                          f"format={i['format']!r} hook={i['hook']!r} title={i['title']!r}" for n, i in enumerate(items, 1))
-        prompt = (f"These are posts by @{handle} that the owner saved, with performance numbers where known.\n\n{rows}\n\n"
-                  "Explain what works for this creator, for someone who makes content and wants to learn from them: "
-                  "compare top and weak performers; patterns in hooks, formats, length and topics; 3 concrete tactics to copy. "
-                  "Markdown, 6-10 bullets under 2-3 short ### headings, cite posts as [n]. Say plainly when there are too "
-                  "few posts or numbers to be sure.")
-        data = structured(prompt, self.SCHEMA, task="ask",
-                          system="You analyse content performance from data provided only.", timeout=240)
+        from app.prompts import render
+
+        prompt = render("creator", handle=handle, items=items)
+        data = structured(prompt, self.SCHEMA, task="ask", system=render("creator_system"), timeout=240)
         return data["markdown"].strip()
 
 

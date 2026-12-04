@@ -9,7 +9,8 @@
  * This module holds the logic both sides share, kept free of Workbox imports so it is easy to test.
  */
 
-export type Pending = { id?: number; text?: string; note?: string; file?: Blob; filename?: string; created_at?: number };
+/** `vaults`: the vault ids picked when saving (absent: the server puts it in the personal vault). */
+export type Pending = { id?: number; text?: string; note?: string; file?: Blob; filename?: string; created_at?: number; vaults?: number[] };
 
 /** Server unreachable (Mac asleep, tunnel down, offline) — keep the share and try later. */
 export function isUnreachable(status: number): boolean {
@@ -32,11 +33,12 @@ export function pendingToRequest(p: Pending, base = (globalThis as any).location
     const fd = new FormData();
     fd.append("file", new File([p.file], p.filename || "shared.jpg", { type: p.file.type || "image/jpeg" }));
     if (p.note) fd.append("note", p.note);
+    p.vaults?.forEach((v) => fd.append("vaults", String(v)));
     return new Request(new URL("/api/reels/upload", base), { method: "POST", body: fd, credentials: "include" });
   }
   return new Request(new URL("/api/reels", base), {
     method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: p.text, note: p.note }),
+    body: JSON.stringify({ text: p.text, note: p.note, ...(p.vaults?.length ? { vaults: p.vaults } : {}) }),
   });
 }
 

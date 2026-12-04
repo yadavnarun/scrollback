@@ -11,6 +11,7 @@ import { collectionsApi, type CollectionT } from "@/lib/collections";
 import { langOf } from "@/lib/item";
 import { cn } from "@/lib/utils";
 import { FilterBox, ROW, RowEnd, SuggestedDot, TabError } from "./parts";
+import { useMe } from "@/components/vaults";
 
 /* ---------------------------------------------------------------------------------------------
  * Collections: the owner's own buckets, as a strip of little folders above the AI's topics.
@@ -184,11 +185,13 @@ type Suggestion = Awaited<ReturnType<typeof api.topicSuggestions>>[number];
 
 function Tidy({ n }: { n: number }) {
   const qc = useQueryClient();
-  const sugg = useApi(["topic-suggestions"], () => api.topicSuggestions());
+  // Topics are one shared taxonomy: only the instance owner tidies them.
+  const owner = useMe().data?.user.role === "owner";
+  const sugg = useApi(["topic-suggestions"], () => api.topicSuggestions(), { enabled: owner });
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const list = sugg.data ?? [];
-  if (!list.length && n < 4) return null;
+  if (!owner || (!list.length && n < 4)) return null;
 
   async function act(id: number, action: "accept" | "dismiss") {
     qc.setQueryData<Suggestion[]>(["topic-suggestions"], (s) => (s ?? []).filter((x) => x.id !== id)); // optimistic

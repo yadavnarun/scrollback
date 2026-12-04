@@ -9,9 +9,11 @@ import { liveCitations } from "../lib/markdown";
 import { cn } from "../lib/utils";
 import { Sources } from "./ask/parts";
 import { SEEN_DIGEST, weekLabel } from "./home/week";
+import { useScopeLabel } from "../components/vaults";
 
 export default function Digest() {
-  const d = useApi(["digests"], () => api.digests());
+  const d = useApi(["digests"], () => api.digests()); // per vault: the scope's (the personal vault for "everything")
+  const { scope, vault } = useScopeLabel();
   const [peek, setPeek] = useState<Citation | null>(null);
   const [writing, setWriting] = useState(false);
   // A week can cite saves deleted since it was written: show only citations that still lead somewhere, and drop
@@ -24,14 +26,14 @@ export default function Digest() {
   async function writeNow() {
     if (writing) return;
     setWriting(true);
-    try { await api.runDigest(); toast("Writing this week so far. Check back in a minute."); }
+    try { await api.runDigest(scope); toast("Writing this week so far. Check back in a minute."); }
     catch (e) { toast(`Couldn't start it. ${errorText(e)}`); }
     finally { setWriting(false); }
   }
 
   return (
     <>
-      <TopBar back title="Your weeks">
+      <TopBar back title={vault?.kind === "shared" ? `Weeks in ${vault.name}` : "Your weeks"}>
         <IconButton label="Write this week's digest now" disabled={writing} onClick={writeNow}><Sparkles /></IconButton>
       </TopBar>
 

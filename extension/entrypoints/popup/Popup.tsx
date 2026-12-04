@@ -1,9 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { ScrollbackError, type Client, type SaveResult } from "@/utils/api";
 import { displayUrl, isSaveable } from "@/utils/url";
-import { AlertIcon, ArrowIcon, Button, GearIcon, Spinner, Wordmark } from "@/components/ui";
+import { editableVaults, joinNames, showPicker, toggleVault, vaultLabel, vaultNames, vaultsForRequest,
+  type VaultContext } from "@/utils/vaults";
+import { AlertIcon, ArrowIcon, Button, CheckIcon, GearIcon, Spinner, Wordmark } from "@/components/ui";
 
 export type PageInfo = { title: string; url: string; favIconUrl?: string };
+
+/**
+ * Where the vault picker gets its data. `load` resolves to null on servers without vaults (no picker, no `vaults`
+ * field — exactly the pre-vaults behaviour) and rejects only for a wrong token.
+ */
+export type VaultSource = {
+  load: (client: Client) => Promise<{ ctx: VaultContext | null; selection: number[] }>;
+  remember: (ctx: VaultContext | null, ids: number[]) => Promise<void>;
+};
 
 type Phase =
   | { name: "loading" }
@@ -13,28 +24,41 @@ type Phase =
   | { name: "done"; result: SaveResult };
 
 /** Props instead of globals so the popup can be rendered in a plain page for screenshots/previews. */
-export function Popup({ page, getClient, openOptions }: {
-  page: PageInfo; getClient: () => Promise<Client>; openOptions: () => void;
+export function Popup({ page, getClient, openOptions, vaults }: {
+  page: PageInfo; getClient: () => Promise<Client>; openOptions: () => void; vaults?: VaultSource;
 }) {
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
   const [note, setNote] = useState("");
+  const [ctx, setCtx] = useState<VaultContext | null>(null);
+  const [selection, setSelection] = useState<number[]>([]);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const saveable = isSaveable(page.url);
+  const picker = showPicker(ctx);
+  const nothingPicked = picker && selection.length === 0;
 
   useEffect(() => {
-    getClient()
-      .then((client) => setPhase({ name: "ready", client }))
-      .catch((e) => setPhase({ name: "setup", error: asError(e) }));
-  }, [getClient]);
+    (async () => {
+      const client = await getClient();
+      if (vaults) {
+        const v = await vaults.load(client);
+        setCtx(v.ctx);
+        setSelection(v.selection);
+      }
+      setPhase({ name: "ready", client });
+    })().catch((e) => setPhase({ name: "setup", error: asError(e) }));
+  }, [getClient, vaults]);
 
   useEffect(() => { if (phase.name === "ready") noteRef.current?.focus(); }, [phase.name]);
 
   async function save() {
-    if (phase.name !== "ready" || !saveable) return;
+    if (phase.name !== "ready" || !saveable || nothingPicked) return;
     const { client } = phase;
     setPhase({ name: "saving", client });
     try {
-      setPhase({ name: "done", result: await client.saveLink(page.url, note) });
+      const chosen = vaultsForRequest(ctx, selection);
+      const result = await client.saveLink(page.url, note, chosen);
+      if (chosen) await vaults?.remember(ctx, chosen).catch(() => {});
+      setPhase({ name: "done", result });
     } catch (e) {
       const error = asError(e);
       if (error.code === "unauthorized" || error.code === "no_permission") setPhase({ name: "setup", error });
@@ -54,7 +78,7 @@ export function Popup({ page, getClient, openOptions }: {
 
       {phase.name === "loading" && <div className="h-[178px]" />}
       {phase.name === "setup" && <Setup error={phase.error} openOptions={openOptions} />}
-      {phase.name === "done" && <Saved result={phase.result} />}
+      {phase.name === "done" && <Saved result={phase.result} ctx={picker ? ctx : null} />}
       {(phase.name === "ready" || phase.name === "saving") && (
         <>
           <PageCard page={page} />
@@ -72,14 +96,44 @@ export function Popup({ page, getClient, openOptions }: {
           ) : (
             <p className="text-meta text-muted-foreground">Only web pages can be saved — open a site first.</p>
           )}
+          {saveable && picker && (
+            <VaultPicker ctx={ctx} selection={selection} disabled={phase.name === "saving"}
+              onToggle={(id) => setSelection((s) => toggleVault(s, id, ctx))} />
+          )}
           {phase.name === "ready" && phase.error && <ErrorNote error={phase.error} openOptions={openOptions} />}
-          <Button onClick={save} disabled={!saveable || phase.name === "saving"} className="w-full">
+          <Button onClick={save} disabled={!saveable || nothingPicked || phase.name === "saving"} className="w-full">
             {phase.name === "saving" ? <><Spinner /> Saving…</> : <>Save to Scrollback
               <kbd className="ml-1 rounded-md bg-black/10 px-1.5 py-px font-sans text-[12px] font-semibold">↵</kbd></>}
           </Button>
         </>
       )}
     </main>
+  );
+}
+
+function VaultPicker({ ctx, selection, disabled, onToggle }: {
+  ctx: VaultContext | null; selection: number[]; disabled: boolean; onToggle: (id: number) => void;
+}) {
+  return (
+    <div role="group" aria-labelledby="vault-picker-label" className="-mt-1 flex flex-col gap-2">
+      <span id="vault-picker-label" className="text-meta font-semibold text-muted-foreground">Save to</span>
+      <div className="flex flex-wrap gap-1.5">
+        {editableVaults(ctx).map((v) => {
+          const on = selection.includes(v.id);
+          return (
+            <button key={v.id} type="button" aria-pressed={on} disabled={disabled} onClick={() => onToggle(v.id)}
+              title={v.kind === "shared" && v.member_count ? `${v.name} · ${v.member_count} members` : undefined}
+              className={`press inline-flex h-8 max-w-full items-center gap-1 rounded-full border px-3 text-[13px] font-semibold
+                focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-60
+                ${on ? "border-primary/45 bg-primary/12 text-brand-ink" : "border-transparent bg-muted text-muted-foreground hover:text-foreground"}`}>
+              {on && <CheckIcon />}
+              <span className="truncate">{vaultLabel(v)}</span>
+            </button>
+          );
+        })}
+      </div>
+      {selection.length === 0 && <p className="text-meta text-muted-foreground">Pick at least one vault.</p>}
+    </div>
   );
 }
 
@@ -118,9 +172,9 @@ function ErrorNote({ error, openOptions }: { error: ScrollbackError; openOptions
 
 function Setup({ error, openOptions }: { error: ScrollbackError; openOptions: () => void }) {
   const copy = {
-    not_configured: ["Connect your Scrollback", "Add your Scrollback address and access code once — then save anything in a click."],
+    not_configured: ["Connect your Scrollback", "Add your Scrollback address and an access token once — then save anything in a click."],
     no_permission: ["One more step", `${error.message} Scrollback only asks for your own server, nothing else.`],
-    unauthorized: ["Wrong access code", "Scrollback didn't accept the access code. Update it in settings (it's APP_TOKEN in backend/.env)."],
+    unauthorized: ["Access token not accepted", "Scrollback didn't accept the access token. Create a new one in Scrollback → Settings → Account and paste it in settings."],
   }[error.code as "not_configured"] ?? ["Something's off", error.message];
   return (
     <section className="flex animate-rise flex-col items-start gap-3 rounded-2xl border bg-card p-4 shadow-card">
@@ -131,12 +185,15 @@ function Setup({ error, openOptions }: { error: ScrollbackError; openOptions: ()
   );
 }
 
-function Saved({ result }: { result: SaveResult }) {
+function Saved({ result, ctx }: { result: SaveResult; ctx: VaultContext | null }) {
+  const where = result.kind === "following" ? "" : joinNames(vaultNames(ctx, result.vaultIds));
+  const added = result.kind === "following" ? "" : joinNames(vaultNames(ctx, result.addedTo));
   const [title, sub] =
     result.kind === "following"
       ? [`Following @${result.handle}`, result.already ? "You already follow them." : "Their new posts will land in Scrollback."]
-      : result.kind === "duplicate" ? ["Already saved", "It's in your library from before — nothing lost."]
-      : ["Saved.", "Key points will be ready in a minute or two."];
+      : result.kind === "duplicate"
+        ? ["Already saved", added ? `You had it already — now also in ${added}.` : "It's in your library from before — nothing lost."]
+      : ["Saved.", result.status === "ready" ? "Someone saved it before you — it's ready to read." : "Key points will be ready in a minute or two."];
   const fresh = result.kind === "saved" || (result.kind === "following" && !result.already);
   return (
     <section className="flex flex-col items-center gap-4 pt-2 text-center" aria-live="polite">
@@ -150,6 +207,7 @@ function Saved({ result }: { result: SaveResult }) {
       <span className="animate-rise [animation-delay:80ms]">
         <h1 className="font-display text-title font-bold">{title}</h1>
         <p className="mt-1 text-[14px] leading-5 text-muted-foreground">{sub}</p>
+        {where && <p className="mt-1.5 text-meta font-semibold text-brand-ink">In {where}</p>}
       </span>
       <div className="flex w-full animate-rise gap-2 [animation-delay:140ms]">
         <a href={result.openUrl} target="_blank" rel="noreferrer" onClick={() => setTimeout(() => window.close(), 50)}

@@ -1,11 +1,22 @@
 import type { ReactNode } from "react";
+import { useScopeLabel, VaultDot, vaultCounts } from "@/components/vaults";
 import { Mark, topicHue, Wordmark } from "@/components/kit";
 import { cn } from "@/lib/utils";
 
 /** Step 1 — the brand moment and three promises, each shown with a tiny example of the real thing. */
-export function Intro() {
+export function Intro({ joined = false }: { joined?: boolean }) {
+  const { vault } = useScopeLabel();
   return (
     <div>
+      {joined && vault?.kind === "shared" && (
+        <div role="status" className="mb-2 flex items-center gap-3 rounded-2xl bg-muted/70 px-4 py-3.5">
+          <span className="grid size-9 flex-none place-items-center rounded-xl bg-card"><VaultDot vault={vault} className="size-3" /></span>
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold">You're in {vault.name}</span>
+            <span className="block text-meta text-muted-foreground">{vaultCounts(vault)} — already in your library. Here's how Scrollback works.</span>
+          </span>
+        </div>
+      )}
       <div className="flex flex-col items-start pt-2 pb-8 md:pt-6">
         <Mark className="size-16 rounded-[18px] shadow-card md:size-20 md:rounded-[22px]" />
         <h1 className="mt-5"><Wordmark className="text-[3rem] md:text-[3.75rem]" /><span className="sr-only"> — welcome</span></h1>

@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertTriangle, Check, ClipboardPaste, Smartphone, UserRoundCheck } from "lucide-react";
 import { AddSheet, pickLink } from "../components/AddSheet";
 import { CollectionPicker } from "../components/CollectionPicker";
-import { BottomBar, canGoBack, errorText, Icon, Logo, TopicTag } from "../components/kit";
+import { BottomBar, canGoBack, errorText, Icon, Logo, toast, TopicTag } from "../components/kit";
 import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/textarea";
 import { api, ApiError, type ReelDetail } from "../lib/api";
@@ -17,12 +17,16 @@ import { cn } from "../lib/utils";
 import { buzz, ERROR_TITLE } from "../lib/ux";
 import { useOutbox } from "../state/outbox";
 import { markOnboarded } from "./onboarding/state";
+import { useQueryClient } from "@tanstack/react-query";
+import { useMe, VaultPicker } from "../components/vaults";
+import { getScope } from "../lib/scope";
+import { defaultVaults, editableVaults, listNames, loadLastVaults, membersApi, rememberVaults, vaultName, vaultsApi, type Me } from "../lib/vaults";
 
 type State =
   | { kind: "empty" }
   | { kind: "following"; id: number; handle: string; platform: string }
   | { kind: "saving" }
-  | { kind: "saved"; id: number; duplicate: boolean; retried: boolean; count: number }
+  | { kind: "saved"; id: number; duplicate: boolean; retried: boolean; count: number; added: number[] }
   | { kind: "queued"; count: number }
   | { kind: "error"; msg: string };
 
@@ -71,6 +75,9 @@ export default function Share() {
   const [item, setItem] = useState<ReelDetail | null>(null);
   const [steps, setSteps] = useState<string[]>([]);
   const kind = nFiles ? "image" : guessKind(shared);
+  const qc = useQueryClient();
+  const me = useMe();
+  const [vaultBusy, setVaultBusy] = useState(false);
 
   useEffect(() => {
     if (nothing || started.current === attempt) return;
@@ -79,15 +86,20 @@ export default function Share() {
     setSlow(false);
     const slowT = setTimeout(() => setSlow(true), 4000);
     (async (): Promise<State> => {
+      // Which vaults: the shared vault you're looking at in the app, else the set you saved into last time (checked
+      // against the vaults you're still in). Offline or an
+      // older server: none sent, so it goes to your personal vault.
+      const who = await qc.fetchQuery<Me>({ queryKey: ["me"], queryFn: () => membersApi.me(), staleTime: 60_000 }).catch(() => null);
+      const vaults = who && who.vaults.length > 1 ? defaultVaults(who.vaults, { last: loadLastVaults(), scope: getScope(), personalId: who.personal_vault_id }) : undefined;
       if (nFiles > 0) {
         const cache = await caches.open(SHARE_CACHE);
         try {
           let rejected: unknown = null;
-          const results = await takeAndUpload(cache, nFiles, (f) => api.upload(f, params.get("text") || undefined), (_f, e) => { rejected = e; });
+          const results = await takeAndUpload(cache, nFiles, (f) => api.upload(f, params.get("text") || undefined, vaults), (_f, e) => { rejected = e; });
           // the server says why it refused a file (e.g. 415 "That file isn't an image or a video") — show its words
           if (!results.length) return { kind: "error", msg: rejected ? errorText(rejected) ?? "That file couldn't be saved." : "The shared image was lost on the way — please share it again." };
           markOnboarded(); // sharing works on this device, so skip the setup flow
-          return { kind: "saved", id: results[0].id, duplicate: results[0].duplicate, retried: wasRetried(results[0] as ShareReply), count: results.length };
+          return { kind: "saved", id: results[0].id, duplicate: results[0].duplicate, retried: wasRetried(results[0] as ShareReply), count: results.length, added: results[0].added_to ?? [] };
         } catch (e) {
           if (!unreachable(e)) throw e;
           // Mac unreachable: move the remaining images into the phone outbox.
@@ -95,7 +107,7 @@ export default function Share() {
           for (let i = 0; i < nFiles; i++) {
             const r = await cache.match(`/share-inbox/${i}`);
             if (!r) continue;
-            await outbox.queue({ file: await r.blob(), filename: decodeURIComponent(r.headers.get("x-filename") || "shared.jpg"), note: params.get("text") || undefined });
+            await outbox.queue({ file: await r.blob(), filename: decodeURIComponent(r.headers.get("x-filename") || "shared.jpg"), note: params.get("text") || undefined, vaults });
             await cache.delete(`/share-inbox/${i}`);
             queued++;
           }
@@ -103,13 +115,13 @@ export default function Share() {
         }
       }
       try {
-        const r = await api.share(shared);
+        const r = await api.share(shared, undefined, vaults);
         if (r.followed_creator) return { kind: "following", ...r.followed_creator };
         markOnboarded();
-        return { kind: "saved", id: r.id, duplicate: r.duplicate, retried: wasRetried(r as ShareReply), count: 1 };
+        return { kind: "saved", id: r.id, duplicate: r.duplicate, retried: wasRetried(r as ShareReply), count: 1, added: r.added_to ?? [] };
       } catch (e) {
         if (!unreachable(e)) throw e;
-        await outbox.queue({ text: shared });
+        await outbox.queue({ text: shared, vaults });
         return { kind: "queued", count: 1 };
       }
     })()
@@ -259,13 +271,38 @@ export default function Share() {
                     : "Usually about a minute. You can leave — it keeps going."} />
               )}
 
+            {item && editableVaults(me.data?.vaults).length > 1 && (() => {
+              const mine = new Set(editableVaults(me.data?.vaults).map((v) => v.id));
+              const value = (item.vaults ?? []).filter((v) => mine.has(v.id)).map((v) => v.id);
+              return (
+                <div className="mt-8">
+                  <VaultPicker label="Saved to" vaults={me.data?.vaults} value={value.length ? value : [me.data!.personal_vault_id]} disabled={vaultBusy}
+                    onChange={async (next) => {
+                      setVaultBusy(true);
+                      try {
+                        const r = await vaultsApi.setReelVaults(state.id, next);
+                        rememberVaults(next);
+                        setItem((cur) => (cur ? { ...cur, vaults: r.vaults } : cur));
+                        qc.invalidateQueries({ queryKey: ["me"] });
+                      } catch (e) { toast(`Couldn't change where it's saved. ${errorText(e) ?? ""}`.trim()); }
+                      finally { setVaultBusy(false); }
+                    }} />
+                  {state.duplicate && state.added.length > 0 && (
+                    <p className="mt-2 text-meta text-muted-foreground">
+                      You had it already — now it's in {listNames(state.added.map((id) => { const v = me.data?.vaults.find((x) => x.id === id); return v ? vaultName(v) : "a vault"; }))} too.
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
+
             <div className="mt-8">
               <div className="mb-2.5 font-display text-base leading-[22px] font-semibold tracking-[-0.012em]">Add to a collection</div>
               <CollectionPicker reelId={state.id} value={item?.collections ?? []} />
             </div>
 
             <div className="mt-6">
-              <Textarea rows={2} placeholder="Why I saved this (optional)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Why I saved this"
+              <Textarea rows={2} placeholder={(item?.vaults ?? []).some((v) => v.kind === "shared") ? "Why I saved this (optional — only you see it)" : "Why I saved this (optional)"} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Why I saved this"
                 className="min-h-[72px] font-serif text-[16px] leading-6" />
               <div className="relative z-10 mt-1.5 h-4 text-meta font-medium text-muted-foreground" aria-live="polite">
                 {noteState === "saving" ? "Saving note…" : noteState === "saved" ? <span className="inline-flex items-center gap-1 text-success"><Check className="size-3.5" />Note saved</span> : "Saves as you type"}

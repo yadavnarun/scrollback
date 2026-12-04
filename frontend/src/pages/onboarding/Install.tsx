@@ -142,7 +142,7 @@ function IosSetup({ platform, standalone }: { platform: Platform; standalone: bo
       <ol className="-mt-2 mb-2 ml-[42px] space-y-2.5 text-[15px] leading-6 text-muted-foreground [counter-reset:s] [&_b]:font-semibold [&_b]:text-foreground">
         {[
           <>Open <b>Shortcuts</b>, tap <b>+</b>, name it <b>Scrollback</b>. In its <Kbd>ⓘ</Kbd> settings turn on <b>Show in Share Sheet</b>, accepting URLs and Text.</>,
-          <>Add <b>Get Contents of URL</b> with the address below. Set <b>Method</b> to POST, add a header <b>Authorization</b> = <code className="rounded bg-muted px-1 text-[13px]">Bearer</code> + your access code.</>,
+          <>Add <b>Get Contents of URL</b> with the address below. Set <b>Method</b> to POST, add a header <b>Authorization</b> = <code className="rounded bg-muted px-1 text-[13px]">Bearer</code> + an access token from <b>Settings → Account</b>.</>,
           <>Under <b>Request Body</b> choose JSON, add a Text field named <b>text</b> and set it to <b>Shortcut Input</b>.</>,
           <>Add <b>Show Notification</b> ("Saved to Scrollback"). Now Share → <b>Scrollback</b> works everywhere.</>,
         ].map((s, i) => (
@@ -151,7 +151,7 @@ function IosSetup({ platform, standalone }: { platform: Platform; standalone: bo
       </ol>
       <div className="ml-[42px] space-y-2">
         <CopyField label="Address" value={`${origin}/api/reels`} />
-        <Aside icon={<Info />}>Your access code is the one you signed in with. Keep it inside the Shortcut only; anyone with it can save to your library.</Aside>
+        <Aside icon={<Info />}>Make a token just for this Shortcut in <b>Settings → Account → Access tokens</b> (it's shown once). Anyone with it can save to your library; revoke it there if your phone goes missing. To save into shared vaults, add a <b>vaults</b> field — see <b>docs/ios-shortcut.md</b>.</Aside>
       </div>
     </div>
   );
@@ -193,8 +193,8 @@ function DesktopSetup({ platform, standalone }: { platform: Platform; standalone
           ))}
         </div>
         <div className="mt-3">
-          {which === "chromium" && <p>Not in the Chrome Web Store yet. Open <b>chrome://extensions</b> (or <b>edge://extensions</b>), turn on <b>Developer mode</b>, choose <b>Load unpacked</b> and pick the built <b>extension</b> folder from your Scrollback install. Steps are in <b>extension/README.md</b>.</p>}
-          {which === "firefox" && <p>Open <b>about:debugging</b> → <b>This Firefox</b> → <b>Load Temporary Add-on</b> and pick the Firefox build from the <b>extension</b> folder. Steps are in <b>extension/README.md</b>.</p>}
+          {which === "chromium" && <p>Not in the Chrome Web Store yet. Open <b>chrome://extensions</b> (or <b>edge://extensions</b>), turn on <b>Developer mode</b>, choose <b>Load unpacked</b> and pick the built <b>extension</b> folder from your Scrollback install. Steps are in <b>extension/README.md</b>. Then paste an access token from <b>Settings → Account</b> into its options.</p>}
+          {which === "firefox" && <p>Open <b>about:debugging</b> → <b>This Firefox</b> → <b>Load Temporary Add-on</b> and pick the Firefox build from the <b>extension</b> folder. Steps are in <b>extension/README.md</b>. Then paste an access token from <b>Settings → Account</b> into its options.</p>}
           {which === "safari" && <p>Safari only runs extensions wrapped in a Mac app built with Xcode, so there's no Safari button yet. Use <b>File → Add to Dock</b> below and paste links instead.</p>}
         </div>
       </Move>

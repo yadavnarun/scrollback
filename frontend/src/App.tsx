@@ -9,6 +9,8 @@ import { api, type Topic } from "./lib/api";
 import { clearPersisted, useApi } from "./lib/query";
 import { cn } from "./lib/utils";
 import { registerTopics, smooth, watchKeyboard } from "./lib/ux";
+import { getScope, reconcileScope, setScope } from "./lib/scope";
+import { RailScope, useMe } from "./components/vaults";
 import Ask from "./pages/Ask";
 import Browse from "./pages/Browse";
 import Home from "./pages/Home";
@@ -26,6 +28,13 @@ const Settings = lazy(() => import("./pages/Settings"));
 const PipelineSettings = lazy(() => import("./pages/settings/Pipeline"));
 const Share = lazy(() => import("./pages/Share"));
 const Welcome = lazy(() => import("./pages/onboarding/Welcome"));
+const Join = lazy(() => import("./pages/Join"));
+const VaultPage = lazy(() => import("./pages/Vault"));
+const VaultsSettings = lazy(() => import("./pages/settings/Vaults"));
+const AccountSettings = lazy(() => import("./pages/settings/Account"));
+const MembersSettings = lazy(() => import("./pages/settings/Members"));
+
+const HUE_TOPICS = ["topics", { scope: "all" }];
 
 const TABS: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/", label: "Home", icon: House },
@@ -44,25 +53,32 @@ const TABS: { to: string; label: string; icon: LucideIcon }[] = [
  */
 export default function App() {
   const { pathname } = useLocation();
-  const bare = /^\/(login|share|recall|welcome)(\/|$)/.test(pathname);
+  const bare = /^\/(login|share|recall|welcome|join)(\/|$)/.test(pathname);
+  const publicPage = pathname.startsWith("/login") || pathname.startsWith("/join");
   const [adding, setAdding] = useState(false);
   const qc = useQueryClient();
 
   // Topic hues are allocated across the whole topic list, so load it once on tab screens and re-render on change.
   useTopicHueVersion();
   // Load topics on every screen (incl. bare ones like Share/Recall) so hues match everywhere; login is the only exception.
-  useApi<Topic[]>(["topics"], () => api.topics(), { enabled: !pathname.startsWith("/login") });
+  // Always the whole library ("all"), whatever the scope, so a topic keeps its hue when you switch vaults.
+  useApi<Topic[]>(HUE_TOPICS, () => api.topics(), { enabled: !publicPage });
   useEffect(() => {
-    const feed = () => { const t = qc.getQueryData<Topic[]>(["topics"]); if (t?.length) registerTopics(t); };
+    const feed = () => { const t = qc.getQueryData<Topic[]>(HUE_TOPICS); if (t?.length) registerTopics(t); };
     feed();
-    return qc.getQueryCache().subscribe((e) => { if (e.query.queryKey[0] === "topics" && e.query.queryKey.length === 1) feed(); });
+    return qc.getQueryCache().subscribe((e) => { if (e.query.queryHash === JSON.stringify(HUE_TOPICS)) feed(); });
   }, [qc]);
+
+  // Who's signed in and their vaults. A stored scope for a vault they've left (or a one-vault install) → "all".
+  const me = useMe(!publicPage);
+  const vaults = me.data?.vaults;
+  useEffect(() => { if (vaults) { const s = reconcileScope(getScope(), vaults); if (s !== getScope()) setScope(s); } }, [vaults]);
 
   // Phones: <html data-kb> while the on-screen keyboard is up (the tab bar steps aside only then).
   useEffect(() => watchKeyboard(), []);
 
   // Signing in (again): forget the offline copy of the previous session.
-  useEffect(() => { if (pathname === "/login") { clearPersisted(); qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" }); } }, [pathname, qc]);
+  useEffect(() => { if (pathname === "/login") { clearPersisted(); qc.removeQueries(); } }, [pathname, qc]);
 
   const tabClick = (to: string) => (e: React.MouseEvent) => {
     if (pathname === to) { e.preventDefault(); window.scrollTo({ top: 0, behavior: smooth() }); }
@@ -91,6 +107,11 @@ export default function App() {
           <Route path="/settings" element={<Settings />} />
           <Route path="/settings/pipeline" element={<PipelineSettings />} />
           <Route path="/welcome" element={<Welcome />} />
+          <Route path="/join/:token" element={<Join />} />
+          <Route path="/vaults/:id" element={<VaultPage />} />
+          <Route path="/settings/vaults" element={<VaultsSettings />} />
+          <Route path="/settings/account" element={<AccountSettings />} />
+          <Route path="/settings/members" element={<MembersSettings />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
         </Suspense>
@@ -138,6 +159,7 @@ export default function App() {
             className="mt-6 flex h-11 items-center justify-center gap-2 rounded-xl bg-foreground px-4 text-[15px] font-semibold text-background press hover:bg-foreground/88">
             <Plus className="size-[18px]" strokeWidth={2.25} />Save something
           </button>
+          <RailScope />
           <span className="flex-1" />
           <NavLink to="/settings" className={({ isActive }) => cn("flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-semibold press",
             isActive ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground")}>

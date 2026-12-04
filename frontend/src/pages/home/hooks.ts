@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { errorText, useApi } from "../../lib/query";
 import { fetchToday, resist, type TodayData } from "../../lib/today";
 import { buzz } from "../../lib/ux";
+import { scopedKey, useScope } from "../../lib/scope";
 
 export const TODAY_KEY = ["today"] as const;
 
@@ -14,10 +15,11 @@ export const TODAY_KEY = ["today"] as const;
  */
 export function useToday() {
   const qc = useQueryClient();
+  const scope = useScope(); // Today is per library scope: the key gets { scope } (lib/scope.ts)
   const q = useApi<TodayData>([...TODAY_KEY], fetchToday, { staleTime: 15_000 });
   const setData = useCallback((fn: (d: TodayData) => TodayData) => {
-    qc.setQueryData<TodayData>([...TODAY_KEY], (d) => (d ? fn(d) : d));
-  }, [qc]);
+    qc.setQueryData<TodayData>(scopedKey(TODAY_KEY, scope), (d) => (d ? fn(d) : d));
+  }, [qc, scope]);
   const { refetch } = q;
   const refresh = useCallback(async () => { await refetch(); }, [refetch]);
   /** stop an in-flight refetch from overwriting an optimistic edit */

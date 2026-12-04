@@ -22,6 +22,9 @@ import { NoteField } from "./item/Note";
 import { SourceDrawer } from "./item/SourceDrawer";
 import { Failed, Partial, Processing } from "./item/Status";
 import { TopicPicker } from "./item/TopicPicker";
+import { InVaults } from "./item/Vaults";
+import { useMe } from "../components/vaults";
+import { hasShared, listNames, vaultName } from "../lib/vaults";
 import { track, useItemTracking } from "../lib/track"; // self-learning signals
 
 const craftOf = (r: { features: Record<string, unknown> }) => {
@@ -51,6 +54,7 @@ export default function ReelPage() {
     refetchInterval: (q) => (q.state.data?.status === "queued" || q.state.data?.status === "processing" ? 4000 : false),
   });
   const related = useApi(["related", id], () => api.related(id));
+  const me = useMe();
   const [topicSheet, setTopicSheet] = useState(false);
   const [seek, setSeek] = useState<Seek>(null);
   useItemTracking(id); // learning: opened + dwell seconds
@@ -77,6 +81,10 @@ export default function ReelPage() {
   }
 
   const reload = () => { reel.refetch(); };
+  // Viewers (every vault holding it is view-only for you) get a read-only page: stars and your note still work.
+  const canEdit = r?.can_edit !== false;
+  const refs = r?.vaults ?? [];
+  const inShared = refs.some((v) => v.kind === "shared");
   const setReel = (fn: (cur: ItemDetail) => ItemDetail) => qc.setQueryData<ItemDetail>(key, (cur) => (cur ? fn(cur) : cur));
   async function act(fn: () => Promise<unknown>, msg?: string, after?: () => void) {
     try { await fn(); if (msg) toast(msg); after?.(); } catch (e) { toast(errorText(e) ?? "Something went wrong"); }
@@ -116,7 +124,14 @@ export default function ReelPage() {
   const retry = (msg = "Processing again") => act(() => api.retry(id), msg, reload);
   // No restore endpoint yet, so a real confirmation rather than an undo toast (see WAVE2 report).
   async function remove() {
-    const ok = await confirmDialog({
+    const editableRefs = refs.filter((v) => v.role === "owner" || v.role === "editor");
+    const stays = refs.length > editableRefs.length; // still in a vault you only view: it isn't deleted
+    const ok = await confirmDialog(inShared || refs.length > 1 ? {
+      title: "Remove this save?",
+      body: stays ? `It leaves ${listNames(editableRefs.map(vaultName))}. It stays in the vaults you only view.`
+        : `It leaves ${listNames(editableRefs.map(vaultName))}, so everyone in them loses it. Its key points, Recall cards and notes go with it. This can't be undone.`,
+      confirm: "Remove", danger: true,
+    } : {
       title: "Delete this save?", body: "Its key points, Recall cards and your note go with it. This can't be undone.",
       confirm: "Delete", danger: true,
     });
@@ -146,8 +161,10 @@ export default function ReelPage() {
   // "Open on …" lives in the top bar (and the footer link), not a third time in the menu.
   const menu: MenuAction[] = [
     { key: "share", label: "Share", icon: menuIcons.share, run: share },
-    { key: "retry", label: "Process again", icon: menuIcons.retry, run: () => retry() },
-    { key: "delete", label: "Delete", icon: menuIcons.delete, danger: true, run: remove },
+    ...(canEdit ? [
+      { key: "retry", label: "Process again", icon: menuIcons.retry, run: () => retry() },
+      { key: "delete", label: inShared || refs.length > 1 ? "Remove…" : "Delete", icon: menuIcons.delete, danger: true, run: remove },
+    ] : []),
   ];
 
   const titleEl = (
@@ -199,7 +216,7 @@ export default function ReelPage() {
       {lowQuality(r?.features) && <p className="mt-2 text-meta text-muted-foreground">Some details may be off — the source was hard to read.</p>}
 
       {!r ? <BodySkeleton /> : <>
-        {r.insights.length > 0 && <KeyPoints points={r.insights} onStar={star} onPractice={practice} onSeek={jump} onPatch={patchPoint} />}
+        {r.insights.length > 0 && <KeyPoints points={r.insights} onStar={star} onPractice={practice} onSeek={jump} onPatch={patchPoint} canEdit={canEdit} />}
         {craft && <HowMade craft={craft} onSeek={jump} />}
         <Connected items={related.data?.items ?? []} />
 
@@ -212,9 +229,9 @@ export default function ReelPage() {
               </Link>
             ))}
             {!r.topics.length && <span className="mr-1 text-sm text-muted-foreground">No topic yet.</span>}
-            <button type="button" onClick={() => setTopicSheet(true)} className={chipVariants({ tone: "ghost" })}>
+            {canEdit && <button type="button" onClick={() => setTopicSheet(true)} className={chipVariants({ tone: "ghost" })}>
               <PencilLine />{r.topics.length ? "Edit" : "Choose topics"}
-            </button>
+            </button>}
           </div>
           {(r.tags.length > 0 || entities.length > 0) && <div className="mt-3"><TagChips tags={r.tags} entities={entities} /></div>}
           <SectionLabel>Your collections</SectionLabel>
@@ -222,7 +239,13 @@ export default function ReelPage() {
             onChange={(c) => setReel((cur) => ({ ...cur, collections: c }))} />
         </section>
 
-        <NoteField key={r.id} id={r.id} initial={r.note ?? ""} />
+        {(inShared || hasShared(me.data?.vaults)) && refs.length > 0 && (
+          <InVaults reelId={r.id} refs={refs} mine={me.data?.vaults ?? []}
+            onChange={(vaults) => { setReel((cur) => ({ ...cur, vaults })); qc.invalidateQueries({ queryKey: ["me"] }); }}
+            onDeleted={() => { nav("/", { replace: true }); qc.removeQueries({ queryKey: key }); ["paged", "today", "topics", "sources", "stats", "me"].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); }} />
+        )}
+
+        <NoteField key={r.id} id={r.id} initial={r.note ?? ""} private={inShared} />
 
         <SourceDrawer key={`src-${r.id}`} r={r} onSeek={jump} />
 

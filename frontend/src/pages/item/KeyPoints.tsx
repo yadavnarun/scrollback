@@ -27,13 +27,15 @@ export function TimeChip({ t, onSeek, className }: { t: number; onSeek: (t: numb
 
 /** The centrepiece: numbered key points; starred ones wear the highlighter. "Not useful" ones fade back
  *  (and teach Scrollback what to skip — see app/profile.py). */
-export function KeyPoints({ points, onStar, onPractice, onSeek, onPatch }: {
+export function KeyPoints({ points, onStar, onPractice, onSeek, onPatch, canEdit = true }: {
   points: InsightT[];
   onStar: (p: InsightT) => void;
   onPractice: (p: InsightT) => void;
   onSeek?: (t: number) => void;
   /** optimistic local change to one point (the parent owns the cache) */
   onPatch: (id: number, patch: Partial<InsightT>) => void;
+  /** false for a viewer: "not useful" changes the shared item, so it's hidden (stars stay — Recall is yours) */
+  canEdit?: boolean;
 }) {
   const [filter, setFilter] = useState<PointFilter>("all");
   const filters = pointFilters(points);
@@ -96,7 +98,7 @@ export function KeyPoints({ points, onStar, onPractice, onSeek, onPatch }: {
                 {(p.at_s != null && onSeek) || meh ? (
                   <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                     {p.at_s != null && onSeek && <TimeChip t={p.at_s} onSeek={onSeek} />}
-                    {meh && (
+                    {meh && canEdit && (
                       <button type="button" aria-pressed onClick={() => mark(p, null)}
                         className="relative text-[12.5px] font-semibold text-muted-foreground after:absolute after:-inset-x-1.5 after:-inset-y-3 after:content-[''] hover:text-foreground">
                         Marked not useful · <span className="underline underline-offset-2">Undo</span>
@@ -122,7 +124,7 @@ export function KeyPoints({ points, onStar, onPractice, onSeek, onPatch }: {
                     p.in_recall ? "text-marker-ink" : "text-subtle-foreground hover:text-foreground")}>
                   <Star className={cn("size-[22px] transition-transform duration-300 ease-out-quint", p.in_recall && "-rotate-12 fill-marker")} strokeWidth={p.in_recall ? 2 : 1.75} />
                 </button>
-                {!meh && (
+                {!meh && canEdit && (
                   <button type="button" aria-label="Not useful" title="Not useful" onClick={() => mark(p, "not_useful")}
                     className="-mt-1 grid size-11 place-items-center rounded-full text-subtle-foreground opacity-60 transition-[opacity,transform] duration-150 hover:opacity-100 focus-visible:opacity-100 active:scale-[0.86]">
                     <X className="size-[15px]" strokeWidth={2} />

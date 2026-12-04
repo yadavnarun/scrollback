@@ -15,8 +15,8 @@ describe.skipIf(!server || !token)("e2e against a demo Scrollback", () => {
   const created: number[] = [];
   afterAll(async () => { for (const id of created) await c.deleteItem(id); });
 
-  it("checks the access code", async () => {
-    expect(await c.me()).toEqual({ ok: true });
+  it("checks the access token", async () => {
+    expect(await c.me()).toMatchObject({ ok: true });
     await expect(createClient({ server: server!, token: "wrong" }).me()).rejects.toMatchObject({ code: "unauthorized" });
   });
 
@@ -27,6 +27,17 @@ describe.skipIf(!server || !token)("e2e against a demo Scrollback", () => {
     if (first.kind !== "following") created.push(first.id);
     const again = await c.saveLink(url);
     expect(again).toMatchObject({ kind: "duplicate", openUrl: first.openUrl });
+  });
+
+  it("saves into a chosen vault (servers with vaults)", async () => {
+    const me = await c.me();
+    if (!me.vaults) return; // older server: nothing to check
+    const url = `https://example.com/scrollback-extension-e2e-vault/${Date.now()}`;
+    const r = await c.saveLink(url, undefined, [me.personal_vault_id!]);
+    if (r.kind === "following") throw new Error("unexpected follow");
+    created.push(r.id);
+    expect(r).toMatchObject({ kind: "saved", vaultIds: [me.personal_vault_id], addedTo: [me.personal_vault_id] });
+    await expect(c.saveLink(`${url}/x`, undefined, [987654321])).rejects.toMatchObject({ code: "rejected", status: 422 });
   });
 
   it("uploads an image", async () => {

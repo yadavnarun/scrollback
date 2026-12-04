@@ -3,8 +3,10 @@ import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Bell, Blocks, ChevronDown, ChevronRight, Cpu, DatabaseBackup, Download, Globe, HardDrive, LogOut, PencilLine, RefreshCw,
-  RotateCcw, Smartphone, Sparkles, Upload, Wand2, Workflow,
+  RotateCcw, Smartphone, Sparkles, Upload, UserRound, UsersRound, Vault as VaultIcon, Wand2, Workflow,
 } from "lucide-react";
+import { Avatar, useMe, useScopeLabel } from "../components/vaults";
+import { hasShared } from "../lib/vaults";
 import { confirmDialog, ErrorState, errorText, Health, Icon, SectionLabel, toast, TopBar, useApi, useHealth } from "../components/kit";
 import { Markdown } from "../components/Markdown";
 import { Button } from "../components/ui/button";
@@ -16,6 +18,7 @@ import { currentSubscription, disablePush, enablePush, pushSupported } from "../
 import { timeAgo } from "../lib/util";
 import { cn } from "../lib/utils";
 import { useOutbox } from "../state/outbox";
+import { Badge, Code, INLINE_LINK, ROW, Row, Rows } from "./settings/rows";
 
 type LearnedProfile = { markdown: string; learned_markdown: string; edited: boolean; built_at: string | null;
   signals_count: number; signals_total: number; items_count: number; rebuilding: boolean };
@@ -29,55 +32,6 @@ const msg = (e: unknown) => errorText(e) ?? "Something went wrong";
 /* ------------------------------------------------------------------------------------------------
  * Rows
  * ---------------------------------------------------------------------------------------------- */
-
-type Tone = "ok" | "bad" | "warn" | "idle";
-const BADGE: Record<Tone, string> = { ok: "text-success", bad: "text-destructive", warn: "tc-tangerine text-(--tc-ink)", idle: "text-subtle-foreground" };
-const DOT: Record<Tone, string> = { ok: "bg-success", bad: "bg-destructive", warn: "tc-tangerine bg-(--tc)", idle: "bg-subtle-foreground/60" };
-
-function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
-  return (
-    <span className={cn("inline-flex flex-none items-center gap-1.5 text-meta font-semibold", BADGE[tone])}>
-      <i className={cn("size-[7px] rounded-full", DOT[tone])} />{children}
-    </span>
-  );
-}
-
-/** Inline text link in a row's detail: looks like text, keeps a 44px tall hit area. */
-const INLINE_LINK = "relative -my-[3px] py-[3px] font-semibold underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-['']";
-
-const ROW = "relative flex gap-3.5 px-(--gutter) py-3.5 [&+&]:before:absolute [&+&]:before:top-0 [&+&]:before:right-(--gutter) " +
-  "[&+&]:before:left-[calc(var(--gutter)+50px)] [&+&]:before:border-t [&+&]:before:border-border [&+&]:before:content-['']";
-
-/** A settings row: icon tile · title (+ status on the right) · one or two lines of detail · optional actions. */
-function Row({ icon, title, badge, children, actions, to, id }: {
-  icon: ReactNode; title: string; badge?: ReactNode; children?: ReactNode; actions?: ReactNode; to?: string; id?: string;
-}) {
-  const body = (
-    <>
-      <span className="grid size-9 flex-none place-items-center rounded-[10px] bg-muted text-muted-foreground [&_svg]:size-[18px]">{icon}</span>
-      <div className="min-w-0 flex-1">
-        <div className="flex min-h-9 items-center gap-3">
-          <span className="min-w-0 flex-1 text-[15.5px] font-semibold text-foreground">{title}</span>
-          {badge}
-          {to && <ChevronRight className="size-[18px] flex-none text-subtle-foreground" />}
-        </div>
-        {children && <div className="-mt-1 text-sm leading-5 text-muted-foreground text-pretty">{children}</div>}
-        {actions && <div className="mt-2.5 flex flex-wrap gap-2">{actions}</div>}
-      </div>
-    </>
-  );
-  return to
-    ? <Link id={id} to={to} className={cn(ROW, "transition-colors hover:bg-muted/40 active:bg-muted/70")}>{body}</Link>
-    : <div id={id} className={ROW}>{body}</div>;
-}
-
-function Rows({ children }: { children: ReactNode }) {
-  return <div className="-mx-(--gutter)">{children}</div>;
-}
-
-function Code({ children }: { children: ReactNode }) {
-  return <code className="rounded-[5px] bg-muted px-1 py-px font-mono text-[12.5px] whitespace-nowrap text-foreground/85">{children}</code>;
-}
 
 /* ------------------------------------------------------------------------------------------------
  * AI provider
@@ -216,6 +170,10 @@ export default function Settings() {
 
   const d = s.data;
   const st = stats.data;
+  const me = useMe();
+  const owner = me.data ? me.data.user.role === "owner" : true; // until we know, as before (single-owner installs)
+  const shared = (me.data?.vaults ?? []).filter((v) => v.kind === "shared");
+  const { scope, label: scopeLabel } = useScopeLabel();
   const aiName = d?.ai?.label || "your AI provider";
 
   return (
@@ -236,7 +194,24 @@ export default function Settings() {
           </div>
         )
       ) : <>
-        <SectionLabel className="mt-6">Status</SectionLabel>
+        <SectionLabel className="mt-6">You and your people</SectionLabel>
+        <Rows>
+          <Row icon={me.data ? <Avatar name={me.data.user.name} id={me.data.user.id} size="sm" className="size-9 rounded-[10px] text-[12px]" /> : <UserRound />}
+            title={me.data ? me.data.user.name : "Account"} to="/settings/account">
+            Your name, signed-in devices and access tokens for the browser extension and iOS Shortcut.
+          </Row>
+          <Row icon={<VaultIcon />} title="Vaults" to="/settings/vaults"
+            badge={shared.length ? <span className="tabular text-meta font-semibold text-subtle-foreground">{shared.length} shared</span> : undefined}>
+            {shared.length ? "Libraries you share — their people, roles and what each one is for." : "Share a library with your team, family or study group."}
+          </Row>
+          {owner && me.data && (
+            <Row icon={<UsersRound />} title="Members" to="/settings/members">
+              Everyone on this Scrollback, invite links, and signing someone out.
+            </Row>
+          )}
+        </Rows>
+
+        <SectionLabel>Status</SectionLabel>
         <Rows>
           <Row icon={<Cpu />} title="Processing on your Mac"
             badge={st ? <Badge tone={st.worker_alive ? "ok" : "bad"}>{st.worker_alive ? "Running" : "Stopped"}</Badge> : <Badge tone="idle">Checking</Badge>}>
@@ -245,9 +220,9 @@ export default function Settings() {
               : <>It restarts by itself; if it doesn't, run <Code>deploy/run.sh</Code> on your Mac.</>}
           </Row>
           <AiRow s={d} />
-          <Row icon={<Workflow />} title="Pipeline & AI" to="/settings/pipeline">
+          {owner && <Row icon={<Workflow />} title="Pipeline & AI" to="/settings/pipeline">
             Steps each save goes through, the AI provider and models, Recall and digest — saved to <Code>scrollback.yaml</Code>.
-          </Row>
+          </Row>}
           <Row icon={<DatabaseBackup />} title="Backups" badge={<Badge tone={d.last_backup ? "ok" : "idle"}>{d.last_backup ? "On" : "Pending"}</Badge>}>
             {d.last_backup ? <>Last backup {d.last_backup}. Kept 14 days in <Code>data/backups</Code> on your Mac.</> : "No backup yet — one is made every day."}
           </Row>
@@ -290,10 +265,10 @@ export default function Settings() {
         <Rows>
           <Row id="instagram" icon={<Icon name="instagram" />} title="Instagram"
             badge={<Badge tone={d.cookies_uploaded ? "ok" : "warn"}>{d.cookies_uploaded ? "Signed in" : "Needs cookies"}</Badge>}
-            actions={<>
+            actions={owner ? <>
               <input ref={file} type="file" accept=".txt,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
               <Button size="sm" variant="secondary" onClick={() => file.current?.click()}><Upload />{d.cookies_uploaded ? "Replace cookies.txt" : "Upload cookies.txt"}</Button>
-            </>}>
+            </> : undefined}>
             {d.cookies_uploaded ? `Cookies from ${timeAgo(d.cookies_updated_at)}. Replace them when Instagram downloads start failing.`
               : "Most reels need a login. Export cookies.txt from a spare Instagram account in a desktop browser and upload it here."}
           </Row>
@@ -312,11 +287,11 @@ export default function Settings() {
         <SectionLabel>Your library</SectionLabel>
         <Rows>
           <Row icon={<HardDrive />} title="Export everything"
-            actions={<Button size="sm" variant="secondary" asChild><a href="/api/export.zip" download><Download />Download .zip</a></Button>}>
+            actions={<Button size="sm" variant="secondary" asChild><a href={scope === "all" ? "/api/export.zip" : `/api/export.zip?scope=${scope}`} download><Download />Download .zip</a></Button>}>
             <span className="tabular">{st?.ready ?? "–"}</span> {st?.ready === 1 ? "save" : "saves"} ready · <span className="tabular">{topics.data?.length ?? "–"}</span> topics
             {st?.processing ? <> · <span className="tabular">{st.processing}</span> still processing</> : null}
             {st?.failed ? <> · <Link to="/list?status=failed" className={cn(INLINE_LINK, "text-destructive no-underline")}>{st.failed} need{st.failed === 1 ? "s" : ""} attention</Link></> : null}.
-            {" "}Markdown files that open straight in Obsidian.
+            {" "}Markdown files that open straight in Obsidian.{hasShared(me.data?.vaults) && <> Exports {scope === "all" ? "everything you can see" : scopeLabel}, with your own notes.</>}
           </Row>
         </Rows>
 
@@ -350,7 +325,7 @@ export default function Settings() {
               </p>
             )}
             <div className="mt-5 flex flex-col items-stretch gap-2 sm:items-start [&_button]:h-auto [&_button]:min-h-11 [&_button]:justify-start [&_button]:py-2.5 [&_button]:text-left [&_button]:whitespace-normal">
-              <Button variant="secondary" onClick={async () => {
+              {owner && <><Button variant="secondary" onClick={async () => {
                 const n = st?.ready;
                 if (!await confirmDialog({
                   title: `Re-run understanding on ${n != null ? `all ${n} saves` : "every save"}?`,
@@ -367,7 +342,7 @@ export default function Settings() {
                   confirm: "Re-run everything",
                 })) return;
                 try { const r = await api.reprocessAll("media"); toast(`Queued ${r.queued} save${r.queued === 1 ? "" : "s"}`); } catch (e) { toast(msg(e)); }
-              }}><RotateCcw /><span className="flex min-w-0 flex-col">Re-run everything<span className="text-sm font-normal text-muted-foreground">Audio, frames and understanding</span></span></Button>
+              }}><RotateCcw /><span className="flex min-w-0 flex-col">Re-run everything<span className="text-sm font-normal text-muted-foreground">Audio, frames and understanding</span></span></Button></>}
               <Button variant="ghost" className="-ml-2 self-start text-destructive hover:text-destructive" onClick={async () => {
                 try { await api.logout(); nav("/login"); } catch (e) { toast(`Couldn't sign out. ${msg(e)}`); }
               }}><LogOut />Sign out on this device</Button>

@@ -15,6 +15,7 @@ import { kindLabel } from "../lib/share";
 import { cn } from "../lib/utils";
 import { SearchRow } from "./search/SearchRow";
 import { track } from "../lib/track"; // self-learning signals
+import { ScopeSwitcher, useScopeLabel } from "../components/vaults";
 
 const KINDS = ["instagram", "youtube", "x", "reddit", "hn", "web", "image"];
 
@@ -33,6 +34,7 @@ export default function Search() {
   const stats = useApi(["stats"], () => api.stats());
   const tags = useApi(["search", "tags"], () => browseApi.tags().catch(() => []));
   const [recent, setRecent] = useState(() => loadRecent());
+  const { scope, label: scopeLabel } = useScopeLabel();
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -51,7 +53,7 @@ export default function Search() {
   }, [term, kind, topic]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Results live in the query cache, so Back from a result shows them at once (no empty list, no second search).
-  const res = useApi(["search", term, kind, topic?.id ?? null],
+  const res = useApi(["search", term, kind, topic?.id ?? null], // + { scope } (lib/scope.ts)
     () => api.search(term, { kinds: kind ? [kind] : undefined, topicIds: topic ? [topic.id] : undefined }).then((r) => ({ ...r, term })),
     { enabled: !!term, placeholderData: keepPreviousData, staleTime: 5 * 60_000, refetchOnWindowFocus: false });
   const data = term ? res.data : undefined;
@@ -82,13 +84,15 @@ export default function Search() {
   return (
     <>
       <PageHeader title="Search" className="pb-1"
-        eyebrow={stats.data?.ready ? `Every word of ${stats.data.ready} save${stats.data.ready === 1 ? "" : "s"}` : " "} />
+        eyebrow={stats.data?.ready ? `Every word of ${stats.data.ready} save${stats.data.ready === 1 ? "" : "s"}${scope === "all" ? "" : ` in ${scopeLabel}`}` : " "}>
+        <ScopeSwitcher />
+      </PageHeader>
 
       {/* the field sticks under the status bar once the masthead scrolls away */}
       <div className="sticky top-0 z-10 -mx-(--gutter) bg-background/88 px-(--gutter) pt-[calc(env(safe-area-inset-top)+8px)] pb-1.5 backdrop-blur-xl backdrop-saturate-150">
         <label className="searchbar group/f flex h-14 cursor-text items-center gap-3 rounded-2xl bg-muted pr-1.5 pl-4 transition-[background-color,box-shadow] duration-200 focus-within:bg-card focus-within:shadow-[0_0_0_1.5px_var(--input),var(--shadow-card)]">
           <SearchIcon aria-hidden className="size-[22px] flex-none text-muted-foreground transition-colors group-focus-within/f:text-foreground" strokeWidth={2} />
-          <input ref={input} type="search" autoFocus={!initialQ.current} placeholder="Search everything you've saved" value={q}
+          <input ref={input} type="search" autoFocus={!initialQ.current} placeholder={scope === "all" ? "Search everything you've saved" : `Search ${scopeLabel}`} value={q}
             onChange={(e) => setQ(e.target.value)} enterKeyHint="search" aria-label="Search" lang={langOf(q)}
             onKeyDown={(e) => { if (e.key === "Enter") { e.currentTarget.blur(); if (q.trim().length >= 2) setRecent(pushRecent(q.trim())); } }}
             className="h-full min-w-0 flex-1 bg-transparent font-display text-[19px] font-medium tracking-[-0.012em] outline-none placeholder:font-sans placeholder:text-[17px] placeholder:font-normal placeholder:tracking-normal placeholder:text-subtle-foreground [&:lang(hi)]:font-sans" />

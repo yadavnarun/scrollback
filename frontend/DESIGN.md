@@ -113,7 +113,7 @@ Funnel Sans = UI. Literata = reading. Hindi text (`lang="hi"`) falls back to Not
 - Desktop (≥1280): left rail with the `<Logo>`, tabs, a coral "Save something" button (opens `AddSheet`) and Settings.
   The `.fab` hides at this size.
 - Desktop rail button is **ink** (the screen's own CTA gets the coral). The column is centred right of the rail.
-- `/login`, `/share`, `/recall`, `/welcome` are "bare" (`data-shell="bare"`): no tab bar, no rail.
+- `/login`, `/share`, `/recall`, `/welcome`, `/join/:token` are "bare" (`data-shell="bare"`): no tab bar, no rail.
 - Unknown routes render `<NotFoundPage>` (logo, "Nothing lives here", Today/Browse) — never Home.
 - Phones: `<html data-kb>` is set while the on-screen keyboard is up (`watchKeyboard()` in `lib/ux.ts`, visualViewport
   heuristic). The tab bar hides **only** then; tablets/desktops keep navigation while a search box is focused.
@@ -247,6 +247,13 @@ qc.setQueryData(["reel", id], (r) => r && { ...r, note });
   `useAsync` is per-component (no sharing, no refetch on focus) — prefer `useApi` in migrated code. `usePaged` is the
   library list hook (infinite query + sentinel + `refreshFirst`).
 - Mutations: call `api.*` directly or `useMutation`; never change `lib/*.ts` logic (tests cover it).
+- **Library scope** (members & vaults, `lib/scope.ts`): keys whose root is in `SCOPED_ROOTS` (today, paged, stats, topics,
+  topic, tags, techniques, sources, creators, timeline, resurface, related, search, digests, ask) are cached per scope —
+  `useApi` / `usePaged` append `{ scope }` to the key and run the fetch inside `runInScope`, and `req()` adds `?scope=` to
+  the scoped GETs (`SCOPED_PATHS`). Write `useApi(["topics"], …)` as before; to edit such an entry use
+  `qc.setQueryData(scopedKey(KEY, scope), …)`; `invalidateQueries({ queryKey: ["topics"] })` still hits every scope. Pin a
+  key to one scope by ending it with `{ scope: "all" }` (App's topic-hue list). Per-user data (reel detail, Recall,
+  conversations, collections, profile) is not scoped.
 
 ## 9. Implementation notes (read before migrating)
 
@@ -268,15 +275,53 @@ qc.setQueryData(["reel", id], (r) => r && { ...r, note });
   `<Icon name>` remains for data-driven names (`kind`, `platform`) because it includes brand glyphs
   (instagram, youtube, x, reddit, hn).
 
-## 10. Words
+## 10. Members & vaults
+
+Kit: `src/components/vaults.tsx` (+ `ShareLink` / `QrCode` in `src/components/ShareLink.tsx`); logic in `lib/vaults.ts`
+(API, roles, picker defaults, words) and `lib/scope.ts`. Design: `docs/design/vaults.md`.
+
+- **Nothing changes for one person.** Every vault control renders nothing until the user is in a shared vault
+  (`hasShared(me.vaults)`): no switcher, no picker, no "In vaults" row. `useMe()` (["me"]) is the source of truth.
+- **Vault identity** = `<VaultDot vault>`: a filled dot in the vault's hue for shared vaults (`vaultHue(id)`: iris, cyan,
+  rose, lime, sky, orchid, mint by id, so every member sees the same colour), an ink ring for Personal. Dots are
+  **round** (topics are 2px-radius squares) so the two never read as each other. Never coral, marker or tangerine.
+- **People** = `<Avatar name id>` (initials on an 18% tint of `personHue(id)`) and `<AvatarStack members max>`
+  (decorative; always pair with a text count like "2 people · 4 saves" from `vaultCounts`).
+- **Scope switcher**: phone/tablet `<ScopeSwitcher />` — a muted pill (dot · name · ⇅) in the page header of Today,
+  Browse and Search; it opens `<ScopeSheet>` (radio rows: Everything · Personal · each shared vault with its avatars;
+  "New shared vault" / "Manage vaults"). Desktop: `<RailScope />` in the rail ("Library" radio list) and the pill hides
+  (`xl:hidden`). Ask shows the same pill in its chip row ("Answer from: …"), and a static outlined chip once a
+  conversation has a scope. The pill is never coral or pressed-ink: it's navigation, not an action.
+- `<ScopeNote>` / Ask's context line: one muted meta line with the vault's dot, name and its context in italics.
+- **Empty scope**: `<ScopeEmpty onAdd>` ("Nothing in Startup crew yet", the context in italics, one coral "Save
+  something here" for editors, "Invite people"/"About this vault", ghost "Show everything").
+- **Vault picker**: `<VaultPicker vaults value onChange label="Save to">` — chips, ink when on (with a check), dot when
+  off; personal first; the last chip can't be turned off. Default from `defaultVaults()`: the shared vault being viewed
+  (if you can add to it), else the last set (`rememberVaults`), else Personal. Used by AddSheet, Share ("Saved to",
+  changes it live with `PUT /api/reels/{id}/vaults`), onboarding Try it, the extension popup.
+- **Read-only**: when `reel.can_edit === false` (viewer everywhere it lives) hide topic editing, "not useful", Process
+  again and Remove; stars, notes, collections and Recall stay (they're yours).
+- **Private vs shared words**: "Why I saved this" is always yours — in a shared vault add "Only you can see this" (lock
+  icon). The vault-wide note is "Why we saved this — the whole vault sees it".
+- **Links**: invite / sign-in links go through `<ShareLink url label note>` (CopyField, OS share sheet, QR toggle).
+  Say how long it works ("Works once, in 3 days") with `expiresIn()`.
+- Roles read Owner / Editor / Viewer with `ROLE_BLURB` beside them; destructive vault actions (leave, delete, remove
+  someone, revoke a token, turn off an account) always go through `confirmDialog` and name the consequence.
+- Owner-only UI (instance owner: `me.user.role === "owner"`): Settings › Members, Pipeline & AI, cookie upload,
+  re-run all, topic rename/merge/delete, topic tidy suggestions. Members never see these controls.
+
+## 11. Words
 
 One noun for the things people keep: **save / saves** ("2 saves", "Save not found", "Everything you saved").
 Not item, reel, post or entry in UI copy (code and API names may still say `reel`). A source-specific noun is fine when
 it *is* that thing ("Open on Instagram", "this video"). Counts state their rule when it differs from the obvious one
 ("2 saves · 1 still processing"). The note on a save is "Why I saved this" everywhere (Share and the item page).
 The library is "your library"; Claude-written answers are "answers"; Recall units are "cards".
+Members & vaults: a **vault** is a library kept with other people ("shared vault"); yours alone is **Personal**; all of
+them together is **Everything**. People are "people" ("2 people"), not users/members, in vault UI; "Members" is only the
+owner's admin screen. A login link for yourself is a "sign-in link"; for someone new it's an "invite link".
 
-## 11. Do / don't
+## 12. Do / don't
 
 Do
 - Let content carry the page: titles in Funnel Display, reading text in Literata, chrome in muted sans.

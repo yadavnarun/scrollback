@@ -6,7 +6,7 @@ import { browser, type Browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { ScrollbackError, type SaveResult } from "@/utils/api";
 import { fetchImage } from "@/utils/image";
-import { readyClient } from "@/utils/settings";
+import { readyClient, rememberedVaults } from "@/utils/settings";
 import { isSaveable } from "@/utils/url";
 
 type Tab = Browser.tabs.Tab;
@@ -30,28 +30,28 @@ export default defineBackground(() => {
     const pageUrl = info.pageUrl ?? tab?.url;
     switch (info.menuItemId) {
       case "save-link":
-        return run(tab, async (c) => c.saveLink(info.linkUrl!), info.linkUrl);
+        return run(tab, async (c, v) => c.saveLink(info.linkUrl!, undefined, v), info.linkUrl);
       case "save-selection":
-        return run(tab, async (c) => c.saveLink(pageUrl!, quote(info.selectionText)), pageUrl);
+        return run(tab, async (c, v) => c.saveLink(pageUrl!, quote(info.selectionText), v), pageUrl);
       case "save-image":
-        return run(tab, async (c) => {
+        return run(tab, async (c, v) => {
           const src = info.srcUrl!;
           const from = tab?.title ? `${tab.title} — ${pageUrl}` : pageUrl;
           const image = await fetchImage(src);
-          if (image) return c.uploadImage(image.blob, image.filename, from);
+          if (image) return c.uploadImage(image.blob, image.filename, from, v);
           // Couldn't download it (CORS, auth-only image…): save the image's address instead.
           if (!isSaveable(src)) throw new ScrollbackError("rejected", "Couldn't download that image.");
-          return c.saveLink(src, from ? `Image from ${from}` : undefined);
+          return c.saveLink(src, from ? `Image from ${from}` : undefined, v);
         }, info.srcUrl);
       default:
-        return run(tab, async (c) => c.saveLink(pageUrl!), pageUrl);
+        return run(tab, async (c, v) => c.saveLink(pageUrl!, undefined, v), pageUrl);
     }
   });
 
   browser.commands.onCommand.addListener(async (command, tab) => {
     if (command !== "save-page") return;
     tab ??= (await browser.tabs.query({ active: true, currentWindow: true }))[0];
-    run(tab, async (c) => c.saveLink(tab!.url!), tab?.url);
+    run(tab, async (c, v) => c.saveLink(tab!.url!, undefined, v), tab?.url);
   });
 
   browser.notifications.onClicked.addListener(async (id) => {
@@ -61,11 +61,15 @@ export default defineBackground(() => {
   });
 });
 
-async function run(tab: Tab | undefined, save: (c: Awaited<ReturnType<typeof readyClient>>) => Promise<SaveResult>, url?: string) {
+type Save = (c: Awaited<ReturnType<typeof readyClient>>, vaults: number[] | undefined) => Promise<SaveResult>;
+
+/** Menu/shortcut saves go to the vaults last picked in the popup (still-editable ones; else Personal). */
+async function run(tab: Tab | undefined, save: Save, url?: string) {
   const tabId = tab?.id;
   try {
     if (!isSaveable(url)) throw new ScrollbackError("rejected", "Only web pages can be saved.");
-    const result = await save(await readyClient());
+    const client = await readyClient();
+    const result = await save(client, await rememberedVaults(client));
     await badge(tabId, "✓", "#2f9e66");
     const title = result.kind === "following" ? `Following @${result.handle}`
       : result.kind === "duplicate" ? "Already in Scrollback" : "Saved to Scrollback";

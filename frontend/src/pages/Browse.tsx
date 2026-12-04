@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { Creators, Months, Sources } from "./browse/Lists";
 import { Tags, Techniques } from "./browse/Tags";
 import { Collections, Topics } from "./browse/Topics";
+import { VaultsSection } from "./browse/Vaults";
+import { ScopeEmpty, ScopeSwitcher, useScopeLabel } from "@/components/vaults";
 
 const TABS = ["Topics", "Tags", "Sources", "Creators", "Months"] as const;
 type Tab = (typeof TABS)[number];
@@ -18,6 +20,8 @@ export default function Browse() {
   // in topics or tags yet, so they don't count as "sorted".
   const stats = useApi(["stats"], () => api.stats(), { staleTime: 5_000 });
   const total = stats.data?.ready;
+  const { scope, label } = useScopeLabel();
+  const emptyScope = scope !== "all" && stats.data?.total === 0;
 
   // The tab strip sticks under the status bar; when stuck it grows a paper backdrop behind the safe area.
   const sentinel = useRef<HTMLDivElement>(null);
@@ -32,7 +36,10 @@ export default function Browse() {
 
   return (
     <>
-      <PageHeader eyebrow={total ? `${total} saves, sorted five ways` : "Your library"} title="Browse" />
+      <PageHeader eyebrow={total ? `${total} saves${scope === "all" ? "" : ` in ${label}`}, sorted five ways` : scope === "all" ? "Your library" : label} title="Browse">
+        <ScopeSwitcher />
+      </PageHeader>
+      {emptyScope && <ScopeEmpty className="pb-4" />}
       <Tabs value={tab.toLowerCase()} onValueChange={(v) => setParams({ by: v }, { replace: true })} className="gap-0">
         <div ref={sentinel} aria-hidden className="h-px" />
         <div data-stuck={stuck} className={cn(
@@ -52,7 +59,7 @@ export default function Browse() {
           </TabsList>
         </div>
         {/* -mt-4: every tab's first section sits the same 20px under the tabs (sections themselves keep mt-9). */}
-        <TabsContent value="topics" className="-mt-4"><Collections /><Topics /></TabsContent>
+        <TabsContent value="topics" className="-mt-4"><VaultsSection /><Collections /><Topics /></TabsContent>
         <TabsContent value="tags" className="-mt-4"><Techniques /><Tags /></TabsContent>
         <TabsContent value="sources" className="-mt-4"><Sources /></TabsContent>
         <TabsContent value="creators" className="-mt-4"><Creators /></TabsContent>

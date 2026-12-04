@@ -253,14 +253,14 @@ export function FromPast({ items }: { items: TodayData["past"] }) {
  * The feed, grouped by day
  * ========================================================================================== */
 
-export function Feed({ groups, done, total, onChanged }: {
-  groups: { label: string; items: ReelCard[] }[]; done: boolean; total: number | null; onChanged: () => void;
+export function Feed({ groups, done, total, onChanged, title = "Everything you saved" }: {
+  groups: { label: string; items: ReelCard[] }[]; done: boolean; total: number | null; onChanged: () => void; title?: string;
 }) {
   if (!groups.length) return null;
   return (
     <section aria-labelledby="feed-h">
       <SectionLabel count={total ?? undefined} more={{ to: "/browse", label: "Browse" }} className="mb-0">
-        <span id="feed-h">Everything you saved</span>
+        <span id="feed-h">{title}</span>
       </SectionLabel>
       {groups.map((g, gi) => (
         <div key={g.label}>

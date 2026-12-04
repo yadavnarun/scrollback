@@ -8,8 +8,11 @@ import { pickLink } from "@/components/AddSheet";
 import { errorText } from "@/components/kit";
 import { buzz } from "@/lib/ux";
 import { StepHead } from "./parts";
+import { useMe, VaultChips, VaultPicker } from "@/components/vaults";
+import { useScope } from "@/lib/scope";
+import { defaultVaults, loadLastVaults, rememberVaults } from "@/lib/vaults";
 
-export type FirstSave = { id: number; duplicate: boolean; retried?: boolean };
+export type FirstSave = { id: number; duplicate: boolean; retried?: boolean; vault_ids?: number[] };
 
 /** Step 3 — make the first save right here (same call as the Save sheet: `api.share`). */
 export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s: FirstSave) => void }) {
@@ -17,6 +20,13 @@ export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canPaste = typeof navigator !== "undefined" && !!navigator.clipboard?.readText;
+  // Just joined a shared vault from an invite? Its scope is selected, so the first save goes there by default.
+  const me = useMe();
+  const scope = useScope();
+  const vaults = me.data?.vaults;
+  const [picked, setPicked] = useState<number[] | null>(null);
+  const into = picked ?? defaultVaults(vaults, { last: loadLastVaults(), scope, personalId: me.data?.personal_vault_id });
+  const sendVaults = vaults && vaults.length > 1 ? into : undefined;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -24,9 +34,10 @@ export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s
     if (!text) return;
     setBusy(true); setError(null);
     try {
-      const r = await api.share(pickLink(text)) as { id: number; duplicate?: boolean; retried?: boolean; previous_status?: string | null };
+      const r = await api.share(pickLink(text), undefined, sendVaults);
       buzz([10, 40, 14]);
-      onSaved({ id: r.id, duplicate: !!r.duplicate, retried: !!r.duplicate && (r.retried ?? r.previous_status === "failed") });
+      if (sendVaults) rememberVaults(sendVaults);
+      onSaved({ id: r.id, duplicate: !!r.duplicate, retried: !!r.duplicate && (r.retried ?? r.previous_status === "failed"), vault_ids: r.vault_ids });
     } catch (err) { setError(errorText(err) || "Couldn't save that."); } finally { setBusy(false); }
   }
 
@@ -51,6 +62,9 @@ export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s
         <div className="min-w-0 flex-1">
           <div className="font-display text-[17px] leading-[22px] font-semibold">Your first save</div>
           <div className="truncate text-meta text-muted-foreground">{link || "The link you shared"}</div>
+          {vaults && vaults.length > 1 && !!saved.vault_ids?.length && (
+            <VaultChips className="mt-2" vaults={vaults.filter((v) => saved.vault_ids!.includes(v.id))} />
+          )}
         </div>
         <Button asChild variant="ghost" size="sm"><Link to={`/reels/${saved.id}`}>Open<ArrowUpRight /></Link></Button>
       </div>
@@ -70,6 +84,7 @@ export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s
           : <Button className="h-12 px-5" disabled={!link.trim() || busy}>{busy ? "Saving…" : "Save"}</Button>}
       </form>
       {error && <p role="alert" className="mt-3 text-sm font-medium text-destructive">{error}</p>}
+      <VaultPicker className="mt-4" vaults={vaults} value={into} onChange={setPicked} disabled={busy} />
       <p className="mt-6 text-meta text-muted-foreground">
         Works with Instagram, YouTube, Reddit, X, Hacker News and any web page. Screenshots can be added from the <b className="font-semibold text-foreground">+</b> button later.
       </p>

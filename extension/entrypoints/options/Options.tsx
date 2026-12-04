@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { browser } from "wxt/browser";
 import { createClient, ScrollbackError } from "@/utils/api";
 import { settingsItem } from "@/utils/settings";
+import { normalizeToken, tokenKind } from "@/utils/token";
 import { normalizeServer, originPattern } from "@/utils/url";
 import { AlertIcon, Button, CheckIcon, Mark, Spinner } from "@/components/ui";
 
@@ -35,8 +36,9 @@ export function Options() {
     } catch (err) {
       return setStatus({ state: "error", message: (err as Error).message });
     }
-    const code = token.trim();
-    if (!code) return setStatus({ state: "error", message: "Enter your access code." });
+    const code = normalizeToken(token);
+    if (!code) return setStatus({ state: "error", message: "Paste your access token." });
+    setToken(code);
     const granted = browser.permissions.request({ origins: [originPattern(origin)] });
     setServer(origin);
     setStatus({ state: "checking" });
@@ -52,8 +54,9 @@ export function Options() {
         setSaved({ server: origin, token: code });
       }
       try {
-        await createClient({ server: origin, token: code }).me();
-        setStatus({ state: "ok", message: persist ? "Connected — you're ready to save." : "Connection works." });
+        const me = await createClient({ server: origin, token: code }).me();
+        const who = me.user?.name ? ` as ${me.user.name}` : "";
+        setStatus({ state: "ok", message: persist ? `Connected${who} — you're ready to save.` : `Connection works${who}.` });
       } catch (err) {
         const msg = err instanceof ScrollbackError ? err.message : "Something went wrong.";
         setStatus({ state: "error", message: persist ? `Saved, but: ${msg}` : msg });
@@ -80,16 +83,21 @@ export function Options() {
           <span className="text-meta text-muted-foreground">Where you open Scrollback, e.g. <code>http://localhost:47613</code>.</span>
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-[14px] font-semibold">Access code</span>
+          <span className="text-[14px] font-semibold">Access token</span>
           <span className="relative">
             <input className={`${FIELD} pr-16`} value={token} onChange={(e) => setToken(e.target.value)}
-              type={showToken ? "text" : "password"} autoComplete="off" spellCheck={false} placeholder="The code you sign in with" />
+              type={showToken ? "text" : "password"} autoComplete="off" spellCheck={false} placeholder="sbp_…"
+              aria-describedby="token-help" />
             <button type="button" onClick={() => setShowToken((v) => !v)}
               className="absolute inset-y-1 right-1 rounded-lg px-2.5 text-meta font-semibold text-muted-foreground hover:bg-muted">
               {showToken ? "Hide" : "Show"}
             </button>
           </span>
-          <span className="text-meta text-muted-foreground">It's <code>APP_TOKEN</code> in <code>backend/.env</code>. Stored only in this browser.</span>
+          <span id="token-help" className="text-meta text-muted-foreground">
+            A personal access token from Scrollback → Settings → Account (starts with <code>sbp_</code>). The owner's
+            access code also works. Stored only in this browser.
+            {tokenKind(token) === "access-code" && <> <b className="font-semibold">This looks like the owner's access code.</b></>}
+          </span>
         </label>
 
         {status.state === "ok" && (

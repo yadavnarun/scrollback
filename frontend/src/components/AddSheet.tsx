@@ -1,7 +1,11 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { ClipboardPaste, ImagePlus } from "lucide-react";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, type ShareReply } from "../lib/api";
+import { useScope } from "../lib/scope";
+import { defaultVaults, loadLastVaults, rememberVaults, savedToMessage } from "../lib/vaults";
+import { useMe, VaultPicker } from "./vaults";
 import { isUnreachable, type Pending } from "../lib/outbox";
 import { extractShareUrl } from "../lib/util";
 import { buzz } from "../lib/ux";
@@ -35,14 +39,24 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
   const file = useRef<HTMLInputElement>(null);
   const nav = useNavigate();
   const outbox = useOutbox();
+  const qc = useQueryClient();
+  // Save to: the vault you're looking at (if you can add to it), else the set you saved into last time.
+  const me = useMe();
+  const scope = useScope();
+  const vaults = me.data?.vaults;
+  const [picked, setPicked] = useState<number[] | null>(null);
+  const into = picked ?? defaultVaults(vaults, { last: loadLastVaults(), scope, personalId: me.data?.personal_vault_id });
+  const sendVaults = vaults && vaults.length > 1 ? into : undefined; // one-vault installs send nothing new
 
   /** Save now; if the Mac can't be reached, keep it in the phone outbox (it syncs by itself, like a share). */
-  async function run(p: Promise<{ id: number; duplicate?: boolean }>, offline: Pending, setErr: (m: string | null) => void) {
+  async function run(p: Promise<ShareReply>, offline: Pending, setErr: (m: string | null) => void) {
     setBusy(true); setError(null); setFileError(null);
     try {
       const r = await p;
       buzz(10);
-      if (r.duplicate) toast("Already in your library — here it is");
+      if (sendVaults) { rememberVaults(sendVaults); qc.invalidateQueries({ queryKey: ["me"] }); }
+      const msg = savedToMessage(r.vault_ids ?? sendVaults ?? [], vaults, r);
+      if (msg !== "Saved") toast(msg);
       onClose(); nav(`/reels/${r.id}`);
     } catch (e: unknown) {
       if (e instanceof ApiError && !isUnreachable(e.status)) {
@@ -59,7 +73,7 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
     if (!t) return;
     if (!looksLikeLink(t)) { setError("That doesn't look like a link. Paste the whole address, like https://…"); return; }
     if (t !== link) setLink(t);
-    run(api.share(t), { text: t }, setError);
+    run(api.share(t, undefined, sendVaults), { text: t, vaults: sendVaults }, setError);
   }
 
   const canPaste = typeof navigator !== "undefined" && !!navigator.clipboard?.readText;
@@ -83,8 +97,9 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
         ) : <Button className="h-12 px-5" disabled={!link.trim() || busy}>Save</Button>}
       </form>
       {error && <p id="add-link-error" role="alert" className="mt-2 text-sm font-medium text-destructive">{error}</p>}
+      <VaultPicker className="mt-4" vaults={vaults} value={into} onChange={setPicked} disabled={busy} />
       <div className="my-4 flex items-center gap-3 text-meta font-medium text-subtle-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">or</div>
-      <input ref={file} type="file" accept="image/*,video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) run(api.upload(f), { file: f, filename: f.name }, setFileError); }} />
+      <input ref={file} type="file" accept="image/*,video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) run(api.upload(f, undefined, sendVaults), { file: f, filename: f.name, vaults: sendVaults }, setFileError); }} />
       <button type="button" disabled={busy} onClick={() => file.current?.click()}
         className="flex w-full items-center gap-3.5 rounded-2xl border border-dashed border-foreground/20 p-4 text-left press hover:bg-muted/60 active:bg-muted disabled:opacity-45">
         <span className="grid size-11 flex-none place-items-center rounded-xl bg-t-mint/16 text-[color-mix(in_oklab,var(--t-mint)_58%,var(--foreground))]"><ImagePlus className="size-[22px]" /></span>

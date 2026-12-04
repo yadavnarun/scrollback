@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PenLine } from "lucide-react";
+import { Lock, PenLine } from "lucide-react";
 import { api } from "../../lib/api";
 import { langOf } from "../../lib/item";
 import { smooth } from "../../lib/ux";
@@ -13,7 +13,8 @@ const writeDraft = (id: number, v: string | null) => {
 };
 
 /** "Why I saved this": a quiet row until used; autosaves as you type and on leaving the page. */
-export function NoteField({ id, initial, onSaved }: { id: number; initial: string; onSaved?: () => void }) {
+/** `private`: the save is in a shared vault — say plainly that this note is still only yours. */
+export function NoteField({ id, initial, onSaved, private: priv = false }: { id: number; initial: string; onSaved?: () => void; private?: boolean }) {
   const [v, setV] = useState(() => readDraft(id) ?? initial);
   const [open, setOpen] = useState(() => !!(readDraft(id) ?? initial));
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
@@ -64,7 +65,7 @@ export function NoteField({ id, initial, onSaved }: { id: number; initial: strin
         <PenLine className="size-[18px] flex-none text-muted-foreground" />
         <span className="flex-1">
           <span className="block text-[15px] font-semibold">Why I saved this</span>
-          <span className="block text-meta text-muted-foreground">A line for future you — it's searchable</span>
+          <span className="block text-meta text-muted-foreground">{priv ? <><Lock className="mr-1 inline size-3 align-[-1px]" />Only you can see this — it's searchable</> : "A line for future you — it's searchable"}</span>
         </span>
       </button>
     );
@@ -73,6 +74,7 @@ export function NoteField({ id, initial, onSaved }: { id: number; initial: strin
     <section aria-label="Your note">
       <div className="mt-9 mb-2.5 flex items-baseline gap-2">
         <h2 className="font-display text-base leading-[22px] font-semibold tracking-[-0.012em]">Why I saved this</h2>
+        {priv && <span className="inline-flex items-center gap-1 text-meta font-semibold text-muted-foreground"><Lock className="size-3" />Only you can see this</span>}
         <span className="ml-auto text-meta font-medium text-subtle-foreground" aria-live="polite">
           {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : "Saves as you type"}
         </span>

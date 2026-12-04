@@ -159,3 +159,14 @@ describe("askWorker", () => {
     await expect(askWorker({ type: "outbox:count" }, 20, { postMessage: () => {} } as any)).rejects.toThrow(/didn't answer/);
   });
 });
+
+describe("shares into vaults", () => {
+  it("carries the picked vaults in the queued request (JSON and upload)", async () => {
+    const r = pendingToRequest({ text: "https://example.com/a", vaults: [1, 4] }, "http://h");
+    expect(await r.json()).toEqual({ text: "https://example.com/a", vaults: [1, 4] });
+    const plain = pendingToRequest({ text: "https://example.com/a" }, "http://h");
+    expect(await plain.json()).toEqual({ text: "https://example.com/a" });
+    const up = pendingToRequest({ file: new Blob(["x"], { type: "image/png" }), filename: "a.png", vaults: [4, 7] }, "http://h");
+    expect((await up.formData()).getAll("vaults")).toEqual(["4", "7"]);
+  });
+});

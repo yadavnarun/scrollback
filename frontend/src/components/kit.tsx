@@ -4,13 +4,14 @@
  */
 import React, { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type SetStateAction } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useInfiniteQuery, useIsRestoring, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Check, ChevronLeft, ChevronRight, Compass, Copy, House, Plus, RotateCcw, SearchX, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { api, type Citation, type ListQuery, type Page, type ReelCard as Card, type TopicRef } from "../lib/api";
 import { langOf } from "../lib/item";
-import { errorText, isNetworkError, isNotFound, isOffline } from "../lib/query";
+import { errorText, isNetworkError, isNotFound, isOffline, useApi } from "../lib/query";
+import { runInScope, scopedKey, useScope } from "../lib/scope";
 import { kindLabel } from "../lib/share";
 import { timeAgo } from "../lib/util";
 import { cn } from "../lib/utils";
@@ -709,12 +710,16 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
  *  instant (the first page is quietly refreshed and merged in). */
 export function usePaged(query: ListQuery, key: string) {
   const qc = useQueryClient();
-  const qkey = ["paged", key];
+  // cached per library scope (lib/scope.ts): switching vaults never shows another vault's rows
+  const scope = useScope();
+  const qkey = scopedKey(["paged", key], scope) as (string | { scope: string })[];
+  const skey = JSON.stringify(qkey);
   const qref = useRef(query);
   qref.current = query;
-  const q = useInfiniteQuery<Page, Error, InfiniteData<Page, string | null>, string[], string | null>({
+  const fetchPage = (cursor: string | null) => runInScope(scope, () => api.reels({ ...qref.current, limit: 30, cursor }));
+  const q = useInfiniteQuery<Page, Error, InfiniteData<Page, string | null>, (string | { scope: string })[], string | null>({
     queryKey: qkey,
-    queryFn: ({ pageParam }) => api.reels({ ...qref.current, limit: 30, cursor: pageParam }),
+    queryFn: ({ pageParam }) => fetchPage(pageParam),
     initialPageParam: null,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: Infinity, gcTime: 30 * 60_000, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
@@ -732,11 +737,11 @@ export function usePaged(query: ListQuery, key: string) {
   /** Re-fetch page 1 and merge it in, keeping pages already scrolled. */
   const refreshFirst = useCallback(async () => {
     try {
-      const page = await api.reels({ ...qref.current, limit: 30 });
-      qc.setQueryData<InfiniteData<Page, string | null>>(["paged", key], (d) =>
+      const page = await fetchPage(null);
+      qc.setQueryData<InfiniteData<Page, string | null>>(qkey, (d) =>
         d?.pages.length ? collapse(d, mergeFirstPage(d.pages.flatMap((p) => p.items), page.items), page) : { pages: [page], pageParams: [null] });
     } catch { /* keep what we have */ }
-  }, [qc, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [qc, skey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Back to page 1 (after a retry/delete). Keeps the current rows on screen until the fresh page arrives.
   const req = useRef(0);
@@ -744,31 +749,33 @@ export function usePaged(query: ListQuery, key: string) {
   const [resetError, setResetError] = useState<string | null>(null);
   const refetch = q.refetch;
   const reload = useCallback(async () => {
-    if (!qc.getQueryData(["paged", key])) { refetch(); return; }
+    if (!qc.getQueryData(qkey)) { refetch(); return; }
     const my = ++req.current;
     setResetting(true);
     try {
-      const page = await api.reels({ ...qref.current, limit: 30 });
-      if (my === req.current) { qc.setQueryData(["paged", key], { pages: [page], pageParams: [null] }); setResetError(null); }
+      const page = await fetchPage(null);
+      if (my === req.current) { qc.setQueryData(qkey, { pages: [page], pageParams: [null] }); setResetError(null); }
     } catch (e) { if (my === req.current) setResetError(errorText(e)); }
     finally { if (my === req.current) setResetting(false); }
-  }, [qc, key, refetch]);
+  }, [qc, skey, refetch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setItems = useCallback((v: SetStateAction<Card[]>) => {
-    qc.setQueryData<InfiniteData<Page, string | null>>(["paged", key], (d) => {
+    qc.setQueryData<InfiniteData<Page, string | null>>(qkey, (d) => {
       if (!d?.pages.length) return d;
       const cur = d.pages.flatMap((p) => p.items);
       return collapse(d, typeof v === "function" ? v(cur) : v);
     });
-  }, [qc, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [qc, skey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Coming back to a cached list: show it, then quietly refresh the first page.
+  // Coming back to a cached list: show it, then quietly refresh the first page. After a reload the cache is restored
+  // from this device's offline copy a moment after mount, so wait for that too (else the old list would stick).
+  const restoring = useIsRestoring();
   const hadData = useRef<string | null>(null);
   useEffect(() => {
-    if (hadData.current === key) return;
-    hadData.current = key;
-    if (qc.getQueryData(["paged", key])) refreshFirst();
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (restoring || hadData.current === skey) return;
+    hadData.current = skey;
+    if (qc.getQueryData(qkey)) refreshFirst();
+  }, [skey, restoring]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sentinel = useRef<HTMLDivElement | null>(null);
   const { hasNextPage, isFetchingNextPage, isFetching, fetchNextPage } = q;
@@ -791,7 +798,7 @@ export function usePaged(query: ListQuery, key: string) {
 
 /** Polls /api/stats; returns a calm one-line health summary (or null when all is quiet). */
 export function useHealth(outboxCount: number) {
-  const s = useQuery({ queryKey: ["stats"], queryFn: () => api.stats(), refetchInterval: 10_000, retry: false, staleTime: 5_000 });
+  const s = useApi(["stats"], () => api.stats(), { refetchInterval: 10_000, retry: false, staleTime: 5_000 });
   if (s.isError) {
     return { kind: "warn" as const, text: outboxCount ? `Mac unreachable · ${outboxCount} waiting on this phone` : "Mac unreachable — new shares will wait on this phone" };
   }

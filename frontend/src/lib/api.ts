@@ -1,4 +1,5 @@
 import { SSEParser } from "./util";
+import { getScope, withScope, type ScopeId } from "./scope";
 
 export type TopicRef = { id: number; name: string };
 export type ReelCard = {
@@ -20,6 +21,10 @@ export type ReelDetail = ReelCard & {
   video_url: string | null; features: Record<string, unknown>; duration_s: number | null; posted_at: string | null;
   metrics: { views: number | null; likes: number | null; comments: number | null } | null;
   error_detail?: string | null;
+  /** the vaults holding it that the reader is in (with the vault-wide note) */
+  vaults?: { id: number; name: string; kind: "personal" | "shared"; role: "owner" | "editor" | "viewer" | null; note: string | null; added_at: string | null }[];
+  /** false: the reader only views every vault holding it (read-only UI) */
+  can_edit?: boolean;
 };
 export type Topic = { id: number; name: string; description: string | null; count: number };
 export type Stats = { total: number; ready: number; processing: number; failed: number; worker_alive: boolean };
@@ -56,10 +61,20 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-export async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** What a save / upload answers (docs/design/vaults.md › Sharing flow). `duplicate` is true only when the sharer
+ *  could already see it; `added_to` are the vaults it was newly added to. */
+export type ShareReply = { id: number; status: string; duplicate: boolean; retried?: boolean; previous_status?: string | null;
+  vault_ids?: number[]; added_to?: number[]; followed_creator?: { id: number; handle: string; platform: string } };
+
+/**
+ * fetch() for the API. Scoped GETs get `?scope=` (the scope of the query being fetched; see lib/scope.ts).
+ * A 401 sends the page to /login unless `authRedirect: false` (public pages: invite links).
+ */
+export async function req<T>(path: string, init: RequestInit = {}, opts: { authRedirect?: boolean } = {}): Promise<T> {
+  path = withScope(path, getScope(), init.method ?? "GET");
   const headers = init.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : undefined;
   const r = await fetch(path, { credentials: "include", headers, ...init });
-  if (r.status === 401 && !path.endsWith("/login")) {
+  if (r.status === 401 && !path.endsWith("/login") && opts.authRedirect !== false) {
     const next = encodeURIComponent(location.pathname + location.search);
     if (!location.pathname.startsWith("/login")) location.assign(`/login?next=${next}`);
     throw new ApiError(401, "Not signed in");
@@ -78,14 +93,16 @@ export const api = {
   login: (token: string) => req("/api/login", { method: "POST", body: json({ token }) }),
   logout: () => req("/api/logout", { method: "POST" }),
   me: () => req("/api/me"),
-  share: (text: string, note?: string) =>
-    req<{ id: number; status: string; duplicate: boolean; retried?: boolean; previous_status?: string | null; followed_creator?: { id: number; handle: string; platform: string } }>("/api/reels", { method: "POST", body: json({ text, note }) }),
+  /** `vaults`: ids to save into (default: the personal vault). */
+  share: (text: string, note?: string, vaults?: number[]) =>
+    req<ShareReply>("/api/reels", { method: "POST", body: json({ text, note, ...(vaults?.length ? { vaults } : {}) }) }),
   creator: (id: number) => req<CreatorDetail>(`/api/creators/${id}`),
   followCreator: (id: number, on: boolean) => req<{ followed: boolean }>(`/api/creators/${id}/follow`, { method: "POST", body: json({ on }) }),
   analyseCreator: (id: number) => req(`/api/creators/${id}/analyse`, { method: "POST" }),
-  upload: (file: File, note?: string) => {
+  upload: (file: File, note?: string, vaults?: number[]) => {
     const fd = new FormData(); fd.append("file", file); if (note) fd.append("note", note);
-    return req<{ id: number; status: string; duplicate: boolean; retried?: boolean; previous_status?: string | null }>("/api/reels/upload", { method: "POST", body: fd });
+    vaults?.forEach((v) => fd.append("vaults", String(v)));
+    return req<ShareReply>("/api/reels/upload", { method: "POST", body: fd });
   },
   reels: (q: ListQuery = {}) => {
     const p = new URLSearchParams();
@@ -107,13 +124,15 @@ export const api = {
   deleteReel: (id: number) => req(`/api/reels/${id}`, { method: "DELETE" }),
   reprocessAll: (fromStep: "understand" | "media" = "understand") => req<{ queued: number }>(`/api/reels/reprocess-all?from_step=${fromStep}`, { method: "POST" }),
   topics: () => req<Topic[]>("/api/topics"),
-  topic: (id: number) => req<Topic & { synthesis: string | null; synthesis_citations: Citation[]; synthesis_at: string | null; new_since_synthesis: number }>(`/api/topics/${id}`),
-  synthesize: (id: number) => req(`/api/topics/${id}/synthesize`, { method: "POST" }),
+  topic: (id: number) => req<Topic & { synthesis: string | null; synthesis_citations: Citation[]; synthesis_at: string | null; new_since_synthesis: number; synthesis_vault_id?: number }>(`/api/topics/${id}`),
+  /** (Re)write "What you know" for the topic in a vault (default: the personal vault). */
+  synthesize: (id: number, vaultId?: number | null) => req(`/api/topics/${id}/synthesize${vaultId ? `?vault_id=${vaultId}` : ""}`, { method: "POST" }),
   topicSuggestions: () => req<{ id: number; from_id: number; from_name: string; into_id: number; into_name: string; reason: string | null }[]>("/api/topic-suggestions"),
   actOnSuggestion: (id: number, action: "accept" | "dismiss") => req(`/api/topic-suggestions/${id}`, { method: "POST", body: json({ action }) }),
   runTidy: () => req("/api/topic-suggestions/run", { method: "POST" }),
-  digests: () => req<{ id: number; week_start: string; markdown: string; citations: Citation[]; item_count: number; created_at: string }[]>("/api/digests"),
-  runDigest: () => req("/api/digests/run", { method: "POST" }),
+  digests: () => req<{ id: number; vault_id?: number; week_start: string; markdown: string; citations: Citation[]; item_count: number; created_at: string }[]>("/api/digests"),
+  /** Write this week's digest for a vault scope ("personal" or "vault:<id>"; "all" means personal). */
+  runDigest: (scope: ScopeId = "personal") => req(`/api/digests/run${scope === "all" ? "" : `?scope=${scope}`}`, { method: "POST" }),
   practiceWeek: () => req<PracticeT[]>("/api/practice/week"),
   planPractice: (insightId: number) => req<PracticeT>("/api/practice", { method: "POST", body: json({ insight_id: insightId }) }),
   updatePractice: (id: number, status: "done" | "dropped" | "later") => req<PracticeT>(`/api/practice/${id}`, { method: "POST", body: json({ status }) }),
@@ -131,22 +150,24 @@ export const api = {
     const fd = new FormData(); fd.append("file", file);
     return req("/api/settings/cookies", { method: "PUT", body: fd });
   },
-  conversations: () => req<{ id: number; title: string; created_at: string }[]>("/api/conversations"),
-  conversation: (id: number) => req<{ id: number; title: string; messages: ChatMessage[] }>(`/api/conversations/${id}`),
+  conversations: () => req<{ id: number; title: string; scope?: string | null; created_at: string }[]>("/api/conversations"),
+  conversation: (id: number) => req<{ id: number; title: string; scope?: string | null; messages: ChatMessage[] }>(`/api/conversations/${id}`),
   deleteConversation: (id: number) => req(`/api/conversations/${id}`, { method: "DELETE" }),
-  saveAnswer: (messageId: number) => req<{ id: number; duplicate: boolean }>(`/api/messages/${messageId}/save`, { method: "POST" }),
+  saveAnswer: (messageId: number, vaults?: number[]) => req<{ id: number; duplicate: boolean }>(`/api/messages/${messageId}/save`,
+    { method: "POST", ...(vaults?.length ? { body: json({ vaults }) } : {}) }),
 };
 
 export type AskHandlers = {
   onStatus?: (msg: string) => void;
-  onMeta: (m: { conversation_id: number; sources: Citation[] }) => void;
+  onMeta: (m: { conversation_id: number; sources: Citation[]; scope?: string | null }) => void;
   onToken: (t: string) => void;
   onDone: (messageId?: number) => void;
   onError: (msg: string) => void;
 };
 
-export async function askStream(question: string, conversationId: number | null, h: AskHandlers, signal?: AbortSignal, scope?: Scope) {
-  const r = await fetch("/api/ask", {
+/** `vaultScope`: the library scope to answer from (omit to keep a conversation's own scope). */
+export async function askStream(question: string, conversationId: number | null, h: AskHandlers, signal?: AbortSignal, scope?: Scope, vaultScope?: ScopeId | null) {
+  const r = await fetch(vaultScope ? `/api/ask?scope=${vaultScope}` : "/api/ask", {
     method: "POST", credentials: "include", signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, conversation_id: conversationId, scope: scope ?? null }),

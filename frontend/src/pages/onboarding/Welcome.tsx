@@ -77,7 +77,7 @@ export default function Welcome() {
             initial={{ opacity: 0, x: reduce ? 0 : dir * 28 }}
             animate={{ opacity: 1, x: 0, transition: { duration: 0.28, ease: EASE } }}
             exit={{ opacity: 0, x: reduce ? 0 : dir * -20, transition: { duration: 0.14, ease: "easeIn" } }}>
-            {step === 0 && <Intro />}
+            {step === 0 && <Intro joined={params.has("joined")} />}
             {step === 1 && <Install platform={platform} detected={detected} onPlatform={setPlatformKey} />}
             {step === 2 && <TryIt saved={saved} onSaved={setSaved} />}
             {step === 3 && <Done platform={platform.key} />}

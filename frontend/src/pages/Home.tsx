@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Settings, X } from "lucide-react";
 import { AddSheet } from "../components/AddSheet";
+import { ScopeEmpty, ScopeSwitcher, useScopeLabel } from "../components/vaults";
+import { useScope } from "../lib/scope";
 import { ErrorState, Fab, Health, IconButton, Mark, PageHeader, SkeletonRows, toast, useHealth, usePaged } from "../components/kit";
 import { req, type PracticeT } from "../lib/api";
 import { dateOverline, digestIsFresh, editionDek } from "../lib/today";
@@ -24,6 +26,8 @@ export default function Home() {
   const outbox = useOutbox();
   const health = useHealth(outbox.count);
   const today = useToday();
+  const scope = useScope();
+  const { label: scopeLabel } = useScopeLabel();
   const query = useMemo(() => ({}), []);
   const feed = usePaged(query, "home");
   const [adding, setAdding] = useState(false);
@@ -120,6 +124,7 @@ export default function Home() {
 
       <PageHeader className="pb-0" title="Today"
         eyebrow={<span className="inline-flex items-center gap-2"><Mark className="size-4 rounded-[4px] xl:hidden" />{dateOverline()}</span>}>
+        <ScopeSwitcher className="mr-1" />
         {/* the desktop rail has Settings already */}
         <IconButton label="Settings" className="xl:hidden" asChild><Link to="/settings"><Settings /></Link></IconButton>
       </PageHeader>
@@ -159,9 +164,10 @@ export default function Home() {
         <ErrorState error={today.rawError ?? new Error(feed.error)} title={today.rawError ? undefined : "Can't load your library"}
           onRetry={() => { feed.reload(); today.refresh(); }} />
       )}
-      {emptyLibrary && <FirstRun onAdd={() => setAdding(true)} />}
+      {emptyLibrary && (scope === "all" ? <FirstRun onAdd={() => setAdding(true)} /> : <ScopeEmpty onAdd={() => setAdding(true)} />)}
 
-      <Feed groups={groups} done={feed.done} total={feed.total} onChanged={feed.reload} />
+      <Feed groups={groups} done={feed.done} total={feed.total} onChanged={feed.reload}
+        title={scope === "all" ? undefined : scope === "personal" ? "Only yours" : `Everything in ${scopeLabel}`} />
       <div ref={feed.sentinel} />
       {feed.loading && feed.items.length > 0 && <SkeletonRows n={2} />}
 

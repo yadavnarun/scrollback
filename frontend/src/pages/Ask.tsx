@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { History, Plus, SquarePen, X } from "lucide-react";
+import { ChevronsUpDown, History, Layers, Plus, SquarePen, X } from "lucide-react";
 import {
   Chip, ChipRow, CitationSheet, ErrorState, errorText, Icon, IconButton, isNotFound, NotFound, PageHeader, Sheet, SheetHeading,
   SheetOption, TopBar, toast, topicHue, useApi,
@@ -15,8 +15,11 @@ import { kindLabel } from "../lib/share";
 import { smooth } from "../lib/ux";
 import { cn } from "../lib/utils";
 import { Answer, Composer, HistorySheet, Question, Welcome } from "./ask/parts";
+import { ScopeSheet, scopeVault, useMe, VaultDot, vaultCounts } from "../components/vaults";
+import { parseScope, useScope, type ScopeId } from "../lib/scope";
+import { canAdd, hasShared, scopeName, vaultName } from "../lib/vaults";
 
-type Conv = { id: number; title: string; created_at: string };
+type Conv = { id: number; title: string; scope?: string | null; created_at: string };
 const KINDS = ["instagram", "youtube", "x", "reddit", "hn", "web", "image"];
 
 /* Deleting a conversation is optimistic with a few seconds to undo; the DELETE goes out when the toast is gone.
@@ -48,7 +51,13 @@ export default function Ask() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [peek, setPeek] = useState<Citation | null>(null);
-  const [sheet, setSheet] = useState<null | "history" | "scope">(null);
+  const [sheet, setSheet] = useState<null | "history" | "scope" | "library">(null);
+  const libraryScope = useScope();
+  const me = useMe();
+  const vaults = me.data?.vaults;
+  const shared = hasShared(vaults);
+  // An open conversation keeps the scope it was asked in; a new one uses the library you're looking at.
+  const [convScope, setConvScope] = useState<ScopeId | null>(null);
   const [saved, setSaved] = useState<Set<number>>(new Set());
   const [gone, setGone] = useState<Set<number>>(() => new Set(pendingDeletes.keys()));
   const bottom = useRef<HTMLDivElement>(null);
@@ -71,7 +80,7 @@ export default function Ask() {
 
   // Open a past conversation. A deleted (or mistyped) one shows "not found" instead of a silently empty Ask.
   useEffect(() => {
-    if (!cid) { setConvId(null); setMessages([]); setConv({ loading: false, error: null }); return; }
+    if (!cid) { setConvId(null); setConvScope(null); setMessages([]); setConv({ loading: false, error: null }); return; }
     const id = Number(cid);
     if (id === convId && messages.length) return; // the one we're streaming into just got its id
     setMessages([]);
@@ -80,6 +89,7 @@ export default function Ask() {
     let live = true;
     api.conversation(id).then((c) => {
       if (!live) return;
+      setConvScope(c.scope ? parseScope(c.scope) : "all");
       // past answers can cite saves deleted since: keep only citations that still lead somewhere
       setMessages(c.messages.map((m) => (m.role === "assistant" && m.citations.length ? { ...m, ...liveCitations(m.content, m.citations) } : m)));
       setConv({ loading: false, error: null });
@@ -115,6 +125,7 @@ export default function Ask() {
     await askStream(question, convId, {
       onStatus: (s) => setStatus(s.replace(/\byour reels\b/i, "your library")),
       onMeta: (meta) => {
+        if (meta.scope) setConvScope(parseScope(meta.scope));
         const n = meta.sources.length;
         setStatus(n ? `Reading ${n} save${n > 1 ? "s" : ""}…` : null);
         last((m) => ({ ...m, citations: meta.sources }));
@@ -129,14 +140,19 @@ export default function Ask() {
       },
       onDone: (messageId) => { if (messageId) last((m) => ({ ...m, id: messageId })); },
       onError: (msg) => last((m) => ({ ...m, content: (m.content ? m.content + "\n\n" : "") + `**Couldn't finish:** ${msg}` })),
-    }, undefined, scope).catch((e) => last((m) => ({ ...m, content: `**Couldn't answer.** ${errorText(e)}` })));
+    }, undefined, scope, convId == null ? libraryScope : null).catch((e) => last((m) => ({ ...m, content: `**Couldn't answer.** ${errorText(e)}` })));
     setBusy(false); setStatus(null);
     qc.invalidateQueries({ queryKey: ["conversations"] });
   }
 
   async function saveAnswer(id: number) {
     setSaved((s) => new Set(s).add(id)); // optimistic
-    try { const r = await api.saveAnswer(id); toast(r.duplicate ? "Already in your library" : "Saved — it'll be filed and its key points join Recall"); }
+    // Asked in a shared vault you can add to: the answer goes there too (else your personal vault).
+    const into = askVault && askVault.kind === "shared" && canAdd(askVault) ? askVault : null;
+    try {
+      const r = await api.saveAnswer(id, into ? [into.id] : undefined);
+      toast(r.duplicate ? "Already in your library" : into ? `Saved to ${into.name} — it'll be filed and its key points join your Recall` : "Saved — it'll be filed and its key points join Recall");
+    }
     catch (e) { setSaved((s) => { const n = new Set(s); n.delete(id); return n; }); toast(`Couldn't save. ${errorText(e)}`); }
   }
 
@@ -174,10 +190,21 @@ export default function Ask() {
   const chatting = messages.length > 0 || opening;
   const missing = !!cid && !!conv.error && !messages.length;
   const ready = stats.data?.ready;
+  const askScope: ScopeId = chatting && convScope ? convScope : libraryScope;
+  const askVault = scopeVault(askScope, vaults);
+  const askLabel = askScope === "all" ? "Everything" : askVault ? vaultName(askVault) : scopeName(askScope, vaults);
 
   const scopeRow = (
     <ChipRow className={chatting ? "mb-1" : undefined}>
-      <Chip pressed={!scope} onClick={() => setScope({})}>Everything</Chip>
+      {shared && (chatting
+        ? <span className="inline-flex h-9 flex-none items-center gap-2 rounded-full px-3 text-sm font-semibold text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]">
+            {askVault ? <VaultDot vault={askVault} /> : null}<span className="sr-only">Asked in </span>{askLabel}
+          </span>
+        : <button type="button" onClick={() => setSheet("library")} aria-label={`Answer from: ${askLabel}. Change`} aria-haspopup="dialog"
+            className="relative inline-flex h-9 flex-none items-center gap-2 rounded-full bg-muted pr-2.5 pl-3 text-sm font-semibold text-foreground press after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] hover:bg-secondary">
+            {askVault ? <VaultDot vault={askVault} /> : <Layers className="size-4 text-muted-foreground" />}{askLabel}<ChevronsUpDown className="size-3.5 text-subtle-foreground" />
+          </button>)}
+      <Chip pressed={!scope} onClick={() => setScope({})}>{shared ? "Any topic" : "Everything"}</Chip>
       {scopeTopic && (
         <Chip tone="topic" pressed className={`tc-${topicHue(topicName || "")}`} onClick={() => setScope({})} aria-label={`Remove limit: ${topicName || "topic"}`}>
           <i className="size-2 rounded-[2px] bg-current opacity-80" />{topicName || "Topic"}<X />
@@ -202,6 +229,16 @@ export default function Ask() {
       )}
 
       {scopeRow}
+      {askVault?.kind === "shared" && (
+        <p className="mt-1.5 mb-1 flex items-start gap-2 text-meta text-muted-foreground">
+          <VaultDot vault={askVault} className="mt-[5px] size-2" />
+          <span className="min-w-0 text-pretty">
+            {askVault.context
+              ? <>Answers in <b className="font-semibold text-foreground">{askVault.name}</b> lean on its context: <i className="line-clamp-2 inline">“{askVault.context}”</i></>
+              : <>Answers come only from <b className="font-semibold text-foreground">{askVault.name}</b> · {vaultCounts(askVault)}</>}
+          </span>
+        </p>
+      )}
 
       {missing ? (
         isNotFound(conv.error) || (conv.error as { status?: number })?.status === 404
@@ -238,7 +275,7 @@ export default function Ask() {
       <div aria-hidden style={{ height: "max(0px, calc(var(--composer-h, 112px) - 80px))" }} />
 
       <Composer ref={box} value={input} onChange={setInput} onSend={() => send(input)} busy={busy}
-        placeholder={topicName ? `Ask about ${topicName}…` : chatting ? "Ask a follow-up…" : "Ask anything you've saved…"}
+        placeholder={topicName ? `Ask about ${topicName}…` : chatting ? "Ask a follow-up…" : askScope !== "all" ? `Ask ${askLabel}…` : "Ask anything you've saved…"}
         onFocusChange={(f) => {
           if (f && messages.length) setTimeout(() => bottom.current?.scrollIntoView({ behavior: smooth(), block: "end" }), 250);
         }} />
@@ -262,8 +299,11 @@ export default function Ask() {
         </Sheet>
       )}
 
+      {sheet === "library" && <ScopeSheet onClose={() => setSheet(null)} />}
+
       {sheet === "history" && (
         <HistorySheet items={history} loading={convs.isFetching} error={convs.error} current={convId} onClose={() => setSheet(null)} onDelete={deleteConv}
+          scopeLabel={shared ? (c) => ({ label: scopeName(c.scope, vaults), vault: scopeVault(parseScope(c.scope), vaults) }) : undefined}
           onOpen={(id) => { setSheet(null); nav(`/ask/${id}`); }} />
       )}
     </div>

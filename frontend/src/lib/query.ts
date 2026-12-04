@@ -2,6 +2,7 @@ import { QueryCache, QueryClient, useQuery, type Query, type QueryKey, type UseQ
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 import type { PersistQueryClientOptions } from "@tanstack/react-query-persist-client";
 import { ApiError } from "./api";
+import { runInScope, scopedQuery, useScope } from "./scope";
 
 /* ---------------------------------------------------------------------------------------------
  * Errors
@@ -60,10 +61,14 @@ export const queryClient = new QueryClient({
  *   topics.data / topics.isPending / topics.error / topics.refetch()
  *
  * Use a stable, descriptive key (e.g. ["reel", id]); the same key anywhere in the app shares one cache entry.
+ * Scoped data (roots in `SCOPED_ROOTS`: today, topics, stats, search…) is cached per library scope: the key gets
+ * `{ scope }` appended and the request carries `?scope=` (lib/scope.ts). End a key with `{ scope: "all" }` to pin it.
  */
 export function useApi<T>(key: QueryKey, fn: () => Promise<T>,
   opts?: Omit<UseQueryOptions<T, Error, T, QueryKey>, "queryKey" | "queryFn">) {
-  return useQuery<T, Error, T, QueryKey>({ queryKey: key, queryFn: fn, ...opts });
+  const current = useScope();
+  const q = scopedQuery(key, current);
+  return useQuery<T, Error, T, QueryKey>({ queryKey: q.key, queryFn: () => runInScope(q.scope, fn), ...opts });
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -73,7 +78,7 @@ export function useApi<T>(key: QueryKey, fn: () => Promise<T>,
 
 const PERSIST_KEY = "scrollback.query-cache.v1";
 /** First query-key segments worth keeping offline. */
-const PERSIST_ROOTS = new Set(["today", "paged", "reel", "related", "topics", "topic", "collections", "sources", "creators",
+const PERSIST_ROOTS = new Set(["me", "vaults", "today", "paged", "reel", "related", "topics", "topic", "collections", "sources", "creators",
   "tags", "techniques", "timeline", "digests", "conversations", "creator"]);
 const MAX_REELS = 40;
 const MAX_PAGED = 8;
@@ -90,7 +95,7 @@ export const persistOptions: Omit<PersistQueryClientOptions, "queryClient"> = {
     throttleTime: 2000,
   }),
   maxAge: 7 * 24 * 60 * 60_000,
-  buster: "1",
+  buster: "2", // 2: keys carry the library scope (members & vaults)
   dehydrateOptions: {
     shouldDehydrateQuery: (() => {
       // Recomputed at most once per dehydrate pass (they run back to back for every query).

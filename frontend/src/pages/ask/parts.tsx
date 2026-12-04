@@ -1,3 +1,4 @@
+import { VaultDot } from "../../components/vaults";
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUp, ArrowUpRight, Bookmark, BookmarkCheck, CalendarDays, Lightbulb, MessageCircle, Trash2 } from "lucide-react";
@@ -217,9 +218,13 @@ export function Composer({ value, onChange, onSend, busy, placeholder, onFocusCh
  * Sheets
  * ---------------------------------------------------------------------------------------------- */
 
-export function HistorySheet({ items, loading, error, current, onOpen, onDelete, onClose }: {
-  items: { id: number; title: string; created_at: string }[] | undefined; loading: boolean; error: unknown;
+type HistoryItem = { id: number; title: string; scope?: string | null; created_at: string };
+
+export function HistorySheet({ items, loading, error, current, onOpen, onDelete, onClose, scopeLabel }: {
+  items: HistoryItem[] | undefined; loading: boolean; error: unknown;
   current: number | null; onOpen: (id: number) => void; onDelete: (id: number) => void; onClose: () => void;
+  /** with shared vaults: which library each conversation was asked in */
+  scopeLabel?: (c: HistoryItem) => { label: string; vault: { id: number; kind: string } | null };
 }) {
   return (
     <Sheet onClose={onClose} label="Past conversations">
@@ -236,6 +241,9 @@ export function HistorySheet({ items, loading, error, current, onOpen, onDelete,
               <span lang={langOf(c.title)} className="truncate text-[15.5px] font-semibold">{c.title}</span>
               <span className="flex items-center gap-1.5 text-meta text-muted-foreground">
                 {here && <><span className="font-semibold text-foreground">Open now</span><span aria-hidden>·</span></>}
+                {scopeLabel && (() => { const sc = scopeLabel(c); return <>
+                  <span className="inline-flex min-w-0 items-center gap-1.5 truncate">{sc.vault && <VaultDot vault={sc.vault} className="size-2" />}<span className="sr-only">Asked in </span>{sc.label}</span>
+                  <span aria-hidden>·</span></>; })()}
                 <span className="tabular">{timeAgo(c.created_at)}</span>
               </span>
             </button>

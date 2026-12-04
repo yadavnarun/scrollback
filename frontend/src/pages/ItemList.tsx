@@ -18,6 +18,7 @@ import { kindLabel } from "@/lib/share";
 import { timeAgo } from "@/lib/util";
 import { cn } from "@/lib/utils";
 import { SuggestedDot } from "./browse/parts";
+import { useMe } from "@/components/vaults";
 
 type Head = { over: string; icon?: ReactNode; title: string; hash?: boolean; desc?: string | null };
 
@@ -50,6 +51,7 @@ export default function ItemList() {
   const collection = collections.data?.find((c) => c.id === query.collection_id);
   const [sheet, setSheet] = useState<null | "menu" | "merge">(null);
   const [peek, setPeek] = useState<Citation | null>(null);
+  const owner = (useMe().data?.user.role ?? "owner") === "owner";
 
   // The count matches the rows below it (Browse counts the same way: everything filed under the topic).
   const count = feed.total ?? topic?.count ?? null;
@@ -93,7 +95,7 @@ export default function ItemList() {
     startRun(runKey, d.synthesis_at);
     rerender();
     detail.refetch(); // starts the polling interval
-    try { await api.synthesize(d.id); toast("Writing it — this page updates when it's ready"); }
+    try { await api.synthesize(d.id, d.synthesis_vault_id); toast("Writing it — this page updates when it's ready"); }
     catch (e) { clearRun(runKey); rerender(); toast(errorText(e) ?? "Couldn't start it"); }
   }
   const writing = !!detail.data && runPending(runKey, detail.data.synthesis_at);
@@ -117,7 +119,8 @@ export default function ItemList() {
       <TopBar back>
         {topic && <>
           <IconButton label="Ask about this topic" asChild><Link to={`/ask?topic=${topic.id}`}><MessageCircle /></Link></IconButton>
-          <IconButton label="Topic options" onClick={() => setSheet("menu")}><Ellipsis /></IconButton>
+          {/* topics are one shared taxonomy: renaming / merging / deleting is the instance owner's */}
+          {owner && <IconButton label="Topic options" onClick={() => setSheet("menu")}><Ellipsis /></IconButton>}
         </>}
       </TopBar>
 

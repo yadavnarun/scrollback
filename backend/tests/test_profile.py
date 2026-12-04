@@ -81,7 +81,7 @@ def test_owner_edit_wins_until_reset(db_session):
     build_profile(db_session, FakeWriter())
     p = set_owner_edit(db_session, "## Me\n- I want **terminal commands**, not theory")
     assert p.prompt_context == "Me I want terminal commands, not theory"   # immediate local condense
-    assert db_session.scalar(select(Job).where(Job.kind == "build_profile:condense")) is not None
+    assert db_session.scalar(select(Job).where(Job.kind.startswith("build_profile:condense"))) is not None
     # A rebuild refreshes the learned text but the owner's edit keeps driving prompts.
     build_profile(db_session, FakeWriter(markdown="## Interests\n- New", context="Learned v2"))
     assert p.markdown == "## Interests\n- New" and p.learned_context == "Learned v2"
@@ -96,7 +96,7 @@ def test_condense_job_through_handle_job(db_session):
     _library(db_session)
     set_owner_edit(db_session, "I build robots")
     w = FakeWriter()
-    job = db_session.scalar(select(Job).where(Job.kind == "build_profile:condense"))
+    job = db_session.scalar(select(Job).where(Job.kind.startswith("build_profile:condense")))
     handle_job(db_session, job, SimpleNamespace(profile_writer=w))
     assert w.condensed == ["I build robots"] and owner_context(db_session).startswith("The owner (edited)")
     handle_job(db_session, Job(kind="build_profile"), SimpleNamespace(profile_writer=w))
@@ -118,7 +118,7 @@ def test_rebuild_schedule(db_session):
     assert not rebuild_due(db_session, now + timedelta(hours=1))   # at most every 6 h
     assert rebuild_due(db_session, later)                      # ≥ 15 new signals
     assert enqueue_profile_if_due(db_session, later)
-    assert db_session.scalar(select(Job).where(Job.kind == "build_profile", Job.status == "pending"))
+    assert db_session.scalar(select(Job).where(Job.kind.startswith("build_profile"), Job.status == "pending"))
     set_owner_edit(db_session, "mine")
     assert not rebuild_due(db_session, later)                  # owner's edit: no automatic rebuilds
 
@@ -130,7 +130,7 @@ def test_maintenance_enqueues_profile(db_session, monkeypatch):
     monkeypatch.setattr(tidy, "maintenance_due", lambda s: False)
     monkeypatch.setattr(db_session, "commit", db_session.flush)
     tidy.enqueue_maintenance(db_session)
-    assert db_session.scalar(select(Job).where(Job.kind == "build_profile"))
+    assert db_session.scalar(select(Job).where(Job.kind.startswith("build_profile")))
 
 
 def test_profile_api(authed, db_session):
@@ -146,7 +146,7 @@ def test_profile_api(authed, db_session):
     reset = authed.put("/api/profile", json={"markdown": None}).json()
     assert reset["edited"] is False and reset["prompt_context"] == "The owner builds hardware hacks."
     assert authed.post("/api/profile/rebuild").json() == {"queued": True}
-    assert db_session.scalar(select(Job).where(Job.kind == "build_profile"))
+    assert db_session.scalar(select(Job).where(Job.kind.startswith("build_profile")))
 
 
 # ---- wiring into prompts ----

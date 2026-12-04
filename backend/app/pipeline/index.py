@@ -135,13 +135,23 @@ def index_step(session: Session, reel: Reel, embedder: Embedder) -> None:
         how = [craft["how_its_made"]] + [f"{t['name']}: {t['how_to']}" for t in craft.get("techniques") or []
                                          if t.get("confidence") != "low"]
         items += [("craft", c) for c in chunk_text("\n".join(how))]
-    for kind, text in (("note", reel.note), ("caption", reel.caption), ("screen", reel.screen_text),
-                       ("body", reel.body_text)):
+    for kind, text in (("caption", reel.caption), ("screen", reel.screen_text), ("body", reel.body_text)):
         items += [(kind, c) for c in chunk_text(text or "")]
     items += [("transcript", c) for c in chunk_text(reel.transcript_original or "")]
     if reel.transcript_en and reel.transcript_en.strip() != (reel.transcript_original or "").strip():
         items += [("transcript", c) for c in chunk_text(reel.transcript_en)]
+    owners: list[dict] = [{}] * len(items)  # shared chunks
+    # Notes are private: each user's note is searchable only by them, a vault-wide note only in that vault.
+    for n in sorted(reel.user_notes, key=lambda n: n.user_id):
+        for c in chunk_text(n.note or ""):
+            items.append(("note", c))
+            owners.append({"user_id": n.user_id})
+    for vi in sorted(reel.vault_items, key=lambda vi: vi.vault_id):
+        for c in chunk_text(vi.note or ""):
+            items.append(("note", c))
+            owners.append({"vault_id": vi.vault_id})
     if items:
         vectors = embedder.embed([t for _, t in items], kind="passage")
-        session.add_all(Chunk(reel_id=reel.id, kind=k, text=t, embedding=v) for (k, t), v in zip(items, vectors))
+        session.add_all(Chunk(reel_id=reel.id, kind=k, text=t, embedding=v, **o)
+                        for (k, t), v, o in zip(items, vectors, owners))
     session.flush()

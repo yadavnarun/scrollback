@@ -142,9 +142,9 @@ def test_skips_without_sources_or_checker(db_session, tmp_path):
 
 
 def _review(insight):
-    if insight.card is None:
-        insight.card = ReviewCard()
-    c = insight.card
+    if not insight.cards:
+        insight.cards = [ReviewCard()]
+    c = insight.cards[0]
     c.reps, c.interval_days = 3, 6
     c.last_reviewed_at = datetime.now(timezone.utc) - timedelta(days=2)
     c.due_at = datetime.now(timezone.utc) + timedelta(days=4)
@@ -155,7 +155,7 @@ def test_reviewed_insight_is_never_dropped(db_session, tmp_path):
     _review(r.insights[1])
     db_session.flush()
     verify_step(db_session, r, Storage(tmp_path), FakeChecker(qc(["yes", "no", "no"], score=80)), None)
-    assert [i.text for i in r.insights] == THREE[:2] and r.insights[1].card.reps == 3
+    assert [i.text for i in r.insights] == THREE[:2] and r.insights[1].cards[0].reps == 3
     assert r.features["quality"]["dropped"] == 1
 
 
@@ -170,7 +170,7 @@ def test_retry_preserves_review_history(db_session, tmp_path):
     verify_step(db_session, r, Storage(tmp_path), checker, FakeAnalyzer(retry))
     db_session.flush()
     assert r.title == "Better"
-    reviewed = {i.text: i.card.reps for i in r.insights if i.card is not None and i.card.reps}
+    reviewed = {i.text: i.cards[0].reps for i in r.insights if i.cards and i.cards[0].reps}
     assert reviewed == {"Losses feel roughly twice as strong as equal gains.": 3, THREE[2]: 3}
 
 

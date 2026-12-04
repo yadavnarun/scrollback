@@ -12,6 +12,9 @@ uv run python -m app.config show              # every value and where it comes f
 
 The file is optional: without it everything runs on the built-in defaults.
 
+With Docker the file is `config/scrollback.yaml` next to `docker-compose.yml` (mounted at `/config`), and the
+secrets go in the root `.env`; see [self-hosting.md](self-hosting.md).
+
 ## Where values come from
 
 Lowest to highest priority:
@@ -38,7 +41,7 @@ app shows it read-only ("Set by MAX_KEYFRAMES in backend/.env").
 | `AI_TIMEOUT_S` (or `CLAUDE_TIMEOUT_S`) | `ai.timeout_s` |
 | `AI_API_BASE` | `ai.api_base` |
 | `CLAUDE_BIN`, `CODEX_BIN`, `AGY_BIN`, `GEMINI_BIN`, `COPILOT_BIN` | `ai.bins.*` |
-| `WHISPER_MODEL` | `pipeline.steps.transcribe.model` |
+| `WHISPER_MODEL` | `pipeline.steps.transcribe.model` (MLX repo names such as `mlx-community/whisper-large-v3-turbo` keep working) |
 | `OCR_LANGUAGES` (`en,hi` or `["en","hi"]`) | `pipeline.steps.visual.ocr_languages` |
 | `MAX_KEYFRAMES` | `pipeline.steps.visual.max_keyframes` |
 | `LONG_VIDEO_S` | `pipeline.long_video_s` |
@@ -64,6 +67,7 @@ Neovim autocomplete keys and flag mistakes as you type.
 | `recall` | `daily_limit`, `desired_retention` (FSRS), `reminder_hour` |
 | `digest` | `enabled`, `weekday` (the day each digest week starts) |
 | `search` | `max_distance`, `related_max_distance`, `connect_max_distance`, `rerank_min_score`, `rerank_relative_gap`, `rerank_keyword_floor` |
+| `members` | `invite_expiry_hours` (72), `device_link_minutes` (15), `max_failed_logins` (10 per address per 10 minutes, for sign-in and invite links) — see [design/vaults.md](design/vaults.md) |
 | `sources.<kind>.enabled` | Accept new saves of this kind (a refused share gets a clear message) |
 | `prompts.dir` | Folder with your own prompt templates (below) |
 
@@ -75,8 +79,8 @@ Every save goes through these steps, in this order:
 |---|---|---|
 | `fetch` | Downloads the post / video / page / upload. Always on. | — |
 | `media` | Thumbnail, audio track, small 480p copy of videos | — |
-| `visual` | Shot detection, keyframes, on-screen text | `max_keyframes` (10), `ocr_languages` ([en, hi]) |
-| `transcribe` | Speech to text with Whisper | `model`, `language` (null = detect) |
+| `visual` | Shot detection, keyframes, on-screen text | `max_keyframes` (10), `ocr_languages` ([en, hi]), `device` (auto) |
+| `transcribe` | Speech to text with Whisper | `engine` (auto), `model` (large-v3-turbo), `language` (null = detect), `device`, `compute_type`, `beam_size`, `separate_vocals`, `api_*` — [below](#speech-to-text-engines) |
 | `craft` | Videos: how it was made | — |
 | `understand` | The AI writes title, summary, key points, Recall questions, topics, tags | `max_key_points` (8), `max_key_points_long` (12), `long_chars` (4000), `max_topics` (2) |
 | `verify` | A cheaper model fact-checks the notes | `mode`: `off` \| `check` \| `check+rewrite` (default); `rewrite_below_score` (55), `rewrite_unsupported_fraction` (0.3), `rewrite_timeout_s` (150) |
@@ -91,6 +95,45 @@ pipeline:
   per_source:
     web: {skip: [craft]}
     reddit: {skip: [visual]}
+```
+
+### Speech-to-text engines
+
+The `transcribe` step separates the voice from music (Demucs), finds the stretches of speech (Silero VAD), runs
+Whisper on those stretches only, and drops Whisper's usual hallucinations. Which Whisper does the work is
+`pipeline.steps.transcribe.engine`:
+
+| `engine` | Runs on | Notes |
+|---|---|---|
+| `auto` (default) | — | `mlx-whisper` on an Apple Silicon Mac, `faster-whisper` everywhere else |
+| `mlx-whisper` | Apple Silicon (Mac GPU) | The native Mac setup's engine |
+| `faster-whisper` | CPU (int8) or NVIDIA GPU (float16), any OS | [CTranslate2](https://github.com/SYSTRAN/faster-whisper); the Docker images use it |
+| `api` | A transcription service | Through LiteLLM: OpenAI (`openai/whisper-1`), Groq (`groq/whisper-large-v3-turbo`), Azure, Deepgram, or any OpenAI-compatible server (`api_base`) |
+| a plugin | — | [extending.md](extending.md#transcription-engine-plugins), e.g. whisper.cpp |
+
+All engines give the same result shape: timestamped segments, the detected language, and the text kept in its own
+language (`transcript_en` is filled only for English; the `understand` step writes the English version of anything
+else).
+
+| Option | Default | |
+|---|---|---|
+| `model` | `large-v3-turbo` | A Whisper size (`tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`) or a model repo for the engine. Sizes map to each engine's own repo (`mlx-community/whisper-large-v3-turbo` for MLX), and MLX repo names written for a Mac still work on faster-whisper. |
+| `language` | `null` | Force the spoken language (`en`, `hi`, …); `null` detects it per save |
+| `device` | `auto` | Where Demucs and faster-whisper run: `auto` (NVIDIA GPU, else Apple GPU, else CPU), `cpu`, `cuda`, `mps`. MLX always uses the Apple GPU; faster-whisper treats `mps` as `cpu`. |
+| `compute_type` | `auto` | faster-whisper precision: `auto` = `float16` on a GPU, `int8` on the CPU; or `int8_float16`, `float32`, … |
+| `beam_size` | `5` | faster-whisper beam search; `1` (greedy) is faster on a CPU |
+| `separate_vocals` | `true` | `false` skips Demucs: much faster on a CPU, but music under speech then reaches Whisper |
+| `api_model`, `api_base`, `api_timeout_s` | `openai/whisper-1`, `null`, `300` | `engine: api` only. The key comes from the environment (`OPENAI_API_KEY`, `GROQ_API_KEY`, …). Only speech is sent (the rest is silenced), in 10-minute pieces. |
+
+`pipeline.steps.visual.device` does the same for shot detection (TransNetV2) and EasyOCR. Asking for a GPU that
+isn't there falls back to the CPU with a warning. A save that fails because the engine can't run here (e.g.
+`mlx-whisper` in Docker) says so in its error detail.
+
+```yaml
+pipeline:
+  steps:
+    transcribe: {engine: faster-whisper, model: small, beam_size: 1}   # a small CPU-only server
+    # transcribe: {engine: api, api_model: groq/whisper-large-v3-turbo} # GROQ_API_KEY in .env
 ```
 
 A step whose prerequisite is off is skipped too (`verify` needs `understand`). Each saved item's API record lists the
@@ -155,7 +198,7 @@ calls only — reprocess to rewrite existing notes.
 |---|---|---|---|
 | `understand_system.j2` | understand | System prompt (no variables). | — |
 | `understand_instructions.j2` | understand | What to write for a save (title, summary, key points, topics, tags, …). Included by understand.j2. | `max_key_points` |
-| `understand.j2` | understand | The user prompt: instructions + everything known about the save. | `max_key_points`, `owner`, `kind`, `kind_label`, `is_video`, `source_title`, `existing_topics`, `corrections`, `collections`, `existing_tags`, `frame_names`, `caption`, `body_text`, `screen_text`, `segments`, `transcript`, `transcript_en`, `craft`, `note`, `feedback` |
+| `understand.j2` | understand | The user prompt: instructions + everything known about the save. | `max_key_points`, `owner`, `kind`, `kind_label`, `is_video`, `source_title`, `existing_topics`, `corrections`, `collections`, `existing_tags`, `frame_names`, `caption`, `body_text`, `screen_text`, `segments`, `transcript`, `transcript_en`, `craft`, `note`, `feedback`, `vault_contexts` (optional) |
 | `verify_system.j2` | verify | System prompt (no variables). | — |
 | `verify_instructions.j2` | verify | How to fact-check notes. Included by verify.j2. | — |
 | `verify.j2` | verify | The user prompt for the fact check. | `sources`, `notes` |
@@ -163,11 +206,11 @@ calls only — reprocess to rewrite existing notes.
 | `craft.j2` | craft | How a video was made. | `caption`, `transcript`, `signals`, `sheets`, `vocabulary` |
 | `ask_plan_system.j2` | Ask | System prompt (no variables). | — |
 | `ask_plan.j2` | Ask | Turn a question into search queries. | `question`, `history`, `conversation` |
-| `ask_answer_system.j2` | Ask | System prompt (no variables). | — |
+| `ask_answer_system.j2` | Ask | System prompt. | `vault_name`, `vault_context` (optional: only when asking in a vault with a context) |
 | `ask_answer.j2` | Ask | Answer from numbered sources. | `question`, `sources`, `history`, `conversation`, `owner` |
 | `connect_system.j2` | connections | System prompt (no variables). | — |
 | `connect.j2` | connections | How a new save relates to earlier ones. | `item`, `neighbours` |
-| `synthesis_system.j2` | topic summaries, weekly digest | System prompt (no variables). | — |
+| `synthesis_system.j2` | topic summaries, weekly digest | System prompt. | `vault_name`, `vault_context` (optional: only for a shared vault with a context) |
 | `synthesis.j2` | topic summaries, weekly digest | 'What you know' about a topic / a week. | `topic`, `sources` |
 | `tidy_system.j2` | topic tidy-up | System prompt (no variables). | — |
 | `tidy.j2` | topic tidy-up | Suggest topic merges. | `topics` |

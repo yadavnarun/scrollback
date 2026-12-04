@@ -84,8 +84,8 @@ async def process_reel(context: JobContext, reel_id: int) -> None:
 
 
 @queue.task(name="build_digest", queue=DEFAULT_QUEUE, retry=TRANSIENT)
-async def build_digest(week_start: str) -> None:
-    await _run("build_digest", week_start=week_start)
+async def build_digest(week_start: str, vault_id: int | None = None) -> None:
+    await _run("build_digest", week_start=week_start, vault_id=vault_id)
 
 
 @queue.task(name="analyse_creator", queue=DEFAULT_QUEUE, retry=TRANSIENT)
@@ -94,13 +94,13 @@ async def analyse_creator(creator_id: int) -> None:
 
 
 @queue.task(name="synthesize_topic", queue=DEFAULT_QUEUE, retry=TRANSIENT)
-async def synthesize_topic(topic_id: int) -> None:
-    await _run("synthesize_topic", topic_id=topic_id)
+async def synthesize_topic(topic_id: int, vault_id: int | None = None) -> None:
+    await _run("synthesize_topic", topic_id=topic_id, vault_id=vault_id)
 
 
 @queue.task(name="build_profile", queue=DEFAULT_QUEUE, retry=TRANSIENT)
-async def build_profile(condense: bool = False) -> None:
-    await _run("build_profile", condense=condense)
+async def build_profile(condense: bool = False, user_id: int | None = None) -> None:
+    await _run("build_profile", condense=condense, user_id=user_id)
 
 
 @queue.task(name="suggest_merges", queue=DEFAULT_QUEUE, retry=TRANSIENT)

@@ -16,9 +16,26 @@ class Filters:
     kinds: list[str] | None = None
     topic_ids: list[int] | None = None
     creator_id: int | None = None
+    # Visibility (app.vaults): only items in these vaults; private note chunks only of this user / these vaults.
+    # None = no restriction (internal callers only — every API path passes a scope).
+    vault_ids: list[int] | None = None
+    user_id: int | None = None
+    member_vault_ids: list[int] | None = None  # every vault the user is in (vault-wide notes follow membership)
+
+    @classmethod
+    def for_scope(cls, scope, **kw) -> "Filters":
+        return cls(vault_ids=list(scope.vault_ids), user_id=scope.user_id, member_vault_ids=list(scope.all_vault_ids),
+                   **kw)
 
     def sql(self) -> tuple[str, dict]:
         parts, params = [], {}
+        if self.vault_ids is not None:
+            parts.append("EXISTS (SELECT 1 FROM vault_items vi_ WHERE vi_.reel_id = r.id AND vi_.vault_id = ANY(:vault_ids))")
+            params["vault_ids"] = list(self.vault_ids) or [-1]
+            parts.append("(c.user_id IS NULL OR c.user_id = :viewer_id)")
+            params["viewer_id"] = self.user_id if self.user_id is not None else -1
+            parts.append("(c.vault_id IS NULL OR c.vault_id = ANY(:member_vault_ids))")
+            params["member_vault_ids"] = list(self.member_vault_ids or self.vault_ids) or [-1]
         if self.kinds:
             parts.append("r.kind = ANY(:kinds)"); params["kinds"] = list(self.kinds)
         if self.topic_ids:

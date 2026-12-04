@@ -16,6 +16,18 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 
+def pytest_collection_modifyitems(config, items):
+    """`@pytest.mark.mlx` tests need MLX Whisper, which exists only on Apple Silicon Macs: skip them elsewhere."""
+    from app.pipeline.transcribers import MlxWhisperEngine
+
+    why = MlxWhisperEngine().available()
+    if why:
+        skip = pytest.mark.skip(reason=why)
+        for item in items:
+            if "mlx" in item.keywords:
+                item.add_marker(skip)
+
+
 def _ensure_database(url: str) -> None:
     base, name = url.rsplit("/", 1)
     admin = create_engine(base + "/reel", isolation_level="AUTOCOMMIT")
@@ -46,15 +58,90 @@ def engine(tmp_path_factory):
     eng.dispose()
 
 
+def _owner_defaults(session, flush_context, instances):
+    """Test convenience for the single-owner tests written before members existed: rows a test adds directly
+    (not through the API) without an owner belong to the instance owner, as every existing row does after migration
+    0021 — a Reel with no vault goes into the owner's personal vault, per-user rows get the owner's user_id, a
+    Digest the personal vault. App code always sets these itself (the API files a new reel in the same flush), and
+    the multi-user tests set them explicitly."""
+    from app.models import (Collection, Conversation, Digest, Event, Practice, Profile, PushSubscription, Reel,
+                            ReviewCard, UserNote, VaultItem)
+    from app.vaults import instance_owner_id, personal_vault_id
+
+    new = list(session.new)
+    orphans = [o for o in new if isinstance(o, Reel) and not o.vault_items]
+    per_user = [o for o in new if isinstance(o, (Collection, Conversation, Event, Practice, Profile, PushSubscription,
+                                                 ReviewCard, UserNote)) and o.user_id is None]
+    digests = [o for o in new if isinstance(o, Digest) and o.vault_id is None]
+    if not (orphans or per_user or digests):
+        return
+    owner = instance_owner_id(session)
+    vid = personal_vault_id(session, owner)
+    for r in orphans:
+        extra = {"added_at": r.created_at} if r.created_at is not None else {}  # as migration 0021 files them
+        r.vault_items.append(VaultItem(vault_id=vid, added_by=owner, **extra))
+    for o in per_user:
+        o.user_id = owner
+    for d in digests:
+        d.vault_id = vid
+
+
 @pytest.fixture
 def db_session(engine):
+    from sqlalchemy import event
+
     conn = engine.connect()
     trans = conn.begin()
     session = Session(bind=conn, join_transaction_mode="create_savepoint")
+    event.listen(session, "before_flush", _owner_defaults)
     yield session
     session.close()
     trans.rollback()
     conn.close()
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    from app.auth import limiter
+
+    limiter.reset()
+    yield
+
+
+@pytest.fixture
+def owner_id(db_session):
+    from app.vaults import instance_owner_id
+
+    return instance_owner_id(db_session)
+
+
+@pytest.fixture
+def owner_vault(db_session, owner_id):
+    """The instance owner's personal vault id (where every pre-members save lives)."""
+    from app.vaults import personal_vault_id
+
+    return personal_vault_id(db_session, owner_id)
+
+
+@pytest.fixture
+def member(db_session, client):
+    """Make a second user and return a helper that signs a fresh TestClient in as them (via a PAT)."""
+    from app.vaults import create_user
+
+    def make(name="Member"):
+        from fastapi.testclient import TestClient
+
+        from app.auth import PAT_PREFIX, new_token, token_hash
+        from app.models import ApiToken
+
+        u = create_user(db_session, name)
+        token = new_token(PAT_PREFIX)
+        db_session.add(ApiToken(user_id=u.id, name="test", token_hash=token_hash(token), prefix=token[:10]))
+        db_session.flush()
+        c = TestClient(client.app)
+        c.headers["Authorization"] = f"Bearer {token}"
+        return u, c
+    return make
 
 
 @pytest.fixture

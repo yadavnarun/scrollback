@@ -5,11 +5,12 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth import require_auth
+from app.auth import require_owner
 from app.db import get_session
 from app.models import Topic, TopicSuggestion
 
-router = APIRouter(prefix="/api/topic-suggestions", dependencies=[Depends(require_auth)])
+# Topic merges reshape everyone's shelves: the instance owner's call.
+router = APIRouter(prefix="/api/topic-suggestions", dependencies=[Depends(require_owner)])
 
 
 @router.get("")

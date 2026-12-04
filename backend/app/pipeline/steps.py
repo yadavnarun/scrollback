@@ -215,8 +215,10 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
             if not retrying and first_time:  # an automatic retry is scheduled, or it's a reprocess — stay quiet
                 from app.notify import safe_notify
 
+                from app.vaults import savers
+
                 safe_notify(deps.notifier, session, f"Couldn't process a {reel.kind} save",
-                            reel.error or "Tap to see what went wrong.", f"/reels/{reel.id}")
+                            reel.error or "Tap to see what went wrong.", f"/reels/{reel.id}", user_ids=savers(reel))
             return
     reel.status, reel.current_step, reel.processed_at = "ready", None, datetime.now(timezone.utc)
     if (reel.features or {}).get("auto_retries"):
@@ -240,13 +242,17 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
     from app.synthesis import maybe_enqueue_synthesis
 
     for topic in reel.topics:
-        maybe_enqueue_synthesis(session, topic)
+        for vault_id in sorted({vi.vault_id for vi in reel.vault_items}):
+            maybe_enqueue_synthesis(session, topic, vault_id)
     session.commit()
     from app.notify import safe_notify
 
     if first_time:
         where = f"Filed under {reel.topics[0].name}" if reel.topics else "Saved"
-        safe_notify(deps.notifier, session, where, reel.title or reel.source_title or "New save", f"/reels/{reel.id}")
+        from app.vaults import savers
+
+        safe_notify(deps.notifier, session, where, reel.title or reel.source_title or "New save", f"/reels/{reel.id}",
+                    user_ids=savers(reel))
 
 
 def retry_reel(session: Session, reel_id: int, from_step: str | None = None) -> Reel | None:
@@ -276,6 +282,8 @@ def reprocess_all(session: Session, from_step: str = "understand") -> int:
 def handle_job(session: Session, job: Job, deps: Deps) -> None:
     """Run one job of the legacy kind strings. `job` only needs `.kind` and `.reel_id` (app.tasks passes a
     lightweight stand-in; the Procrastinate task names map to these kinds in app.jobs.spec_for)."""
+    from app.jobs import _at
+
     if job.kind == "process_reel" and job.reel_id:
         process_reel(session, job.reel_id, deps)
     elif job.kind.startswith("digest:") and deps.synthesizer is not None:
@@ -283,14 +291,15 @@ def handle_job(session: Session, job: Job, deps: Deps) -> None:
 
         from app.digest import build_digest
 
-        build_digest(session, _date.fromisoformat(job.kind.split(":", 1)[1]), deps.synthesizer)
+        week, vault_id = _at(job.kind.split(":", 1)[1])
+        build_digest(session, _date.fromisoformat(week), deps.synthesizer, vault_id=vault_id)
         session.commit()
     elif job.kind.startswith("creator_analysis:") and deps.analyst is not None:
         from app.creators import analyse_creator
 
         analyse_creator(session, int(job.kind.split(":", 1)[1]), deps.analyst)
         session.commit()
-    elif job.kind.startswith("build_profile"):  # self-learning owner profile (build_profile, build_profile:condense)
+    elif job.kind.startswith("build_profile"):  # self-learning profile (build_profile[:condense][@user])
         from app.profile import run_profile_job
 
         run_profile_job(session, job.kind, getattr(deps, "profile_writer", None))
@@ -303,5 +312,6 @@ def handle_job(session: Session, job: Job, deps: Deps) -> None:
     elif job.kind.startswith("synthesize_topic:") and deps.synthesizer is not None:
         from app.synthesis import synthesize_topic
 
-        synthesize_topic(session, int(job.kind.split(":", 1)[1]), deps.synthesizer)
+        topic_id, vault_id = _at(job.kind.split(":", 1)[1])
+        synthesize_topic(session, int(topic_id), deps.synthesizer, vault_id=vault_id)
         session.commit()

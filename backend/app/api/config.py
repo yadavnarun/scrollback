@@ -9,9 +9,9 @@ PUT  /api/config  {"patch": {section: {...}}, "version": "<from GET>"}: merge in
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.auth import require_auth
+from app.auth import require_owner
 
-router = APIRouter(prefix="/api/config", dependencies=[Depends(require_auth)])
+router = APIRouter(prefix="/api/config", dependencies=[Depends(require_owner)])  # instance owner only
 
 
 class ConfigPatch(BaseModel):

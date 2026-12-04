@@ -1,0 +1,25 @@
+# Allowlist: the image needs only the backend, the web app's sources and the Docker scripts. Everything else —
+# above all data/ (your library), backend/.env (your secrets) and local virtualenvs / node_modules — stays out.
+*
+!backend
+!frontend
+!deploy/docker
+!version.txt
+!LICENSE
+
+backend/.env
+backend/.env.*
+backend/.venv
+backend/data
+backend/logs
+backend/scrollback.yaml
+backend/scrollback.yaml.bak
+backend/.scrollback.yaml.*
+backend/.pytest_cache
+backend/.ruff_cache
+frontend/node_modules
+frontend/dist
+frontend/*.tsbuildinfo
+**/__pycache__
+**/*.pyc
+**/.DS_Store

@@ -15,10 +15,10 @@ def _aspect(r: Reel) -> str:
     return "portrait" if r.kind == "instagram" else "landscape"
 
 
-def collection_refs(r):
+def collection_refs(r, user_id: int | None = None):
     from app.api.collections import collection_refs as refs
 
-    return refs(r)
+    return refs(r, user_id)
 
 
 def _steps(kind: str | None) -> list[str]:
@@ -28,7 +28,8 @@ def _steps(kind: str | None) -> list[str]:
     return item_steps(kind or "instagram")
 
 
-def reel_card(r: Reel) -> dict:
+def reel_card(r: Reel, user_id: int | None = None) -> dict:
+    """The list/card shape of an item, as `user_id` sees it (`note` is their own note)."""
     return {
         "id": r.id, "kind": r.kind, "source_key": r.source_key, "url": r.url, "source_title": r.source_title, "status": r.status, "error": r.error,
         "current_step": r.current_step, "steps": _steps(r.kind), "error_code": r.error_code, "title": r.title, "summary": r.summary,
@@ -36,19 +37,31 @@ def reel_card(r: Reel) -> dict:
         "thumb_url": f"/media/{r.id}/thumb" if r.thumb_path else None,
         "creator_handle": r.creator.handle if r.creator else None,
         "topics": [{"id": t.id, "name": t.name} for t in sorted(r.topics, key=lambda t: t.name)],
-        "note": r.note, "created_at": r.created_at.isoformat() if r.created_at else None,
+        "note": r.note_of(user_id), "created_at": r.created_at.isoformat() if r.created_at else None,
     }
 
 
-def reel_detail(session: Session, r: Reel) -> dict:
+def _in_recall(i, user_id) -> bool:
+    c = i.card_of(user_id)
+    return bool(c and not c.suspended)
+
+
+def reel_detail(session: Session, r: Reel, user_id: int | None = None) -> dict:
+    """The item page, as `user_id` sees it: their note, Recall stars, practices and collections; the vaults (of
+    theirs) that hold it, with each vault's note; and their role (`can_edit`: editor/owner of one of those vaults)."""
+    from app.vaults import at_least, best_role, vault_refs
+
     snap = session.scalar(select(MetricsSnapshot).where(MetricsSnapshot.reel_id == r.id)
                           .order_by(MetricsSnapshot.captured_at.desc()).limit(1))
-    return reel_card(r) | {
+    vaults = vault_refs(session, r, user_id) if user_id else []
+    return reel_card(r, user_id) | {
         "insights": [{"id": i.id, "text": i.text, "importance": i.importance,
-                      "in_recall": bool(i.card and not i.card.suspended), "feedback": i.feedback, "kind": i.kind, "try_it": i.try_it,
-                      "practicing": any(p.status == "planned" for p in i.practices), "at_s": i.at_s} for i in r.insights],
+                      "in_recall": _in_recall(i, user_id), "feedback": i.feedback, "kind": i.kind, "try_it": i.try_it,
+                      "practicing": any(p.status == "planned" for p in i.practices_of(user_id)), "at_s": i.at_s}
+                     for i in r.insights],
         "transcript_segments": r.transcript_segments or [],
-        "collections": collection_refs(r),
+        "collections": collection_refs(r, user_id),
+        "vaults": vaults, "can_edit": at_least(best_role(v["role"] for v in vaults), "editor"),
         "tags": r.tags or [], "caption": r.caption, "error_code": r.error_code, "error_detail": r.error_detail,
         "transcript_original": r.transcript_original, "transcript_lang": r.transcript_lang,
         "transcript_en": r.transcript_en, "screen_text": r.screen_text, "body_text": r.body_text,

@@ -98,7 +98,7 @@ def poll_creator(session: Session, creator: Creator, lister: Lister, notifier=No
         reel = Reel(kind=creator.platform, source_key=key, url=e["url"], source="creator_poll", creator_id=creator.id,
                     source_title=e.get("title"), status="queued", current_step="fetch")
         session.add(reel)
-        session.flush()
+        _file_for_follower(session, reel, creator)
         jobs.enqueue(session, reel.id)
         created.append(reel)
     creator.seen_ids = seen[:SEEN_KEEP]
@@ -107,8 +107,23 @@ def poll_creator(session: Session, creator: Creator, lister: Lister, notifier=No
         from app.notify import safe_notify
 
         safe_notify(notifier, session, f"New from @{creator.handle}",
-                    created[0].source_title or "New post saved", "/creators/" + str(creator.id))
+                    created[0].source_title or "New post saved", "/creators/" + str(creator.id),
+                    user_ids=[_follower(session, creator)])
     return created
+
+
+def _follower(session: Session, creator: Creator) -> int:
+    """Whose library a followed creator's new posts go to: whoever followed them (else the instance owner)."""
+    from app.vaults import instance_owner_id
+
+    return creator.followed_by_id or instance_owner_id(session)
+
+
+def _file_for_follower(session: Session, reel: Reel, creator: Creator) -> None:
+    from app.vaults import add_to_vaults, personal_vault_id
+
+    uid = _follower(session, creator)
+    add_to_vaults(session, reel, [personal_vault_id(session, uid)], uid)
 
 
 def poll_due_creators(session: Session, notifier=None, listers: dict | None = None) -> int:
@@ -166,9 +181,14 @@ def _latest_views(session: Session, reel_id: int) -> dict:
     return out
 
 
-def creator_items(session: Session, creator_id: int) -> list[dict]:
-    rows = session.scalars(select(Reel).where(Reel.creator_id == creator_id, Reel.status == "ready")
-                           .order_by(Reel.created_at.desc()).limit(60)).all()
+def creator_items(session: Session, creator_id: int, scope=None) -> list[dict]:
+    """The creator's ready saves (only those visible in `scope`, when given)."""
+    q = select(Reel).where(Reel.creator_id == creator_id, Reel.status == "ready")
+    if scope is not None:
+        from app.vaults import visible
+
+        q = q.where(visible(scope))
+    rows = session.scalars(q.order_by(Reel.created_at.desc()).limit(60)).all()
     out = []
     for r in rows:
         f = r.features or {}

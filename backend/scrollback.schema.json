@@ -166,6 +166,37 @@
       "title": "DigestConfig",
       "type": "object"
     },
+    "MembersConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "invite_expiry_hours": {
+          "default": 72,
+          "description": "How long an invite link works (hours). Each link works once.",
+          "maximum": 720,
+          "minimum": 1,
+          "title": "Invite Expiry Hours",
+          "type": "integer"
+        },
+        "device_link_minutes": {
+          "default": 15,
+          "description": "How long a 'Sign in another device' link works (minutes).",
+          "maximum": 1440,
+          "minimum": 1,
+          "title": "Device Link Minutes",
+          "type": "integer"
+        },
+        "max_failed_logins": {
+          "default": 10,
+          "description": "Failed sign-ins or invite redemptions allowed from one address per 10 minutes before it has to wait.",
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Max Failed Logins",
+          "type": "integer"
+        }
+      },
+      "title": "MembersConfig",
+      "type": "object"
+    },
     "PerSource": {
       "additionalProperties": false,
       "properties": {
@@ -325,7 +356,7 @@
         },
         "transcribe": {
           "$ref": "#/$defs/TranscribeOptions",
-          "description": "Speech to text (vocals only, speech regions only) with Whisper.",
+          "description": "Speech to text (vocals only, speech regions only) with Whisper: MLX, faster-whisper or a service.",
           "title": "Transcribing"
         },
         "craft": {
@@ -552,9 +583,21 @@
           "title": "Enabled",
           "type": "boolean"
         },
+        "engine": {
+          "default": "auto",
+          "description": "Speech-to-text engine: auto (MLX Whisper on Apple Silicon, faster-whisper elsewhere), mlx-whisper, faster-whisper, api (a transcription service), or an installed plugin.",
+          "enum": [
+            "auto",
+            "mlx-whisper",
+            "faster-whisper",
+            "api"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
         "model": {
-          "default": "mlx-community/whisper-large-v3-turbo",
-          "description": "Whisper model (Hugging Face repo) for speech-to-text (WHISPER_MODEL).",
+          "default": "large-v3-turbo",
+          "description": "Whisper model for the local engines (WHISPER_MODEL): a size (tiny, base, small, medium, large-v3, large-v3-turbo) or a Hugging Face repo for that engine.",
           "title": "Model",
           "type": "string"
         },
@@ -570,6 +613,65 @@
           "default": null,
           "description": "Force a spoken language (ISO code, e.g. \"en\", \"hi\"). Empty = detect it per save.",
           "title": "Language"
+        },
+        "device": {
+          "default": "auto",
+          "description": "Where vocal separation (Demucs) and faster-whisper run: auto = NVIDIA GPU, else Apple GPU, else CPU. MLX Whisper always uses the Apple GPU; faster-whisper treats mps as cpu.",
+          "enum": [
+            "auto",
+            "cpu",
+            "cuda",
+            "mps"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "compute_type": {
+          "default": "auto",
+          "description": "faster-whisper precision: auto (float16 on a GPU, int8 on the CPU), or a CTranslate2 type such as int8_float16 or float32.",
+          "title": "Compute Type",
+          "type": "string"
+        },
+        "beam_size": {
+          "default": 5,
+          "description": "faster-whisper beam size: 1 is fastest (greedy), 5 is more accurate.",
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Beam Size",
+          "type": "integer"
+        },
+        "separate_vocals": {
+          "default": true,
+          "description": "Remove music before transcribing (Demucs). Off is much faster on a CPU, but music under speech then reaches Whisper.",
+          "title": "Separate Vocals",
+          "type": "boolean"
+        },
+        "api_model": {
+          "default": "openai/whisper-1",
+          "description": "engine: api — the LiteLLM transcription model, e.g. openai/whisper-1, groq/whisper-large-v3-turbo. Keys come from the environment (OPENAI_API_KEY, GROQ_API_KEY, …).",
+          "title": "Api Model",
+          "type": "string"
+        },
+        "api_base": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "engine: api — a custom OpenAI-compatible endpoint (e.g. a self-hosted Whisper server).",
+          "title": "Api Base"
+        },
+        "api_timeout_s": {
+          "default": 300,
+          "description": "engine: api — seconds before one transcription request is abandoned.",
+          "maximum": 3600,
+          "minimum": 10,
+          "title": "Api Timeout S",
+          "type": "integer"
         }
       },
       "title": "TranscribeOptions",
@@ -696,6 +798,18 @@
           "minItems": 1,
           "title": "Ocr Languages",
           "type": "array"
+        },
+        "device": {
+          "default": "auto",
+          "description": "Where shot detection (TransNetV2) and EasyOCR run: auto = NVIDIA GPU, else Apple GPU, else CPU.",
+          "enum": [
+            "auto",
+            "cpu",
+            "cuda",
+            "mps"
+          ],
+          "title": "Device",
+          "type": "string"
         }
       },
       "title": "VisualOptions",
@@ -723,6 +837,10 @@
     "search": {
       "$ref": "#/$defs/SearchConfig",
       "description": "Search and related-save thresholds."
+    },
+    "members": {
+      "$ref": "#/$defs/MembersConfig",
+      "description": "Members: invite links and sign-in limits."
     },
     "sources": {
       "$ref": "#/$defs/Sources",

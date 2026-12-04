@@ -1,4 +1,4 @@
-"""Self-learning signals: record what the owner does (stars, grades, dwell, searches…) without ever asking.
+"""Self-learning signals: record what each user does (stars, grades, dwell, searches…) without ever asking.
 
 Recording must never break the action it describes, so `record` swallows its own errors (it uses a savepoint)."""
 import json
@@ -46,15 +46,20 @@ def _clean(data: dict | None) -> dict:
     return out
 
 
-def record(session: Session, kind: str, *, reel_id: int | None = None, insight_id: int | None = None,
-           **data) -> Event | None:
-    """Add one signal to the session (committed with the caller's transaction). Never raises."""
+def record(session: Session, kind: str, *, user_id: int | None = None, reel_id: int | None = None,
+           insight_id: int | None = None, **data) -> Event | None:
+    """Add one of `user_id`'s signals to the session (committed with the caller's transaction). Never raises.
+    `user_id` None = the instance owner (callers written before members existed)."""
     if kind not in KINDS:
         log.warning("unknown learning signal %r ignored", kind)
         return None
     try:
+        if user_id is None:
+            from app.vaults import instance_owner_id
+
+            user_id = instance_owner_id(session)
         with session.begin_nested():
-            ev = Event(kind=kind, reel_id=reel_id, insight_id=insight_id, data=_clean(data))
+            ev = Event(kind=kind, user_id=user_id, reel_id=reel_id, insight_id=insight_id, data=_clean(data))
             session.add(ev)
         return ev
     except Exception:  # noqa: BLE001 — learning is a side effect; the owner's action must still succeed
@@ -62,13 +67,14 @@ def record(session: Session, kind: str, *, reel_id: int | None = None, insight_i
         return None
 
 
-def collection_outcome(session: Session, reel, ids: set[int]) -> dict:
-    """For a collections change: which AI suggestions the owner kept vs dropped, and what they added/removed."""
+def collection_outcome(session: Session, reel, ids: set[int], user_id: int) -> dict:
+    """For a collections change: which AI suggestions the user kept vs dropped, and what they added/removed
+    (only that user's collections count)."""
     from sqlalchemy import select
 
     from app.models import Collection
 
-    links = list(reel.collection_links)
+    links = [l for l in reel.collection_links if l.collection.user_id == user_id]
     names = dict(session.execute(select(Collection.id, Collection.name)
                                  .where(Collection.id.in_(set(ids) | {l.collection_id for l in links}))).all())
     ai = {l.collection_id for l in links if l.source == "ai"}

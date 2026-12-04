@@ -12,17 +12,20 @@ from sqlalchemy.orm import Session
 
 from app.api.schemas import reel_card, reel_detail
 from app.config import get_settings
-from app.models import ReelLink, Topic, ReelCollection
+from app.models import ReelLink, Topic, ReelCollection, User, UserNote
 from app.pipeline.steps import reprocess_all, retry_reel
 from app.storage import Storage
 
 from app import jobs
-from app.auth import require_auth
+from app.auth import current_user, require_auth, require_owner
 from app.db import get_session
 from app.instagram import UnsupportedUrl
 from app.sources import parse_source
 from app.models import Reel
 from app.learning import record  # self-learning signals
+from app.vaults import (add_to_vaults, discard_files, get_visible_reel, remove_from_vaults, resolve_scope,
+                        resolve_vault_refs, visible, visible_ids, visible_params, visible_sql, writable_reel,
+                        memberships, at_least)
 
 router = APIRouter(prefix="/api/reels", dependencies=[Depends(require_auth)])
 
@@ -40,37 +43,81 @@ def _check_source_enabled(kind: str) -> None:
 class ShareIn(BaseModel):
     text: str
     note: str | None = None
+    vaults: list[int | str] | None = None  # vault ids or names; default: the sharer's personal vault
 
 
 def _existing(session: Session, key: str) -> Reel | None:
     return session.scalar(select(Reel).where(Reel.source_key == key))
 
 
-def _created(session: Session, reel: Reel) -> dict:
-    session.add(reel)
+def set_note(session: Session, reel: Reel, user_id: int, note: str | None, only_if_empty: bool = False) -> bool:
+    """Set (or clear, with None) the user's private note on the item. True if it changed."""
+    row = session.get(UserNote, (user_id, reel.id))
+    if only_if_empty and row is not None and row.note:
+        return False
+    if note:
+        if row is None:
+            reel.user_notes.append(UserNote(user_id=user_id, note=note))
+        elif row.note == note:
+            return False
+        else:
+            row.note = note
+    elif row is not None:
+        reel.user_notes.remove(row)
+    else:
+        return False
     session.flush()
+    return True
+
+
+def _vault_ids_out(session: Session, reel: Reel, user_id: int) -> list[int]:
+    roles = memberships(session, user_id)
+    return sorted(vi.vault_id for vi in reel.vault_items if vi.vault_id in roles)
+
+
+def _created(session: Session, reel: Reel, user: User, vault_ids: list[int], note: str | None) -> dict:
+    session.add(reel)
+    add_to_vaults(session, reel, vault_ids, user.id)  # in the same flush as the reel: never an item in no vault
+    if note:
+        set_note(session, reel, user.id, note)
     jobs.enqueue(session, reel.id)
     session.commit()
-    return {"id": reel.id, "status": reel.status, "duplicate": False, "previous_status": None, "retried": False}
+    return {"id": reel.id, "status": reel.status, "duplicate": False, "previous_status": None, "retried": False,
+            "vault_ids": _vault_ids_out(session, reel, user.id)}
 
 
-def _duplicate(session: Session, reel: Reel, note: str | None, response: Response) -> dict:
-    """Already saved. `previous_status` is the item's status before this share; `retried` is true only when that
-    was "failed" and this share started it again (status is then "queued"). A duplicate of an item that is still
-    queued/processing is NOT a retry: status stays as it was and retried is false."""
-    if note and not reel.note:
-        reel.note = note
-        session.commit()
+def _duplicate(session: Session, reel: Reel, note: str | None, response: Response, user: User,
+               vault_ids: list[int]) -> dict:
+    """Already on this server (dedupe by source is global). It's put into the requested vaults at once (no
+    reprocessing). `duplicate` is true only when the sharer could already see it; for anyone else this is a new
+    save that happens to be ready already. `previous_status` is the item's status before this share; `retried` is
+    true only when that was "failed" and this share started it again (status is then "queued"). A duplicate of an
+    item that is still queued/processing is NOT a retry: status stays as it was and retried is false."""
+    from app.review import seed_cards_for
+    from app.synthesis import after_items_added
+
+    seen_before = bool(visible_ids(session, resolve_scope(session, user), [reel.id]))
+    new = add_to_vaults(session, reel, vault_ids, user.id)
+    if note:
+        set_note(session, reel, user.id, note, only_if_empty=True)
+    if new:
+        if not seen_before:
+            seed_cards_for(session, reel, user.id)
+        after_items_added(session, reel, new)
+    session.commit()
     previous = reel.status
     retried = previous == "failed"
     if retried:  # sharing it again means "try again"
         retry_reel(session, reel.id)
-    response.status_code = 200
-    return {"id": reel.id, "status": reel.status, "duplicate": True, "previous_status": previous, "retried": retried}
+    response.status_code = 200 if seen_before else 201
+    return {"id": reel.id, "status": reel.status, "duplicate": seen_before, "previous_status": previous,
+            "retried": retried, "vault_ids": _vault_ids_out(session, reel, user.id), "added_to": new}
 
 
 @router.post("", status_code=201)
-def share(body: ShareIn, response: Response, session: Session = Depends(get_session)):
+def share(body: ShareIn, response: Response, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """Save a link (or follow a creator by sharing their profile). `vaults`: ids or names of vaults the sharer can
+    add to (default: their personal vault)."""
     try:
         parsed = parse_source(body.text)
     except UnsupportedUrl as e:
@@ -78,11 +125,12 @@ def share(body: ShareIn, response: Response, session: Session = Depends(get_sess
     _check_source_enabled(parsed.kind)
     note = (body.note or "").strip() or None
     if parsed.kind == "creator":
-        return _follow_from_share(session, parsed, response)
+        return _follow_from_share(session, parsed, response, user)
+    vault_ids = resolve_vault_refs(session, user.id, body.vaults)
     if existing := _existing(session, parsed.key):
-        return _duplicate(session, existing, note, response)
-    return _created(session, Reel(kind=parsed.kind, source_key=parsed.key, url=parsed.url, note=note,
-                                  status="queued", current_step="fetch"))
+        return _duplicate(session, existing, note, response, user, vault_ids)
+    return _created(session, Reel(kind=parsed.kind, source_key=parsed.key, url=parsed.url,
+                                  status="queued", current_step="fetch"), user, vault_ids, note)
 
 
 def resolve_youtube_handle(url: str) -> str | None:
@@ -98,9 +146,9 @@ def resolve_youtube_handle(url: str) -> str | None:
         return None
 
 
-def _follow_from_share(session: Session, parsed, response: Response) -> dict:
+def _follow_from_share(session: Session, parsed, response: Response, user: User) -> dict:
     """Sharing a profile/channel means 'follow this creator'."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.models import Creator
 
@@ -113,7 +161,7 @@ def _follow_from_share(session: Session, parsed, response: Response) -> dict:
         c = Creator(platform=platform, handle=handle, profile_url=parsed.url)
         session.add(c)
     if not c.followed:
-        c.followed, c.followed_at = True, datetime.now(timezone.utc)
+        c.followed, c.followed_at, c.followed_by_id = True, datetime.now(timezone.utc), user.id
     if not c.profile_url:
         c.profile_url = parsed.url
     session.commit()
@@ -164,9 +212,13 @@ def _image_opens(path) -> bool:
 
 @router.post("/upload", status_code=201)
 async def upload(response: Response, file: UploadFile = File(...), note: str | None = Form(None),
+                 vaults: list[str] | None = Form(None), user: User = Depends(current_user),
                  session: Session = Depends(get_session)):
     """A screenshot/image, or a screen recording of something that couldn't be downloaded. The type comes from the
-    bytes (see `sniff`); anything else is refused with 415 before an item is made."""
+    bytes (see `sniff`); anything else is refused with 415 before an item is made. `vaults`: repeat the form field
+    (ids or names), or one comma-separated value; default the personal vault."""
+    refs = [v.strip() for x in (vaults or []) for v in str(x).split(",") if v.strip()]
+    vault_ids = resolve_vault_refs(session, user.id, refs)
     storage = Storage(get_settings().data_dir)
     first = await file.read(1024 * 1024)
     found = sniff(first)
@@ -195,24 +247,24 @@ async def upload(response: Response, file: UploadFile = File(...), note: str | N
         key = ("vid:" if is_video else "img:") + digest.hexdigest()
         note = (note or "").strip() or None
         if existing := _existing(session, key):
-            return _duplicate(session, existing, note, response)
+            return _duplicate(session, existing, note, response, user, vault_ids)
         link = None
         if note:
             try:
                 link = parse_source(note).url
             except UnsupportedUrl:
                 pass
-        reel = Reel(kind="video" if is_video else "image", source_key=key, url=link, note=note, status="queued",
+        reel = Reel(kind="video" if is_video else "image", source_key=key, url=link, status="queued",
                     current_step="fetch", source_title=(file.filename or None))
         session.add(reel)
-        session.flush()
+        add_to_vaults(session, reel, vault_ids, user.id)  # flushes: the id names the files' folder
         dest = storage.reel_dir(reel.id) / f"upload{ext}"
         shutil.move(tmp, dest)
         if is_video:
             reel.video_path = storage.relative(dest)
         else:
             reel.images = [storage.relative(dest)]
-        return _created(session, reel)
+        return _created(session, reel, user, vault_ids, note)
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -231,8 +283,10 @@ def list_reels(topic_id: int | None = None, status: str | None = None, kind: str
                creator_id: int | None = None, tag: str | None = None, technique: str | None = None,
                collection_id: int | None = None, from_: date | None = Query(None, alias="from"),
                to: date | None = None, cursor: str | None = None, limit: int = 50, offset: int = 0,
-               session: Session = Depends(get_session)):
-    q = select(Reel)
+               scope: str = "all", user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """The library, newest first. `scope`: all (every vault I'm in) | personal | vault:<id>."""
+    sc = resolve_scope(session, user, scope)
+    q = select(Reel).where(visible(sc))
     if topic_id is not None:
         q = q.where(Reel.topics.any(Topic.id == topic_id))
     if status:
@@ -264,19 +318,24 @@ def list_reels(topic_id: int | None = None, status: str | None = None, kind: str
                            .offset(0 if cursor else offset)).all()
     more = len(rows) > limit
     rows = rows[:limit]
-    return {"items": [reel_card(r) for r in rows], "total": total,
+    return {"items": [reel_card(r, user.id) for r in rows], "total": total,
             "next_cursor": _encode_cursor(rows[-1]) if more and rows else None}
 
 
 @router.get("/{reel_id}/related")
-def related(reel_id: int, limit: int = 5, session: Session = Depends(get_session)):
-    """Nearest other items by their summary embedding (no AI call)."""
+def related(reel_id: int, limit: int = 5, scope: str = "all", user: User = Depends(current_user),
+            session: Session = Depends(get_session)):
+    """Nearest other items (that the user can see, in `scope`) by their summary embedding (no AI call)."""
+    sc = resolve_scope(session, user, scope)
+    get_visible_reel(session, resolve_scope(session, user), reel_id)
     rows = session.execute(text("""
         WITH me AS (SELECT embedding FROM chunks WHERE reel_id = :id AND kind = 'summary' LIMIT 1)
         SELECT c.reel_id, min(c.embedding <=> (SELECT embedding FROM me)) AS d
         FROM chunks c JOIN reels r ON r.id = c.reel_id AND r.status = 'ready'
         WHERE c.reel_id <> :id AND c.kind IN ('summary', 'insight') AND (SELECT embedding FROM me) IS NOT NULL
-        GROUP BY c.reel_id ORDER BY d LIMIT :lim"""), {"id": reel_id, "lim": max(1, min(limit, 20))}).all()
+          AND """ + visible_sql("r") + """
+        GROUP BY c.reel_id ORDER BY d LIMIT :lim"""),
+        {"id": reel_id, "lim": max(1, min(limit, 20)), **visible_params(sc)}).all()
     rows = [r for r in rows if r.d <= get_settings().related_max_distance]
     ids = [x.reel_id for x in rows]
     reels = {r.id: r for r in session.scalars(select(Reel).where(Reel.id.in_(ids)))}
@@ -284,32 +343,31 @@ def related(reel_id: int, limit: int = 5, session: Session = Depends(get_session
     for link in session.scalars(select(ReelLink).where(
             ((ReelLink.reel_id == reel_id) & ReelLink.other_id.in_(ids)) | ((ReelLink.other_id == reel_id) & ReelLink.reel_id.in_(ids)))):
         reasons[link.other_id if link.reel_id == reel_id else link.reel_id] = link.reason
-    return {"items": [reel_card(reels[i]) | {"link_reason": reasons.get(i)} for i in ids if i in reels]}
+    return {"items": [reel_card(reels[i], user.id) | {"link_reason": reasons.get(i)} for i in ids if i in reels]}
 
 
 @router.post("/reprocess-all")
-def reprocess(from_step: str = "understand", session: Session = Depends(get_session)):
+def reprocess(from_step: str = "understand", owner: User = Depends(require_owner),
+              session: Session = Depends(get_session)):
+    """Re-run the pipeline over the whole server (instance owner only)."""
     try:
         return {"queued": reprocess_all(session, from_step)}
     except ValueError:
         raise HTTPException(status_code=422, detail="Unknown step")
 
 
-def _detail(session: Session, reel: Reel) -> dict:
+def _detail(session: Session, reel: Reel, user: User) -> dict:
     # creator_id lets the item page link @handle to the creator page.
-    return reel_detail(session, reel) | {"creator_id": reel.creator_id}
+    return reel_detail(session, reel, user.id) | {"creator_id": reel.creator_id}
 
 
-def _get(session: Session, reel_id: int) -> Reel:
-    reel = session.get(Reel, reel_id)
-    if reel is None:
-        raise HTTPException(status_code=404, detail="Reel not found")
-    return reel
+def _get(session: Session, user: User, reel_id: int) -> Reel:
+    return get_visible_reel(session, resolve_scope(session, user), reel_id)
 
 
 @router.get("/{reel_id}")
-def get_reel(reel_id: int, session: Session = Depends(get_session)):
-    return _detail(session, _get(session, reel_id))
+def get_reel(reel_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    return _detail(session, _get(session, user, reel_id), user)
 
 
 class ReelPatch(BaseModel):
@@ -319,43 +377,52 @@ class ReelPatch(BaseModel):
 
 
 @router.patch("/{reel_id}")
-def patch_reel(reel_id: int, body: ReelPatch, session: Session = Depends(get_session)):
-    reel = _get(session, reel_id)
+def patch_reel(reel_id: int, body: ReelPatch, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """`note` is the user's private note (anyone who can see the item); `tags` / `topic_ids` change the shared item
+    (an editor of a vault holding it)."""
+    reel = _get(session, user, reel_id)
+    if body.topic_ids is not None or body.tags is not None:
+        writable_reel(session, user.id, reel_id)
     if body.topic_ids is not None:
         old_topics = sorted(t.name for t in reel.topics)  # learning: record from→to
         reel.topics = list(session.scalars(select(Topic).where(Topic.id.in_(body.topic_ids))))
-        record(session, "topics_changed", reel_id=reel.id, **{"from": old_topics, "to": sorted(t.name for t in reel.topics)})
+        record(session, "topics_changed", user_id=user.id, reel_id=reel.id,
+               **{"from": old_topics, "to": sorted(t.name for t in reel.topics)})
         reel.topics_locked = True  # the owner chose these; reprocessing keeps them
     if body.tags is not None:
         reel.tags = [t.strip() for t in body.tags if t.strip()]
-    if body.note is not None and body.note != (reel.note or ""):
-        reel.note = body.note.strip() or None
-        if reel.note:  # learning signal
-            record(session, "note_added", reel_id=reel.id, text=reel.note)
+    if body.note is not None and set_note(session, reel, user.id, body.note.strip() or None):
+        if body.note.strip():  # learning signal
+            record(session, "note_added", user_id=user.id, reel_id=reel.id, text=body.note.strip())
         if reel.status == "ready":
             retry_reel(session, reel.id, from_step="index")
     session.commit()
-    return _detail(session, reel)
+    return _detail(session, reel, user)
 
 
 @router.post("/{reel_id}/retry")
-def retry(reel_id: int, session: Session = Depends(get_session)):
-    _get(session, reel_id)
+def retry(reel_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    writable_reel(session, user.id, reel_id)
     reel = retry_reel(session, reel_id)
-    return reel_card(reel)
+    return reel_card(reel, user.id)
 
 
 @router.delete("/{reel_id}", status_code=204)
-def delete_reel(reel_id: int, session: Session = Depends(get_session)):
-    """Delete an item and its files. Topic syntheses and weekly digests that cited it are re-written (queued) or,
-    with nothing left to write about, cleared — so no citation points at a missing item."""
-    from app.citations import after_reel_deleted, citing
-
-    reel = _get(session, reel_id)
-    topic_ids, weeks = citing(session, reel_id)
-    session.delete(reel)
-    session.flush()
-    after_reel_deleted(session, topic_ids, weeks)
+def delete_reel(reel_id: int, vault_id: int | None = None, user: User = Depends(current_user),
+                session: Session = Depends(get_session)):
+    """Remove the item from `vault_id`, or (without it) from every vault the user can edit that holds it. It is
+    deleted, with its files, only when no vault holds it any more. Topic syntheses and weekly digests of those vaults
+    that cited it are re-written (queued) or, with nothing left to write about, cleared."""
+    reel = _get(session, user, reel_id)
+    roles = memberships(session, user.id)
+    held = [vi.vault_id for vi in reel.vault_items if vi.vault_id in roles]
+    targets = [v for v in held if (vault_id is None or v == vault_id) and at_least(roles[v], "editor")]
+    if not targets:
+        if vault_id is not None and vault_id not in held:
+            raise HTTPException(status_code=404, detail="Item not found in this vault")
+        raise HTTPException(status_code=403, detail="You can only view this item")
+    deleted = remove_from_vaults(session, reel, targets)
     session.commit()
-    shutil.rmtree(Storage(get_settings().data_dir).root / "reels" / str(reel_id), ignore_errors=True)
+    if deleted:
+        discard_files(reel_id)
     return Response(status_code=204)

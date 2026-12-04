@@ -40,12 +40,13 @@ def test_detail(authed, db_session):
     assert authed.get("/api/reels/999999").status_code == 404
 
 
-def test_patch_topics_tags_note(authed, db_session):
+def test_patch_topics_tags_note(authed, db_session, owner_id):
+    d_user = owner_id
     r1, _, psy, hist = _seed(db_session)
     r = authed.patch(f"/api/reels/{r1.id}", json={"topic_ids": [hist.id], "tags": ["a"], "note": "n"})
     assert r.status_code == 200
     db_session.refresh(r1)
-    assert [t.name for t in r1.topics] == ["History"] and r1.tags == ["a"] and r1.note == "n"
+    assert [t.name for t in r1.topics] == ["History"] and r1.tags == ["a"] and r1.note_of(d_user) == "n"
     assert r1.current_step == "index" and r1.status == "queued"  # note change re-indexes
 
 

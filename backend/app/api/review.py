@@ -6,9 +6,10 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.auth import require_auth
+from app.auth import current_user, require_auth
 from app.db import get_session
-from app.models import Event, Insight, Reel, ReviewCard
+from app.models import Event, Insight, Reel, ReviewCard, User
+from app.vaults import resolve_scope, visible
 from app.learning import record  # self-learning signals
 from app.review import _local_midnight, due_today, ensure_card, preview, schedule
 
@@ -28,17 +29,19 @@ def _card_out(c: ReviewCard) -> dict:
 
 
 @router.get("/review/today")
-def today(limit: int | None = None, session: Session = Depends(get_session)):
+def today(limit: int | None = None, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """Today's Recall for the signed-in user (cards and schedules are personal)."""
     from app.review import daily_limit
 
     limit = daily_limit() if limit is None else max(1, min(limit, 100))
-    cards = due_today(session, limit)
+    cards = due_today(session, user.id, limit)
     midnight = _local_midnight()
     reviewed = session.scalar(select(func.count()).select_from(ReviewCard)
-                              .where(ReviewCard.last_reviewed_at >= midnight)) or 0
+                              .where(ReviewCard.user_id == user.id, ReviewCard.last_reviewed_at >= midnight)) or 0
     # Earliest card due after today's batch, for the "next recall" line on the finish screen.
     active = (select(func.min(ReviewCard.due_at)).join(Insight).join(Reel)
-              .where(ReviewCard.suspended.is_(False), Reel.status == "ready", Insight.question.is_not(None),
+              .where(ReviewCard.user_id == user.id, ReviewCard.suspended.is_(False), Reel.status == "ready",
+                     Insight.question.is_not(None), visible(resolve_scope(session, user)),
                      ReviewCard.id.not_in([c.id for c in cards] or [-1])))
     next_due = session.scalar(active)
     if next_due is not None:
@@ -54,13 +57,14 @@ class Grade(BaseModel):
 
 
 @router.post("/review/{card_id}")
-def grade(card_id: int, body: Grade, session: Session = Depends(get_session)):
+def grade(card_id: int, body: Grade, user: User = Depends(current_user), session: Session = Depends(get_session)):
     card = session.get(ReviewCard, card_id, with_for_update=True)  # two taps at once: the second waits, then no-ops
-    if card is None:
+    if card is None or card.user_id != user.id:
         raise HTTPException(status_code=404, detail="Card not found")
     last = card.last_reviewed_at
     if last is not None and datetime.now(timezone.utc) - _aware(last) < REGRADE_GUARD:
-        prev = session.scalar(select(Event).where(Event.kind == "recall_grade", Event.insight_id == card.insight_id)
+        prev = session.scalar(select(Event).where(Event.kind == "recall_grade", Event.insight_id == card.insight_id,
+                                                  Event.user_id == user.id)
                               .order_by(Event.id.desc()).limit(1))
         if prev is None or prev.data.get("grade") == body.grade or not prev.data.get("before"):
             # A double tap or a client retry of a grade that already landed: keep the schedule it set.
@@ -70,7 +74,7 @@ def grade(card_id: int, body: Grade, session: Session = Depends(get_session)):
         session.delete(prev)
     before = _snapshot(card)
     schedule(card, body.grade)
-    record(session, "recall_grade", reel_id=card.insight.reel_id, insight_id=card.insight_id, grade=body.grade, reps=card.reps,
+    record(session, "recall_grade", user_id=user.id, reel_id=card.insight.reel_id, insight_id=card.insight_id, grade=body.grade, reps=card.reps,
            before=before)
     session.commit()
     return {"id": card.id, "due_at": card.due_at.isoformat(), "interval_days": card.interval_days, "duplicate": False}
@@ -85,19 +89,29 @@ class Toggle(BaseModel):
 
 
 @router.post("/insights/{insight_id}/recall")
-def toggle_recall(insight_id: int, body: Toggle, session: Session = Depends(get_session)):
-    ins = session.get(Insight, insight_id)
-    if ins is None:
-        raise HTTPException(status_code=404, detail="Insight not found")
+def toggle_recall(insight_id: int, body: Toggle, user: User = Depends(current_user),
+                  session: Session = Depends(get_session)):
+    """Star / unstar a key point: adds it to (or pauses it in) the signed-in user's own Recall."""
+    ins = visible_insight(session, user, insight_id)
+    card = ins.card_of(user.id)
     if body.on:
         if not ins.question:
             ins.question, ins.answer = "What do you remember about this?", ins.text
-        ensure_card(ins)
-    elif ins.card is not None:
-        ins.card.suspended = True
-    record(session, "recall_on" if body.on else "recall_off", reel_id=ins.reel_id, insight_id=ins.id, text=ins.text)
+        card = ensure_card(ins, user.id)
+    elif card is not None:
+        card.suspended = True
+    record(session, "recall_on" if body.on else "recall_off", user_id=user.id, reel_id=ins.reel_id, insight_id=ins.id,
+           text=ins.text)
     session.commit()
-    return {"id": ins.id, "in_recall": bool(ins.card and not ins.card.suspended)}
+    return {"id": ins.id, "in_recall": bool(card and not card.suspended)}
+
+
+def visible_insight(session: Session, user: User, insight_id: int) -> Insight:
+    """The key point, if its item is visible to the user (else 404)."""
+    ins = session.scalar(select(Insight).join(Reel).where(Insight.id == insight_id, visible(resolve_scope(session, user))))
+    if ins is None:
+        raise HTTPException(status_code=404, detail="Insight not found")
+    return ins
 
 
 _SNAP = ("due_at", "interval_days", "ease", "reps", "lapses", "last_reviewed_at", "stability", "difficulty", "state", "step")

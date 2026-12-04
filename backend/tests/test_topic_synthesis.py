@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
 from app import jobs
-from app.models import Insight, Job, Reel, Topic
+from app.models import Insight, Job, Reel, Topic, TopicSynthesis
 from app.synthesis import maybe_enqueue_synthesis, synthesize_topic
 
 
@@ -23,43 +23,48 @@ def _topic_with_items(db, n):
     return t
 
 
-def test_synthesize_topic_stores_markdown_and_citations(db_session):
+def test_synthesize_topic_stores_markdown_and_citations(db_session, owner_vault):
     t = _topic_with_items(db_session, 3)
     fs = FakeSynth()
-    synthesize_topic(db_session, t.id, fs)
-    assert t.synthesis.startswith("- Losses") and t.synthesis_item_count == 3 and t.synthesis_at
+    synthesize_topic(db_session, t.id, fs)  # no vault: the owner's personal vault
+    ts = db_session.get(TopicSynthesis, (t.id, owner_vault))
+    assert ts.markdown.startswith("- Losses") and ts.item_count == 3 and ts.built_at
     topic_name, sources = fs.calls[0]
     assert topic_name == "Behavioral Economics" and len(sources) == 3 and "insight 0" in sources[0].text
-    assert [c["n"] for c in t.synthesis_citations] == [1, 2, 3]
+    assert [c["n"] for c in ts.citations] == [1, 2, 3]
 
 
-def test_enqueue_when_enough_new_items(db_session):
+def test_enqueue_when_enough_new_items(db_session, owner_vault):
     t = _topic_with_items(db_session, 1)
     assert maybe_enqueue_synthesis(db_session, t) is False  # too few items
     _topic_with_items_more = [Reel(source_key=f"m{i}", url="u", status="ready", topics=[t]) for i in range(2)]
     db_session.add_all(_topic_with_items_more); db_session.flush()
     assert maybe_enqueue_synthesis(db_session, t) is True
     assert maybe_enqueue_synthesis(db_session, t) is True  # dedupes to the same pending job
-    assert len(db_session.scalars(select(Job).where(Job.kind == f"synthesize_topic:{t.id}")).all()) == 1
+    assert len(db_session.scalars(select(Job).where(Job.kind == f"synthesize_topic:{t.id}@{owner_vault}")).all()) == 1
 
 
-def test_topic_api_returns_synthesis_and_refresh_enqueues(authed, db_session):
+def test_topic_api_returns_synthesis_and_refresh_enqueues(authed, db_session, owner_vault):
     t = _topic_with_items(db_session, 2)
-    t.synthesis, t.synthesis_citations, t.synthesis_item_count = "- x [1]", [{"n": 1, "reel_id": 1, "title": "T"}], 2
+    db_session.add(TopicSynthesis(topic_id=t.id, vault_id=owner_vault, markdown="- x [1]",
+                                  citations=[{"n": 1, "reel_id": 1, "title": "T"}], item_count=2))
     db_session.flush()
     body = authed.get(f"/api/topics/{t.id}").json()
     assert body["synthesis"] == "- x [1]" and body["new_since_synthesis"] == 0 and body["count"] == 2
     assert authed.post(f"/api/topics/{t.id}/synthesize").status_code == 202
-    assert db_session.scalar(select(Job).where(Job.kind == f"synthesize_topic:{t.id}")) is not None
+    assert db_session.scalar(select(Job).where(Job.kind == f"synthesize_topic:{t.id}@{owner_vault}")) is not None
 
 
-def test_worker_handles_synthesis_job(db_session, tmp_path):
+def test_worker_handles_synthesis_job(db_session, tmp_path, owner_vault):
     from app.pipeline.steps import handle_job
     from tests.fakes import make_deps
 
     t = _topic_with_items(db_session, 3)
-    job = jobs.enqueue(db_session, None, kind=f"synthesize_topic:{t.id}")
+    job = jobs.enqueue(db_session, None, kind=f"synthesize_topic:{t.id}@{owner_vault}")
     deps = make_deps(tmp_path)
     deps.synthesizer = FakeSynth()
     handle_job(db_session, job, deps)
-    assert t.synthesis
+    assert db_session.get(TopicSynthesis, (t.id, owner_vault)).markdown
+    legacy = jobs.enqueue(db_session, None, kind=f"synthesize_topic:{t.id}")  # queued before vaults: personal
+    handle_job(db_session, legacy, deps)
+    assert len(deps.synthesizer.calls) == 2

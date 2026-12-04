@@ -25,7 +25,7 @@ from functools import lru_cache
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.config import StepConfigBase
 
@@ -124,6 +124,8 @@ class MediaStep(Step):
 class VisualOptions(StepOptions):
     max_keyframes: int = Field(10, ge=1, le=40, description="Most frames (or attached images) kept per save and shown to the AI.")
     ocr_languages: list[str] = Field(["en", "hi"], min_length=1, description="EasyOCR language codes for on-screen text (Latin text is read by RapidOCR either way).")
+    device: Literal["auto", "cpu", "cuda", "mps"] = Field(
+        "auto", description="Where shot detection (TransNetV2) and EasyOCR run: auto = NVIDIA GPU, else Apple GPU, else CPU.")
 
 
 class VisualStep(Step):
@@ -137,6 +139,7 @@ class VisualStep(Step):
         from app.pipeline.visual import visual_step
 
         _set_ocr_languages(ctx.deps.ocr, ctx.options.ocr_languages)
+        _set_torch_device(ctx.deps, getattr(ctx.options, "device", "auto"))
         frames = getattr(ctx.deps, "max_keyframes", None) or ctx.options.max_keyframes
         visual_step(ctx.session, ctx.item, ctx.storage, ctx.deps.shots, ctx.deps.ocr, frames, _long_video_s(ctx))
 
@@ -150,14 +153,56 @@ def _set_ocr_languages(ocr: Any, languages: list[str]) -> None:
             engine.languages = list(languages)
 
 
+def _set_torch_device(deps: Any, device: str) -> None:
+    """Point the PyTorch-based visual models at the configured device (None = auto)."""
+    from app.pipeline.visual import EasyOcrEngine, TransNetShotDetector
+
+    ocr = getattr(deps, "ocr", None)
+    for engine in (getattr(deps, "shots", None), ocr, getattr(ocr, "easy", None)):
+        if isinstance(engine, (TransNetShotDetector, EasyOcrEngine)):
+            engine.device = None if device == "auto" else device
+
+
+def _engine_enum(schema: dict) -> None:
+    from app.pipeline.transcribers import engine_names
+
+    schema["enum"] = engine_names()
+
+
 class TranscribeOptions(StepOptions):
-    model: str = Field("mlx-community/whisper-large-v3-turbo", description="Whisper model (Hugging Face repo) for speech-to-text (WHISPER_MODEL).")
+    engine: str = Field("auto", json_schema_extra=_engine_enum,
+                        description="Speech-to-text engine: auto (MLX Whisper on Apple Silicon, faster-whisper elsewhere), "
+                                    "mlx-whisper, faster-whisper, api (a transcription service), or an installed plugin.")
+    model: str = Field("large-v3-turbo", description="Whisper model for the local engines (WHISPER_MODEL): a size (tiny, base, small, "
+                                                      "medium, large-v3, large-v3-turbo) or a Hugging Face repo for that engine.")
     language: str | None = Field(None, description="Force a spoken language (ISO code, e.g. \"en\", \"hi\"). Empty = detect it per save.")
+    device: Literal["auto", "cpu", "cuda", "mps"] = Field(
+        "auto", description="Where vocal separation (Demucs) and faster-whisper run: auto = NVIDIA GPU, else Apple GPU, else CPU. "
+                            "MLX Whisper always uses the Apple GPU; faster-whisper treats mps as cpu.")
+    compute_type: str = Field("auto", description="faster-whisper precision: auto (float16 on a GPU, int8 on the CPU), or a CTranslate2 "
+                                                  "type such as int8_float16 or float32.")
+    beam_size: int = Field(5, ge=1, le=10, description="faster-whisper beam size: 1 is fastest (greedy), 5 is more accurate.")
+    separate_vocals: bool = Field(True, description="Remove music before transcribing (Demucs). Off is much faster on a CPU, "
+                                                    "but music under speech then reaches Whisper.")
+    api_model: str = Field("openai/whisper-1", description="engine: api — the LiteLLM transcription model, e.g. openai/whisper-1, "
+                                                          "groq/whisper-large-v3-turbo. Keys come from the environment (OPENAI_API_KEY, GROQ_API_KEY, …).")
+    api_base: str | None = Field(None, description="engine: api — a custom OpenAI-compatible endpoint (e.g. a self-hosted Whisper server).")
+    api_timeout_s: int = Field(300, ge=10, le=3600, description="engine: api — seconds before one transcription request is abandoned.")
+
+    @field_validator("engine")
+    @classmethod
+    def _known_engine(cls, v: str) -> str:
+        from app.pipeline.transcribers import engine_names
+
+        names = engine_names()
+        if v not in names:
+            raise ValueError(f"unknown engine {v!r} (known: {', '.join(names)})")
+        return v
 
 
 class TranscribeStep(Step):
     name, label, order, builtin = "transcribe", "Transcribing", 40, True
-    description = "Speech to text (vocals only, speech regions only) with Whisper."
+    description = "Speech to text (vocals only, speech regions only) with Whisper: MLX, faster-whisper or a service."
     doing = "transcribing its audio"
     failure = "Couldn't transcribe this item's audio. Tap Retry."
     Options = TranscribeOptions
@@ -166,10 +211,13 @@ class TranscribeStep(Step):
         from app.pipeline.transcribe import transcribe_step
 
         t = ctx.deps.transcriber
-        if hasattr(t, "model") and isinstance(t.model, str):
-            t.model = ctx.options.model
-        if hasattr(t, "language"):
-            t.language = ctx.options.language
+        if callable(getattr(t, "configure", None)):  # app.pipeline.transcribers.ConfiguredTranscriber (the worker's)
+            t.configure(ctx.options)
+        else:  # a transcriber object handed in directly (tests, older plugins)
+            if hasattr(t, "model") and isinstance(t.model, str):
+                t.model = ctx.options.model
+            if hasattr(t, "language"):
+                t.language = ctx.options.language
         transcribe_step(ctx.session, ctx.item, ctx.storage, t)
 
 
@@ -393,6 +441,9 @@ def describe_steps(settings: "Settings") -> list[dict]:
 def cache_clear() -> None:
     plugin_steps.cache_clear()
     _all_steps_cached.cache_clear()
+    from app.pipeline.transcribers import cache_clear as engines_cache_clear
+
+    engines_cache_clear()
     from app.config import _schema_model_cached
 
     _schema_model_cached.cache_clear()

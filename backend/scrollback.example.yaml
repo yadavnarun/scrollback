@@ -50,10 +50,21 @@ pipeline:
       enabled: true
       max_keyframes: 10          # most frames / attached images kept per save and shown to the AI (MAX_KEYFRAMES)
       ocr_languages: [en, hi]    # EasyOCR languages (OCR_LANGUAGES); Latin text is read by RapidOCR either way
+      device: auto               # where shot detection + EasyOCR run: auto (NVIDIA GPU > Apple GPU > CPU) | cpu | cuda | mps
     transcribe:        # speech to text with Whisper (vocals only, speech regions only)
       enabled: true
-      model: mlx-community/whisper-large-v3-turbo   # WHISPER_MODEL
+      # auto = MLX Whisper on an Apple Silicon Mac, faster-whisper everywhere else (Linux, Docker, NVIDIA GPUs);
+      # or mlx-whisper | faster-whisper | api (a transcription service, below) | an installed engine plugin
+      engine: auto
+      model: large-v3-turbo      # tiny | base | small | medium | large-v3 | large-v3-turbo, or a model repo (WHISPER_MODEL)
       language: null             # force a spoken language ("en", "hi", …); null = detect per save
+      device: auto               # where Demucs + faster-whisper run: auto | cpu | cuda | mps (MLX always uses the Apple GPU)
+      compute_type: auto         # faster-whisper: auto (float16 on a GPU, int8 on the CPU) | int8_float16 | float32 | …
+      beam_size: 5               # faster-whisper: 1 = fastest (greedy), 5 = more accurate
+      separate_vocals: true      # remove music first (Demucs); false is much faster on a CPU
+      api_model: openai/whisper-1   # engine: api — LiteLLM model, e.g. groq/whisper-large-v3-turbo (key: GROQ_API_KEY, …)
+      api_base: null             # engine: api — an OpenAI-compatible endpoint, e.g. a self-hosted Whisper server
+      api_timeout_s: 300
     craft:             # videos: how it was made (editing, transitions, effects) and how to recreate it
       enabled: true
     understand:        # the AI writes title, summary, key points, Recall questions, topics and tags
@@ -94,6 +105,12 @@ search:
   rerank_min_score: -7.0     # relevance floor for meaning-only matches (cross-encoder score) …
   rerank_relative_gap: 3.0   # … and no more than this below the best meaning-only match …
   rerank_keyword_floor: -3.0 # … and at least this when the query also matched saves by keyword
+
+# Members (people you invite to this server) — see docs/design/vaults.md.
+members:
+  invite_expiry_hours: 72    # how long an invite link works; each link works once
+  device_link_minutes: 15    # how long a "Sign in another device" link works
+  max_failed_logins: 10      # failed sign-ins / invite redemptions allowed per address per 10 minutes
 
 # Kinds of saves Scrollback accepts. A turned-off kind is refused when shared (existing saves stay).
 sources:

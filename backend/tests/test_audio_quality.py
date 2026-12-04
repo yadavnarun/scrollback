@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from app.pipeline.transcribe import (AudioCleaner, Transcript, clean_segments, merge_regions,
-                                     MlxWhisperTranscriber)
+                                     MlxWhisperTranscriber, SpeechRegionTranscriber)
 
 
 def test_merge_regions_pads_and_joins_close_gaps():
@@ -34,15 +34,25 @@ class FakeCleaner:
         return np.zeros(16000 * 10, dtype=np.float32), self.regions
 
 
-def test_music_only_gives_empty_transcript_without_whisper(monkeypatch, tmp_path):
-    import mlx_whisper
-    called = []
-    monkeypatch.setattr(mlx_whisper, "transcribe", lambda *a, **k: called.append(1) or {"text": "x", "segments": []})
-    t = MlxWhisperTranscriber("m", cleaner=FakeCleaner([(1.0, 1.4)])).transcribe(tmp_path / "a.wav")
+class StubEngine(SpeechRegionTranscriber):
+    """Any engine: the shared region / hallucination logic lives in SpeechRegionTranscriber."""
+    def __init__(self, segments, language="en", cleaner=None):
+        super().__init__(cleaner)
+        self.segments, self.lang, self.calls = segments, language, []
+
+    def _recognise(self, audio, clips):
+        self.calls.append(clips)
+        return self.segments, self.lang
+
+
+def test_music_only_gives_empty_transcript_without_whisper(tmp_path):
+    engine = StubEngine([{"start": 0, "end": 1, "text": "x"}], cleaner=FakeCleaner([(1.0, 1.4)]))
+    t = engine.transcribe(tmp_path / "a.wav")
     assert t == Transcript(text="", language=None, text_en="", segments=[], speech_seconds=pytest.approx(0.4))
-    assert called == []
+    assert engine.calls == []
 
 
+@pytest.mark.mlx
 def test_speech_transcribed_only_in_regions_with_segments(monkeypatch, tmp_path):
     import mlx_whisper
     seen = {}
@@ -59,22 +69,16 @@ def test_speech_transcribed_only_in_regions_with_segments(monkeypatch, tmp_path)
     assert "hallucination_silence_threshold" not in seen  # it drops real speech at the start of clips
 
 
-def test_stock_phrase_from_short_vocals_is_dropped(monkeypatch, tmp_path):
-    import mlx_whisper
-
-    monkeypatch.setattr(mlx_whisper, "transcribe", lambda *a, **k: {"text": " Thank you.", "language": "en",
-        "segments": [{"start": 3.0, "end": 4.5, "text": " Thank you.", "avg_logprob": -0.5, "no_speech_prob": 0.2}]})
-    t = MlxWhisperTranscriber("m", cleaner=FakeCleaner([(3.0, 4.7)])).transcribe(tmp_path / "a.wav")
+def test_stock_phrase_from_short_vocals_is_dropped(tmp_path):
+    segs = [{"start": 3.0, "end": 4.5, "text": " Thank you.", "avg_logprob": -0.5, "no_speech_prob": 0.2}]
+    t = StubEngine(segs, cleaner=FakeCleaner([(3.0, 4.7)])).transcribe(tmp_path / "a.wav")
     assert t.text == "" and t.segments == [] and t.language is None
 
 
-def test_stock_phrase_kept_inside_real_speech(monkeypatch, tmp_path):
-    import mlx_whisper
-
+def test_stock_phrase_kept_inside_real_speech(tmp_path):
     segs = [{"start": 0, "end": 5, "text": " Today we talk about hooks and retention.", "avg_logprob": -0.2, "no_speech_prob": 0.01},
             {"start": 5, "end": 6, "text": " Thank you.", "avg_logprob": -0.2, "no_speech_prob": 0.01}]
-    monkeypatch.setattr(mlx_whisper, "transcribe", lambda *a, **k: {"text": "x", "language": "en", "segments": segs})
-    t = MlxWhisperTranscriber("m", cleaner=FakeCleaner([(0.0, 6.0)])).transcribe(tmp_path / "a.wav")
+    t = StubEngine(segs, cleaner=FakeCleaner([(0.0, 6.0)])).transcribe(tmp_path / "a.wav")
     assert t.text.endswith("Thank you.")
 
 

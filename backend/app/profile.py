@@ -1,4 +1,7 @@
-"""The owner profile: what Scrollback has learned about its owner from the library and from behaviour.
+"""User profiles: what Scrollback has learned about each user from their library and their behaviour.
+
+One profile per user (`profile.user_id`); every function takes `user_id` (None = the instance owner, as before
+members existed). The evidence is the user's own: items they can see, their signals, their collections.
 
 `build_profile` summarises library counts + behaviour signals into a short Markdown profile and a compact
 `prompt_context` (≤ 900 chars) that the understand and Ask prompts use as background on who the owner is.
@@ -31,15 +34,29 @@ JOB_CONDENSE = "build_profile:condense"
 
 # ---------- reading the profile ----------
 
-def get_profile(session: Session) -> Profile | None:
-    return session.get(Profile, 1)
+def _uid(session: Session, user_id: int | None) -> int | None:
+    if user_id is not None:
+        return user_id
+    from app.vaults import instance_owner_id
+
+    return instance_owner_id(session)
 
 
-def owner_context(session: Session) -> str:
-    """Background on the owner for prompts; a neutral line when nothing is known. Never raises."""
+def profile_kind(user_id: int | None, condense: bool = False) -> str:
+    """The job kind that (re)builds this user's profile."""
+    return (JOB_CONDENSE if condense else JOB_BUILD) + (f"@{user_id}" if user_id is not None else "")
+
+
+def get_profile(session: Session, user_id: int | None = None) -> Profile | None:
+    uid = _uid(session, user_id)
+    return session.get(Profile, uid) if uid is not None else None
+
+
+def owner_context(session: Session, user_id: int | None = None) -> str:
+    """Background on the user for prompts; a neutral line when nothing is known. Never raises."""
     try:
         with session.begin_nested():  # a failure here must not abort the caller's transaction
-            p = session.get(Profile, 1)
+            p = get_profile(session, user_id)
             text = (p.prompt_context or "").strip() if p else ""
     except Exception:  # noqa: BLE001
         log.exception("couldn't read the owner profile")
@@ -58,24 +75,32 @@ def _title(r: Reel) -> str:
     return (r.title or r.source_title or f"item {r.id}")[:120]
 
 
-def gather_inputs(session: Session, now: datetime | None = None) -> dict:
-    """Everything the profile writer sees: library shape + what the owner did. Plain data, small."""
+def gather_inputs(session: Session, now: datetime | None = None, user_id: int | None = None) -> dict:
+    """Everything the profile writer sees: the user's library shape + what they did. Plain data, small."""
+    from app.vaults import resolve_scope, visible
+
     now = now or datetime.now(timezone.utc)
-    ready = select(Reel.id).where(Reel.status == "ready")
+    uid = _uid(session, user_id)
+    mine = visible(resolve_scope(session, uid))
+    ready = select(Reel.id).where(Reel.status == "ready", mine)
     total = session.scalar(select(func.count()).select_from(ready.subquery())) or 0
-    kinds = dict(session.execute(select(Reel.kind, func.count()).where(Reel.status == "ready").group_by(Reel.kind)).all())
+    kinds = dict(session.execute(select(Reel.kind, func.count()).where(Reel.status == "ready", mine)
+                                 .group_by(Reel.kind)).all())
     topics = session.execute(select(Topic.name, func.count(reel_topics.c.reel_id)).join(reel_topics)
+                             .join(Reel, Reel.id == reel_topics.c.reel_id).where(mine)
                              .group_by(Topic.id).order_by(func.count(reel_topics.c.reel_id).desc()).limit(15)).all()
-    tag_rows = session.execute(select(func.unnest(Reel.tags).label("t")).where(Reel.status == "ready")).scalars().all()
+    tag_rows = session.execute(select(func.unnest(Reel.tags).label("t")).where(Reel.status == "ready", mine)
+                               ).scalars().all()
     tags = Counter(t for t in tag_rows if t).most_common(25)
     colls = session.execute(select(Collection.name, func.count(ReelCollection.reel_id))
                             .outerjoin(ReelCollection, (ReelCollection.collection_id == Collection.id)
                                        & (ReelCollection.source == "user"))
+                            .where(Collection.user_id == uid)
                             .group_by(Collection.id).order_by(Collection.position)).all()
-    recent_titles = session.scalars(select(Reel.title).where(Reel.status == "ready", Reel.title.is_not(None))
+    recent_titles = session.scalars(select(Reel.title).where(Reel.status == "ready", Reel.title.is_not(None), mine)
                                     .order_by(Reel.created_at.desc()).limit(12)).all()
 
-    events = session.scalars(select(Event).where(Event.created_at >= now - timedelta(days=180))
+    events = session.scalars(select(Event).where(Event.user_id == uid, Event.created_at >= now - timedelta(days=180))
                              .order_by(Event.created_at.desc()).limit(3000)).all()
     score: dict[int, float] = defaultdict(float)
     why: dict[int, Counter] = defaultdict(Counter)
@@ -114,12 +139,12 @@ def gather_inputs(session: Session, now: datetime | None = None) -> dict:
             if d.get("dropped") and len(corrections) < 15:
                 corrections.append(f"rejected collection suggestion {d['dropped']} (kept {d.get('to')})")
     # Points marked not useful that are still on the item (feedback column) — covers anything older than the window.
-    for t in session.scalars(select(Insight.text).where(Insight.feedback == "not_useful").limit(40)):
+    for t in session.scalars(select(Insight.text).join(Reel).where(Insight.feedback == "not_useful", mine).limit(40)):
         if t[:200] not in skipped and len(skipped) < 20:
             skipped.append(t[:200])
 
     top_ids = [rid for rid, s in sorted(score.items(), key=lambda kv: -kv[1]) if s > 0][:15]
-    reels = {r.id: r for r in session.scalars(select(Reel).where(Reel.id.in_(top_ids or [-1])))}
+    reels = {r.id: r for r in session.scalars(select(Reel).where(Reel.id.in_(top_ids or [-1]), mine))}
     engaged = []
     for rid in top_ids:
         if rid in reels:
@@ -211,42 +236,49 @@ def clip_context(text: str, limit: int = MAX_CONTEXT) -> str:
     return cut[:end + 1] if end > limit * 0.5 else cut[:limit - 1].rstrip() + "…"
 
 
-def _row(session: Session) -> Profile:
-    p = session.get(Profile, 1)
+def _row(session: Session, user_id: int | None = None) -> Profile:
+    uid = _uid(session, user_id)
+    p = session.get(Profile, uid)
     if p is None:
-        p = Profile(id=1)
+        p = Profile(user_id=uid)
         session.add(p)
         session.flush()
     return p
 
 
-def _counts(session: Session) -> tuple[int, int]:
-    signals = session.scalar(select(func.count()).select_from(Event)) or 0
-    items = session.scalar(select(func.count()).select_from(Reel).where(Reel.status == "ready")) or 0
+def _counts(session: Session, user_id: int | None = None) -> tuple[int, int]:
+    from app.vaults import resolve_scope, visible
+
+    uid = _uid(session, user_id)
+    signals = session.scalar(select(func.count()).select_from(Event).where(Event.user_id == uid)) or 0
+    items = session.scalar(select(func.count()).select_from(Reel).where(
+        Reel.status == "ready", visible(resolve_scope(session, uid)))) or 0
     return signals, items
 
 
-def build_profile(session: Session, writer: ProfileWriter, now: datetime | None = None) -> Profile:
-    """(Re)learn the profile. Updates the learned text; the owner's edit, if any, keeps driving prompts."""
+def build_profile(session: Session, writer: ProfileWriter, now: datetime | None = None,
+                  user_id: int | None = None) -> Profile:
+    """(Re)learn the user's profile. Updates the learned text; their own edit, if any, keeps driving prompts."""
     now = now or datetime.now(timezone.utc)
-    evidence = render_inputs(gather_inputs(session, now))
+    uid = _uid(session, user_id)
+    evidence = render_inputs(gather_inputs(session, now, uid))
     out = writer.write(evidence)
     markdown = str(out.get("markdown") or "").strip()
     context = clip_context(str(out.get("prompt_context") or "")) or clip_context(markdown)
     if not markdown:
         raise ValueError("profile writer returned an empty profile")
-    p = _row(session)
+    p = _row(session, uid)
     p.markdown, p.learned_context = markdown[:8000], context
     if not p.owner_edited_markdown:
         p.prompt_context = context
     p.built_at = now
-    p.signals_count, p.items_count = _counts(session)
+    p.signals_count, p.items_count = _counts(session, uid)
     session.flush()
     return p
 
 
-def condense_owner_edit(session: Session, writer: ProfileWriter) -> Profile | None:
-    p = get_profile(session)
+def condense_owner_edit(session: Session, writer: ProfileWriter, user_id: int | None = None) -> Profile | None:
+    p = get_profile(session, user_id)
     if p is None or not p.owner_edited_markdown:
         return p
     p.prompt_context = clip_context(writer.condense(p.owner_edited_markdown)) or clip_context(p.owner_edited_markdown)
@@ -254,14 +286,16 @@ def condense_owner_edit(session: Session, writer: ProfileWriter) -> Profile | No
     return p
 
 
-def set_owner_edit(session: Session, markdown: str | None, now: datetime | None = None) -> Profile:
-    """Owner edit (or reset when empty). The quick local condense applies immediately; a fast-model pass refines it."""
-    p = _row(session)
+def set_owner_edit(session: Session, markdown: str | None, now: datetime | None = None,
+                   user_id: int | None = None) -> Profile:
+    """The user's own edit (or reset when empty). The quick local condense applies immediately; a fast-model pass
+    refines it."""
+    p = _row(session, user_id)
     md = (markdown or "").strip()
     if md:
         p.owner_edited_markdown, p.edited_at = md[:8000], now or datetime.now(timezone.utc)
         p.prompt_context = clip_context(md)
-        jobs.enqueue(session, None, kind=JOB_CONDENSE)
+        jobs.enqueue(session, None, kind=profile_kind(p.user_id, condense=True))
     else:
         p.owner_edited_markdown, p.edited_at = None, None
         p.prompt_context = p.learned_context or ""
@@ -270,22 +304,25 @@ def set_owner_edit(session: Session, markdown: str | None, now: datetime | None 
 
 
 def run_profile_job(session: Session, kind: str, writer: ProfileWriter | None = None) -> None:
+    """Jobs build_profile[:condense][@<user id>] (no user = the instance owner)."""
     writer = writer or LLMProfileWriter()
-    if kind == JOB_CONDENSE:
-        condense_owner_edit(session, writer)
+    name, _, uid = kind.partition("@")
+    user_id = int(uid) if uid else None
+    if name == JOB_CONDENSE:
+        condense_owner_edit(session, writer, user_id)
     else:
-        build_profile(session, writer)
+        build_profile(session, writer, user_id=user_id)
 
 
 # ---------- when to rebuild ----------
 
-def rebuild_due(session: Session, now: datetime | None = None) -> bool:
+def rebuild_due(session: Session, now: datetime | None = None, user_id: int | None = None) -> bool:
     now = now or datetime.now(timezone.utc)
-    p = get_profile(session)
-    signals, items = _counts(session)
+    p = get_profile(session, user_id)
+    signals, items = _counts(session, user_id)
     if p is None or p.built_at is None:
         return items >= MIN_ITEMS_FIRST
-    if p.owner_edited_markdown:  # owner's words win; automatic rebuilds wait until they reset
+    if p.owner_edited_markdown:  # the user's words win; automatic rebuilds wait until they reset
         return False
     if p.built_at > now - REBUILD_EVERY:
         return False
@@ -293,14 +330,21 @@ def rebuild_due(session: Session, now: datetime | None = None) -> bool:
 
 
 def enqueue_profile_if_due(session: Session, now: datetime | None = None) -> bool:
-    """Called from the main worker's idle maintenance (via app.tidy.enqueue_maintenance)."""
-    if not rebuild_due(session, now):
-        return False
-    jobs.enqueue(session, None, kind=JOB_BUILD)
-    session.commit()
-    return True
+    """Called from the main worker's idle maintenance (via app.tidy.enqueue_maintenance): every active user."""
+    from app.models import User
+
+    queued = False
+    for uid in session.scalars(select(User.id).where(User.disabled_at.is_(None)).order_by(User.id)).all():
+        if rebuild_due(session, now, uid):
+            jobs.enqueue(session, None, kind=profile_kind(uid))
+            queued = True
+    if queued:
+        session.commit()
+    return queued
 
 
-def rebuild_pending(session: Session) -> bool:
+def rebuild_pending(session: Session, user_id: int | None = None) -> bool:
+    uid = _uid(session, user_id)
+    kinds = (JOB_BUILD, JOB_CONDENSE, profile_kind(uid), profile_kind(uid, condense=True))
     return bool(session.scalar(select(func.count()).select_from(Job).where(
-        Job.kind.in_((JOB_BUILD, JOB_CONDENSE)), Job.status.in_(("pending", "running")))))
+        Job.kind.in_(kinds), Job.status.in_(("pending", "running")))))

@@ -98,11 +98,35 @@ def preview(card: ReviewCard, now: datetime | None = None) -> dict[str, float]:
     return {g: _days(_scheduler(False).review_card(current, RATING[g], review_datetime=now)[0], now) for g in GRADES}
 
 
-def ensure_card(insight: Insight) -> ReviewCard:
-    if insight.card is None:
-        insight.card = ReviewCard(due_at=datetime.now(timezone.utc), state=int(State.Learning), step=0)
-    insight.card.suspended = False
-    return insight.card
+def ensure_card(insight: Insight, user_id: int) -> ReviewCard:
+    """This user's card for the point (made if missing), un-suspended."""
+    card = insight.card_of(user_id)
+    if card is None:
+        card = ReviewCard(user_id=user_id, due_at=datetime.now(timezone.utc), state=int(State.Learning), step=0)
+        insight.cards.append(card)
+    card.suspended = False
+    return card
+
+
+def auto_recall(insight: Insight) -> bool:
+    """Core points with a question go into the saver's Recall automatically (unless marked not useful)."""
+    return insight.importance == "core" and bool(insight.question) and insight.feedback != "not_useful"
+
+
+def seed_cards_for(session: Session, reel: Reel, user_id: int, due_in_days: float = 0) -> int:
+    """Someone saved an already-understood item: give them the Recall cards the pipeline gives a saver (their own
+    schedule; other members' cards are untouched). Returns how many were made."""
+    if reel.status != "ready":
+        return 0  # the pipeline seeds them when it finishes
+    n = 0
+    for ins in reel.insights:
+        if auto_recall(ins) and ins.card_of(user_id) is None:
+            card = ensure_card(ins, user_id)
+            if due_in_days:
+                card.due_at = datetime.now(timezone.utc) + timedelta(days=due_in_days)
+            n += 1
+    session.flush()
+    return n
 
 
 def _local_midnight() -> datetime:
@@ -117,18 +141,22 @@ def _local_midnight() -> datetime:
     return now.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def due_today(session: Session, limit: int | None = None) -> list[ReviewCard]:
-    """At most `limit` cards per local day (minus those already reviewed today), most overdue first."""
+def due_today(session: Session, user_id: int, limit: int | None = None) -> list[ReviewCard]:
+    """This user's cards for today: at most `limit` per local day (minus those already reviewed today), most
+    overdue first. Only items the user can still see count."""
+    from app.vaults import resolve_scope, visible
+
     limit = daily_limit() if limit is None else limit
     midnight = _local_midnight()
     reviewed = session.scalar(select(func.count()).select_from(ReviewCard)
-                              .where(ReviewCard.last_reviewed_at >= midnight)) or 0
+                              .where(ReviewCard.user_id == user_id, ReviewCard.last_reviewed_at >= midnight)) or 0
     limit = max(0, limit - reviewed)
     if limit == 0:
         return []
     end_of_day = midnight + timedelta(days=1)
+    scope = resolve_scope(session, user_id)
     return list(session.scalars(
         select(ReviewCard).join(Insight).join(Reel)
-        .where(ReviewCard.suspended.is_(False), ReviewCard.due_at <= end_of_day, Reel.status == "ready",
-               Insight.question.is_not(None))
+        .where(ReviewCard.user_id == user_id, ReviewCard.suspended.is_(False), ReviewCard.due_at <= end_of_day,
+               Reel.status == "ready", Insight.question.is_not(None), visible(scope))
         .order_by(ReviewCard.due_at, ReviewCard.id).limit(limit)))

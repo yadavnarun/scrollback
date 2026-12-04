@@ -2,27 +2,36 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.auth import require_auth
+from app.auth import current_user, require_auth
 from app.citations import live_citations
 from app.creators import creator_items
 from app.db import get_session
-from app.models import Creator
+from app.models import Creator, User
+from app.vaults import resolve_scope
 
 router = APIRouter(prefix="/api/creators", dependencies=[Depends(require_auth)])
 MIN_POSTS_TO_ANALYSE = 3  # "what works" compares posts: with fewer it's an AI call that says "send more posts"
 
 
-def _get(session: Session, cid: int) -> Creator:
+def _get(session: Session, cid: int, user: User) -> Creator:
+    """The creator, if the user has a save of theirs, follows them, or is the instance owner."""
     c = session.get(Creator, cid)
-    if c is None:
+    if c is None or not (user.role == "owner" or c.followed_by_id == user.id
+                         or creator_items(session, cid, resolve_scope(session, user))):
         raise HTTPException(status_code=404, detail="Creator not found")
     return c
 
 
 @router.get("/{cid}")
-def detail(cid: int, session: Session = Depends(get_session)):
-    c = _get(session, cid)
-    items = creator_items(session, c.id)
+def detail(cid: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """The creator's page over the user's visible saves. The stored analysis (written over every save of theirs on
+    the server) is shown only when the user can see every save it cites."""
+    c = _get(session, cid, user)
+    sc = resolve_scope(session, user)
+    items = creator_items(session, c.id, sc)
+    cites = [x for x in (c.analysis_citations or []) if isinstance(x, dict)]
+    live = live_citations(session, cites, sc)
+    analysis_ok = len(live) == len(live_citations(session, cites))
     with_views = [i for i in items if i["views"] is not None]
     with_likes = [i for i in items if i["likes"] is not None]
     if with_views:
@@ -36,8 +45,8 @@ def detail(cid: int, session: Session = Depends(get_session)):
             "last_polled_at": c.last_polled_at.isoformat() if c.last_polled_at else None, "poll_error": c.poll_error,
             "count": len(items), "avg_views": round(sum(i["views"] for i in with_views) / len(with_views)) if with_views else None,
             "top": top, "can_analyse": len(items) >= MIN_POSTS_TO_ANALYSE, "min_posts_to_analyse": MIN_POSTS_TO_ANALYSE,
-            "analysis": c.analysis, "analysis_citations": live_citations(session, c.analysis_citations),
-            "analysis_at": c.analysis_at.isoformat() if c.analysis_at else None}
+            "analysis": c.analysis if analysis_ok else None, "analysis_citations": live if analysis_ok else [],
+            "analysis_at": c.analysis_at.isoformat() if c.analysis_at and analysis_ok else None}
 
 
 class Follow(BaseModel):
@@ -45,22 +54,25 @@ class Follow(BaseModel):
 
 
 @router.post("/{cid}/follow")
-def follow(cid: int, body: Follow, session: Session = Depends(get_session)):
+def follow(cid: int, body: Follow, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """Follow / unfollow (one follow per creator on the server: new posts go to the follower's personal vault)."""
     from datetime import datetime, timezone
 
-    c = _get(session, cid)
+    c = _get(session, cid, user)
     c.followed = body.on
     if body.on and not c.followed_at:
         c.followed_at = datetime.now(timezone.utc)
+    if body.on and c.followed_by_id is None:
+        c.followed_by_id = user.id
     session.commit()
     return {"id": c.id, "followed": c.followed}
 
 
 @router.post("/{cid}/analyse", status_code=202)
-def analyse(cid: int, session: Session = Depends(get_session)):
+def analyse(cid: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
     from app import jobs
 
-    _get(session, cid)
+    _get(session, cid, user)
     if len(creator_items(session, cid)) < MIN_POSTS_TO_ANALYSE:
         raise HTTPException(status_code=422, detail=f"Save at least {MIN_POSTS_TO_ANALYSE} of this creator's posts "
                                                     "first — there's nothing to compare yet.")

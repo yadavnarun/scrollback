@@ -7,8 +7,13 @@ from tests.fakes import FakeAnalyzer, analysis
 
 
 def _reel(s, **kw):
+    from app.models import UserNote
+
     fields = dict(transcript_original="", transcript_en="", caption="cap") | kw
+    note = fields.pop("note", None)
     r = Reel(source_key=fields.pop("code", "U1"), url="u", **fields)
+    if note:
+        r.user_notes = [UserNote(note=note)]  # the owner's (tests/conftest.py)
     s.add(r); s.flush()
     return r
 

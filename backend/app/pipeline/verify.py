@@ -116,8 +116,11 @@ def source_blocks(reel: Reel) -> dict[str, str]:
     craft = ((reel.features or {}).get("craft") or {}).get("how_its_made")
     if craft:
         out["how_it_was_made"] = _cut(craft, SOURCE_LIMITS["how_its_made"])
-    if reel.note:
-        out["owner_note"] = _cut(reel.note, SOURCE_LIMITS["note"])
+    from app.vaults import savers
+
+    first = savers(reel)
+    if note := reel.note_of(first[0] if first else None):  # the primary saver's note (what understand saw)
+        out["owner_note"] = _cut(note, SOURCE_LIMITS["note"])
     return out
 
 
@@ -195,8 +198,8 @@ def feedback_text(check: QualityCheck, reel: Reel) -> str:
 
 
 def _has_history(i: Insight) -> bool:
-    card = i.card
-    return bool(i.practices) or (card is not None and (bool(card.reps) or card.last_reviewed_at is not None))
+    """Anyone has practised the point or reviewed its Recall card."""
+    return bool(i.practices) or any(bool(c.reps) or c.last_reviewed_at is not None for c in i.cards)
 
 
 MIN_KEEP = 3            # vague points and near-duplicates are trimmed only while at least this many remain
@@ -275,27 +278,25 @@ def _snapshot_history(reel: Reel) -> list[dict]:
         if _has_history(i):
             out.append({"text": i.text, "importance": i.importance, "question": i.question, "answer": i.answer,
                         "kind": i.kind, "try_it": i.try_it, "at_s": i.at_s,
-                        "card": ({f: getattr(i.card, f) for f in CARD_FIELDS}
-                                 if i.card is not None else None),
-                        "practices": [(p.week_start, p.status, p.created_at) for p in i.practices]})
+                        "cards": [{f: getattr(c, f) for f in CARD_FIELDS} for c in i.cards],
+                        "practices": [(p.week_start, p.status, p.created_at, p.user_id) for p in i.practices]})
     return out
 
 
 def _restore_lost_history(reel: Reel, before: list[dict]) -> None:
     """Re-attach any reviewed card / practice log the retry's carry-over didn't match to a new insight."""
-    present = {(c.reps, c.last_reviewed_at, c.due_at) for c in (i.card for i in reel.insights) if c is not None}
-    practiced = {(p.week_start, p.created_at) for i in reel.insights for p in i.practices}
+    present = {(c.user_id, c.reps, c.last_reviewed_at, c.due_at) for i in reel.insights for c in i.cards}
+    practiced = {(p.user_id, p.week_start, p.created_at) for i in reel.insights for p in i.practices}
     for h in before:
-        card = h["card"]
-        card_lost = card is not None and (card["reps"], card["last_reviewed_at"], card["due_at"]) not in present
-        practice_lost = any((w, c) not in practiced for w, _, c in h["practices"])
-        if not card_lost and not practice_lost:
+        lost_cards = [c for c in h["cards"]
+                      if (c["user_id"], c["reps"], c["last_reviewed_at"], c["due_at"]) not in present]
+        practice_lost = any((u, w, c) not in practiced for w, _, c, u in h["practices"])
+        if not lost_cards and not practice_lost:
             continue
         ins = Insight(position=len(reel.insights), text=h["text"], importance=h["importance"], question=h["question"],
                       answer=h["answer"], kind=h["kind"], try_it=h["try_it"], at_s=h["at_s"])
-        if card is not None:
-            ins.card = ReviewCard(**card)
-        ins.practices = [Practice(week_start=w, status=s, created_at=c) for w, s, c in h["practices"]]
+        ins.cards = [ReviewCard(**c) for c in lost_cards]
+        ins.practices = [Practice(week_start=w, status=s, created_at=c, user_id=u) for w, s, c, u in h["practices"]]
         reel.insights.append(ins)
 
 

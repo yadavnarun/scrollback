@@ -12,7 +12,7 @@ from tests.fakes import FakeDownloader, make_deps
 class FakeNotifier:
     def __init__(self): self.sent = []
 
-    def send(self, session, title, body, url):
+    def send(self, session, title, body, url, user_ids=None):
         self.sent.append((title, body, url))
 
 
@@ -75,15 +75,15 @@ def test_reminder_not_marked_sent_when_nothing_delivered(db_session, tmp_path, m
 
     monkeypatch.setattr(get_settings(), "data_dir", tmp_path)
     db_session.add(PushSubscription(endpoint="https://e/1", p256dh="k", auth="a")); db_session.flush()
-    monkeypatch.setattr(notify, "recall_reminder_due", lambda s, now=None, last_sent=None: True)
+    monkeypatch.setattr(notify, "recall_reminder_due", lambda s, now=None, last_sent=None, user_id=None: True)
 
     class Failing:
-        def send(self, session, title, body, url): return 0
+        def send(self, session, title, body, url, user_ids=None): return 0
     maybe_send_recall_reminder(db_session, Failing())
     assert not (tmp_path / "state.json").exists()
 
     class Works:
-        def send(self, session, title, body, url): return 1
+        def send(self, session, title, body, url, user_ids=None): return 1
     maybe_send_recall_reminder(db_session, Works())
     assert json.loads((tmp_path / "state.json").read_text())["recall_reminder"]
 

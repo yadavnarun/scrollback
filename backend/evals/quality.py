@@ -141,16 +141,21 @@ def sample_ids(conn, n: int, seed: int) -> list[tuple[int, str]]:
 
 
 def load_item(conn, rid: int) -> dict:
-    r = conn.execute(text("""SELECT id, kind, url, source_title, caption, body_text, note, transcript_original,
+    # The note and collections the pipeline saw: the first saver's (notes and collections are per user).
+    saver = conn.scalar(text("""SELECT added_by FROM vault_items WHERE reel_id = :i AND added_by IS NOT NULL
+            ORDER BY added_at, vault_id LIMIT 1"""), {"i": rid})
+    r = conn.execute(text("""SELECT id, kind, url, source_title, caption, body_text,
+            (SELECT note FROM user_notes n WHERE n.reel_id = reels.id AND n.user_id = :u) AS note, transcript_original,
             transcript_en, transcript_lang, transcript_segments, screen_text, title, summary, tags, features, frames_dir
-            FROM reels WHERE id = :i"""), {"i": rid}).mappings().one()
+            FROM reels WHERE id = :i"""), {"i": rid, "u": saver}).mappings().one()
     insights = conn.execute(text("""SELECT text, importance, question, answer, kind, try_it FROM insights
             WHERE reel_id = :i ORDER BY position"""), {"i": rid}).mappings().all()
     topics = conn.scalars(text("""SELECT t.name FROM topics t JOIN reel_topics rt ON rt.topic_id = t.id
             WHERE rt.reel_id = :i"""), {"i": rid}).all()
     cols = conn.execute(text("""SELECT c.name, rc.source FROM reel_collections rc JOIN collections c
-            ON c.id = rc.collection_id WHERE rc.reel_id = :i"""), {"i": rid}).all()
-    owner_cols = conn.execute(text("SELECT name, description FROM collections ORDER BY position, name")).all()
+            ON c.id = rc.collection_id WHERE rc.reel_id = :i AND c.user_id = :u"""), {"i": rid, "u": saver}).all()
+    owner_cols = conn.execute(text("SELECT name, description FROM collections WHERE user_id = :u "
+                                   "ORDER BY position, name"), {"u": saver}).all()
     return {**dict(r), "insights": [dict(i) for i in insights], "topics": list(topics),
             "collections": [(n, s) for n, s in cols], "owner_collections": [(n, d) for n, d in owner_cols]}
 

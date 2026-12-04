@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from app.models import Conversation, Digest, Insight, Job, Message, Reel, ReviewCard, Topic
+from app.models import Conversation, Digest, Insight, Job, Message, Reel, ReviewCard, Topic, TopicSynthesis
 
 URL = "https://www.instagram.com/reel/AUDIT2/"
 
@@ -32,7 +32,8 @@ def test_resharing_a_failed_save_is_reported_as_a_retry(authed, db_session):
     reel.status, reel.error = "failed", "That website couldn't be found — check the link."
     db_session.flush()
     r = authed.post("/api/reels", json={"text": URL}).json()
-    assert r == {"id": first["id"], "status": "queued", "duplicate": True, "previous_status": "failed", "retried": True}
+    assert {k: r[k] for k in ("id", "status", "duplicate", "previous_status", "retried")} == \
+        {"id": first["id"], "status": "queued", "duplicate": True, "previous_status": "failed", "retried": True}
 
 
 def test_resharing_a_ready_save_is_not_a_retry(authed, db_session):
@@ -45,29 +46,31 @@ def test_resharing_a_ready_save_is_not_a_retry(authed, db_session):
 
 # ---------- deleting an item that AI writing cites ----------
 
-def test_deleting_a_cited_item_rewrites_the_topic_and_hides_the_dead_citation(authed, db_session):
+def test_deleting_a_cited_item_rewrites_the_topic_and_hides_the_dead_citation(authed, db_session, owner_vault):
     t = Topic(name="Audit2 topic"); db_session.add(t); db_session.flush()
     gone, stays = _ready(db_session, "D1", t, title="Gone"), _ready(db_session, "D2", t, title="Stays")
-    t.synthesis, t.synthesis_citations, t.synthesis_item_count = "- A [1] B [2]", _cite(gone, stays), 2
+    db_session.add(TopicSynthesis(topic_id=t.id, vault_id=owner_vault, markdown="- A [1] B [2]",
+                                  citations=_cite(gone, stays), item_count=2))
     db_session.flush()
     assert authed.delete(f"/api/reels/{gone.id}").status_code == 204
     body = authed.get(f"/api/topics/{t.id}").json()
     assert [c["reel_id"] for c in body["synthesis_citations"]] == [stays.id]  # no citation 404s
-    assert db_session.scalar(select(Job).where(Job.kind == f"synthesize_topic:{t.id}", Job.status == "pending"))
+    assert db_session.scalar(select(Job).where(Job.kind == f"synthesize_topic:{t.id}@{owner_vault}",
+                                               Job.status == "pending"))
 
 
-def test_deleting_the_last_item_of_a_topic_clears_its_synthesis(authed, db_session):
+def test_deleting_the_last_item_of_a_topic_clears_its_synthesis(authed, db_session, owner_vault):
     t = Topic(name="Audit2 lonely"); db_session.add(t); db_session.flush()
     only = _ready(db_session, "D3", t)
-    t.synthesis, t.synthesis_citations = "- Only [1]", _cite(only)
+    db_session.add(TopicSynthesis(topic_id=t.id, vault_id=owner_vault, markdown="- Only [1]", citations=_cite(only)))
     db_session.flush()
     authed.delete(f"/api/reels/{only.id}")
-    db_session.refresh(t)
-    assert t.synthesis is None and t.synthesis_citations is None
-    assert db_session.scalar(select(Job).where(Job.kind == f"synthesize_topic:{t.id}")) is None
+    db_session.expire_all()
+    assert db_session.get(TopicSynthesis, (t.id, owner_vault)) is None
+    assert db_session.scalar(select(Job).where(Job.kind.startswith(f"synthesize_topic:{t.id}"))) is None
 
 
-def test_deleting_a_cited_item_rebuilds_the_digest_and_filters_it(authed, db_session):
+def test_deleting_a_cited_item_rebuilds_the_digest_and_filters_it(authed, db_session, owner_vault):
     week = date(2026, 11, 30)
     at = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
     gone, stays = _ready(db_session, "D4", created_at=at, title="Gone"), _ready(db_session, "D5", created_at=at)
@@ -76,7 +79,8 @@ def test_deleting_a_cited_item_rebuilds_the_digest_and_filters_it(authed, db_ses
     authed.delete(f"/api/reels/{gone.id}")
     d = next(x for x in authed.get("/api/digests").json() if x["week_start"] == week.isoformat())
     assert [c["reel_id"] for c in d["citations"]] == [stays.id]
-    assert db_session.scalar(select(Job).where(Job.kind == f"digest:{week.isoformat()}", Job.status == "pending"))
+    assert db_session.scalar(select(Job).where(Job.kind == f"digest:{week.isoformat()}@{owner_vault}",
+                                               Job.status == "pending"))
 
 
 def test_digest_with_nothing_left_is_removed(authed, db_session):
@@ -128,9 +132,9 @@ def _card(s, key, due, reviewed=None):
     r = _ready(s, key)
     i = r.insights[0]
     i.question, i.answer = "Q?", "A"
-    i.card = ReviewCard(due_at=due, last_reviewed_at=reviewed, state=1, step=0)
+    i.cards = [ReviewCard(due_at=due, last_reviewed_at=reviewed, state=1, step=0)]
     s.flush()
-    return i.card
+    return i.cards[0]
 
 
 def test_next_due_is_never_in_the_past_when_the_daily_limit_is_hit(authed, db_session):

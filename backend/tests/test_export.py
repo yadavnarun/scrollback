@@ -1,13 +1,15 @@
 import io
 import zipfile
 
-from app.models import Insight, Reel, Topic
+from app.models import Insight, Reel, Topic, TopicSynthesis, UserNote
 
 
-def test_export_zip_has_item_and_topic_notes(authed, db_session):
-    t = Topic(name="Behavioral Economics", synthesis="- Losses loom larger [1]"); db_session.add(t); db_session.flush()
+def test_export_zip_has_item_and_topic_notes(authed, db_session, owner_vault):
+    t = Topic(name="Behavioral Economics"); db_session.add(t); db_session.flush()
+    db_session.add(TopicSynthesis(topic_id=t.id, vault_id=owner_vault, markdown="- Losses loom larger [1]"))
     r = Reel(source_key="EX", url="https://x/y", kind="web", status="ready", title="Loss Aversion: why: it/hurts",
-             summary="Losses hurt.", note="for my pricing page", tags=["kahneman"], transcript_original="hello there")
+             summary="Losses hurt.", tags=["kahneman"], transcript_original="hello there")
+    r.user_notes = [UserNote(note="for my pricing page")]
     r.insights = [Insight(position=0, text="Losses ~2x gains", importance="core")]
     r.topics = [t]; db_session.add(r); db_session.flush()
     res = authed.get("/api/export.zip")
@@ -33,7 +35,8 @@ def test_export_keeps_pending_saves_uploads_and_collections(authed, db_session):
 
     st = Storage(get_settings().data_dir)
     failed = Reel(source_key="EXF", url="https://example.com/broken", kind="web", status="failed",
-                  error="That website couldn't be found — check the link.", note="read later")
+                  error="That website couldn't be found — check the link.")
+    failed.user_notes = [UserNote(note="read later")]
     queued = Reel(source_key="EXQ", url="https://youtu.be/abc", kind="youtube", status="queued")
     shot = Reel(source_key="img:EX", kind="image", status="ready", title="Stop writing prompts. Write briefs.",
                 summary="s")

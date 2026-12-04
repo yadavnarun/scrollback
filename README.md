@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/yadavnarun/scrollback/actions/workflows/ci.yml"><img src="https://github.com/yadavnarun/scrollback/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/license-MIT-f04d2d" alt="MIT licence">
-  <img src="https://img.shields.io/badge/self--hosted-your%20Mac-1d1512" alt="Self-hosted">
+  <img src="https://img.shields.io/badge/self--hosted-Mac%20%C2%B7%20Linux%20%C2%B7%20Docker-1d1512" alt="Self-hosted on a Mac, Linux or Docker">
   <img src="https://img.shields.io/badge/AI-Claude%20%C2%B7%20ChatGPT%20%C2%B7%20Gemini%20%C2%B7%20Copilot%20%C2%B7%20API%20keys%20%C2%B7%20Ollama-f6df6e" alt="Bring your own AI">
 </p>
 
@@ -37,6 +37,7 @@ files it. Then Scrollback helps you *use* what you saved instead of hoarding it.
 | **Connects the dots** | Surfaces non-obvious links between saves and keeps a cited "what you know" summary per topic. |
 | **Learns you** | Stars, skips and searches build a profile that steers future summaries and files new saves into your collections. |
 | **Finds anything** | Hybrid search (Postgres full-text + multilingual embeddings, reranked) over what was said, shown on screen or noted. |
+| **Shared vaults** | Invite family or teammates to your server. Everyone keeps a private library, groups share vaults with a context that steers Ask, topic summaries and digests, and a save can go to several vaults at once (processed once). Recall, notes and profiles stay personal. |
 | **Saves from anywhere** | Android share sheet (installable PWA), an iOS Shortcut, and a browser extension for Chrome, Edge and Firefox. Offline shares wait on the phone and sync later. |
 
 <table>
@@ -93,8 +94,8 @@ flowchart LR
 |---|---|
 | **fetch** | yt-dlp for Instagram/YouTube, fxtwitter for X, the Reddit and HN APIs, trafilatura for pages, or the uploaded file (type checked from its bytes) |
 | **media** | ffmpeg normalises the video; long videos keep only frames |
-| **visual** | TransNetV2 shot detection on the Mac GPU, perceptual-hash de-duplication, OCR where on-screen text changes (RapidOCR; EasyOCR for Devanagari) |
-| **transcribe** | Demucs separates voice from music, Silero VAD finds speech, Whisper large-v3-turbo transcribes on MLX; Hindi is kept and translated |
+| **visual** | TransNetV2 shot detection (Apple or NVIDIA GPU, or CPU), perceptual-hash de-duplication, OCR where on-screen text changes (RapidOCR; EasyOCR for Devanagari) |
+| **transcribe** | Demucs separates voice from music, Silero VAD finds speech, Whisper large-v3-turbo transcribes (MLX on a Mac, faster-whisper on Linux / Docker / NVIDIA, or a service); Hindi is kept and translated |
 | **craft** | OpenCV optical flow, cut rate and librosa onsets, plus contact sheets read by the model, become named techniques with evidence |
 | **understand** | The model writes the summary, key points, Recall questions, topics and tags as schema-validated JSON, steered by your learned profile |
 | **verify** | A fast model checks each point against the source; unsupported points and wrong tags are removed, and only misleading notes are rewritten |
@@ -111,7 +112,7 @@ flowchart LR
 | Jobs | [Procrastinate](https://procrastinate.readthedocs.io) (Postgres-native queue, locks, retries, periodic tasks, stalled-job recovery) |
 | Spaced repetition | [FSRS](https://github.com/open-spaced-repetition/py-fsrs) |
 | AI | Official CLIs · LiteLLM · Instructor · jsonschema |
-| Media & ML | yt-dlp · ffmpeg · TransNetV2 · OpenCV · librosa · RapidOCR/EasyOCR · Demucs · Silero VAD · MLX Whisper · fastembed |
+| Media & ML | yt-dlp · ffmpeg · TransNetV2 · OpenCV · librosa · RapidOCR/EasyOCR · Demucs · Silero VAD · MLX Whisper · faster-whisper · fastembed |
 | Quality | [Inspect AI](https://inspect.aisi.org.uk) evals (`backend/evals/`) · pytest (500+ tests against real Postgres) · Vitest · axe-core |
 
 ## Try it with demo data
@@ -128,9 +129,25 @@ APP_TOKEN=demo SESSION_SECRET=demo COOKIE_SECURE=false uv run uvicorn app.main:a
 
 Open http://localhost:47699 and sign in with `demo`.
 
-## Setup (once)
+## Self-host with Docker
 
-Requirements: Apple Silicon Mac, Docker Desktop, [uv](https://docs.astral.sh/uv/), Node 20+, ffmpeg,
+Linux (CPU or NVIDIA GPU), Windows with WSL 2, or any Mac:
+
+```bash
+git clone https://github.com/yadavnarun/scrollback && cd scrollback
+cp .env.example .env            # set AI_MODEL and its API key (or Ollama), and TZ
+docker compose up -d && docker compose exec api scrollback token    # prints your access code
+```
+
+Open http://localhost:47613 and sign in with that code. Postgres, migrations, the workers and daily backups are part of
+the stack; the CUDA image, HTTPS (Cloudflare Tunnel or Caddy), volumes, upgrades and resource needs are in
+[docs/self-hosting.md](docs/self-hosting.md). In Docker the AI runs through the `api` provider (API keys or Ollama),
+since the provider CLIs aren't in the image.
+
+## Setup on a Mac (once)
+
+The native setup uses the Apple GPU for Whisper and the vision models, and works with every AI provider including the
+CLIs. Requirements: Apple Silicon Mac, Docker Desktop, [uv](https://docs.astral.sh/uv/), Node 20+, ffmpeg,
 and one AI provider (the default is Claude Code signed in, so `claude` works in your terminal; see [Bring your own AI](#bring-your-own-ai)).
 
 ```bash

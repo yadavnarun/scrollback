@@ -1,4 +1,6 @@
-"""Daily database backup: gzip'd pg_dump in data/backups, last 14 kept. Media files live in data/ (Time Machine)."""
+"""Daily database backup: gzip'd pg_dump in data/backups, last 14 kept. Media files live in data/ (Time Machine).
+
+BACKUPS=external (set in the Docker image) turns this off: there the compose `backup` service writes the same files."""
 import gzip
 import logging
 import subprocess
@@ -51,6 +53,10 @@ def last_backup(data_dir: Path) -> str | None:
 
 
 def maybe_backup(data_dir: Path) -> None:
+    import os
+
+    if os.environ.get("BACKUPS", "").lower() in ("external", "off"):
+        return  # Docker: the compose `backup` service writes the same files with the database image's pg_dump
     if backup_due(data_dir):
         try:
             log.info("backup written: %s", run_backup(data_dir))

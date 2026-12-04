@@ -3,9 +3,9 @@ from pydantic import BaseModel, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth import require_auth
+from app.auth import current_user, require_auth
 from app.db import get_session
-from app.models import PushSubscription
+from app.models import PushSubscription, User
 from app.notify import WebPushNotifier, vapid_public_key
 
 router = APIRouter(prefix="/api/push", dependencies=[Depends(require_auth)])
@@ -59,13 +59,14 @@ class Sub(BaseModel):
 
 
 @router.post("/subscribe")
-def subscribe(body: Sub, session: Session = Depends(get_session)):
+def subscribe(body: Sub, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """This device gets the signed-in user's notifications (a device moves to whoever subscribed it last)."""
     s = session.scalar(select(PushSubscription).where(PushSubscription.endpoint == body.endpoint))
     if s is None:
-        s = PushSubscription(endpoint=body.endpoint, p256dh=body.keys.p256dh, auth=body.keys.auth)
+        s = PushSubscription(endpoint=body.endpoint, p256dh=body.keys.p256dh, auth=body.keys.auth, user_id=user.id)
         session.add(s)
     else:
-        s.p256dh, s.auth = body.keys.p256dh, body.keys.auth
+        s.p256dh, s.auth, s.user_id = body.keys.p256dh, body.keys.auth, user.id
     session.commit()
     return {"ok": True}
 
@@ -75,20 +76,21 @@ class Endpoint(BaseModel):
 
 
 @router.post("/unsubscribe")
-def unsubscribe(body: Endpoint, session: Session = Depends(get_session)):
+def unsubscribe(body: Endpoint, user: User = Depends(current_user), session: Session = Depends(get_session)):
     s = session.scalar(select(PushSubscription).where(PushSubscription.endpoint == body.endpoint))
-    if s:
+    if s and s.user_id == user.id:
         session.delete(s)
         session.commit()
     return {"ok": True}
 
 
 @router.post("/test")
-def test(session: Session = Depends(get_session)):
-    """Send a test notification. On failure, `error` says why in plain words (and `devices` how many are set up)."""
+def test(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """Send a test notification to the user's devices. On failure, `error` says why in plain words (and `devices`
+    how many are set up)."""
     notifier = WebPushNotifier()
-    devices = len(session.scalars(select(PushSubscription)).all())
-    delivered = notifier.send(session, "Scrollback", "Notifications are on.", "/")
+    devices = len(session.scalars(select(PushSubscription).where(PushSubscription.user_id == user.id)).all())
+    delivered = notifier.send(session, "Scrollback", "Notifications are on.", "/", user_ids=[user.id])
     error = None
     if not delivered:
         error = ("No device is set up for notifications yet — turn them on in Settings on your phone."

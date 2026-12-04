@@ -72,24 +72,38 @@ class Spec:
     queueing_lock: str
 
 
+def _at(arg: str) -> tuple[str, int | None]:
+    """'2026-11-30@3' -> ('2026-11-30', 3): per-vault and per-user jobs carry their vault/user after '@'."""
+    head, _, tail = arg.partition("@")
+    return head, (int(tail) if tail else None)
+
+
 def spec_for(kind: str, reel_id: int | None) -> Spec:
-    """Legacy job kind string -> Procrastinate task, kwargs and locks. The `job_queue` view (migration 0017)
-    maps task + kwargs back to the kind string; keep the two in step."""
+    """Legacy job kind string -> Procrastinate task, kwargs and locks. The `job_queue` view (migrations 0017, 0021)
+    maps task + kwargs back to the kind string; keep the two in step. Per-vault / per-user kinds end in '@<id>'
+    (digest:<week>@<vault>, synthesize_topic:<topic>@<vault>, build_profile[:condense]@<user>)."""
     qlock = kind if reel_id is None else f"{kind}:{reel_id}"
     if kind == "process_reel":
         if reel_id is None:
             raise ValueError("process_reel needs a reel_id")
         return Spec("process_reel", {"reel_id": reel_id}, f"reel:{reel_id}", qlock)
     name, _, arg = kind.partition(":")
+    if name.startswith("build_profile"):  # build_profile@3, build_profile:condense@3
+        name, _, uid = kind.partition("@")
+        condense = name == "build_profile:condense"
+        kwargs = {"condense": condense} | ({"user_id": int(uid)} if uid else {})
+        return Spec("build_profile", kwargs, f"profile:{uid}" if uid else "profile", qlock)
     match name:
         case "digest":
-            return Spec("build_digest", {"week_start": arg}, "digest", qlock)
+            week, vid = _at(arg)
+            return Spec("build_digest", {"week_start": week} | ({"vault_id": vid} if vid else {}),
+                        f"digest:{vid}" if vid else "digest", qlock)
         case "creator_analysis":
             return Spec("analyse_creator", {"creator_id": int(arg)}, f"creator:{arg}", qlock)
         case "synthesize_topic":
-            return Spec("synthesize_topic", {"topic_id": int(arg)}, f"topic:{arg}", qlock)
-        case "build_profile":
-            return Spec("build_profile", {"condense": arg == "condense"}, "profile", qlock)
+            tid, vid = _at(arg)
+            return Spec("synthesize_topic", {"topic_id": int(tid)} | ({"vault_id": vid} if vid else {}),
+                        f"topic:{tid}:{vid}" if vid else f"topic:{tid}", qlock)
         case "suggest_merges":
             return Spec("suggest_merges", {}, "suggest_merges", qlock)
     raise ValueError(f"unknown job kind {kind!r}")
@@ -97,12 +111,15 @@ def spec_for(kind: str, reel_id: int | None) -> Spec:
 
 def kind_of(task: str, kwargs: dict) -> tuple[str, int | None]:
     """Inverse of spec_for: (kind, reel_id) for a task and its kwargs."""
+    def at(key):
+        return f"@{kwargs[key]}" if kwargs.get(key) is not None else ""
     match task:
         case "process_reel": return "process_reel", kwargs["reel_id"]
-        case "build_digest": return f"digest:{kwargs['week_start']}", None
+        case "build_digest": return f"digest:{kwargs['week_start']}{at('vault_id')}", None
         case "analyse_creator": return f"creator_analysis:{kwargs['creator_id']}", None
-        case "synthesize_topic": return f"synthesize_topic:{kwargs['topic_id']}", None
-        case "build_profile": return ("build_profile:condense" if kwargs.get("condense") else "build_profile"), None
+        case "synthesize_topic": return f"synthesize_topic:{kwargs['topic_id']}{at('vault_id')}", None
+        case "build_profile":
+            return ("build_profile:condense" if kwargs.get("condense") else "build_profile") + at("user_id"), None
     return task, None
 
 
@@ -203,6 +220,9 @@ async def recover_stalled_jobs(app: procrastinate.App, *, startup: bool = False)
 
 # ---------- which worker is which process (fast recovery after a crash) ----------
 
+_PROCESS_ID = __import__("uuid").uuid4().hex  # tells this process from an earlier one that had the same pid
+
+
 def _registry(data_dir=None) -> Path:
     return Path(data_dir or get_settings().data_dir).resolve() / "workers"
 
@@ -216,7 +236,7 @@ def register_worker_process(worker_id: int, data_dir=None) -> Path:
     d = _registry(data_dir)
     d.mkdir(parents=True, exist_ok=True)
     p = d / f"{worker_id}.json"
-    p.write_text(json.dumps({"pid": os.getpid(), "host": socket.gethostname()}))
+    p.write_text(json.dumps({"pid": os.getpid(), "host": socket.gethostname(), "process": _PROCESS_ID}))
     return p
 
 
@@ -237,6 +257,7 @@ async def reap_dead_workers(app: procrastinate.App, data_dir=None) -> list[int]:
     running jobs count as stalled now rather than after STALLED_AFTER_S. Safe while other workers are running:
     only workers whose pid no longer exists are touched. Returns the pruned worker ids."""
     import json
+    import os
     import socket
 
     d = _registry(data_dir)
@@ -249,7 +270,11 @@ async def reap_dead_workers(app: procrastinate.App, data_dir=None) -> list[int]:
         except (ValueError, OSError):
             p.unlink(missing_ok=True)
             continue
-        if info.get("host") != host or _pid_alive(int(info.get("pid", 0))):
+        pid = int(info.get("pid", 0))
+        # Our own pid in a file another process wrote: that process is gone and we reuse its pid, as a container
+        # restarted in place does (Docker gives the worker the same pid, often 1, and keeps the hostname).
+        reused = pid == os.getpid() and info.get("process") not in (None, _PROCESS_ID)
+        if info.get("host") != host or (not reused and _pid_alive(pid)):
             continue
         await app.connector.execute_query_async("DELETE FROM procrastinate_workers WHERE id = %(id)s", id=wid)
         p.unlink(missing_ok=True)

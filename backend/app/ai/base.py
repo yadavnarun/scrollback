@@ -47,7 +47,7 @@ def plain_message(e: "ProviderError", doing: str = "finish this") -> str:
     return {
         "rate_limited": f"Your AI provider's usage limit was reached, so it couldn't {doing}. Wait a bit, then try again.",
         "not_logged_in": f"Your AI provider isn't signed in, so it couldn't {doing}. See Settings › AI.",
-        "missing_binary": f"Your AI provider isn't installed on this Mac, so it couldn't {doing}. See Settings › AI.",
+        "missing_binary": f"Your AI provider isn't installed on this machine, so it couldn't {doing}. See Settings › AI.",
         "config": f"Your AI provider isn't set up correctly, so it couldn't {doing}. See Settings › AI.",
         "timeout": f"The AI took too long to {doing}. Try again.",
     }.get(e.kind, f"Your AI provider couldn't {doing}. Check Settings › AI, then try again.")

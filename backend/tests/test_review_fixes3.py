@@ -40,7 +40,7 @@ def test_reprocess_keeps_practice(db_session, tmp_path):
 
 class CountingNotifier:
     def __init__(self): self.sent = []
-    def send(self, session, title, body, url): self.sent.append(title)
+    def send(self, session, title, body, url, user_ids=None): self.sent.append(title)
 
 
 class CountingLinker:

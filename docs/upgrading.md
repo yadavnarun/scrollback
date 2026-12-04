@@ -48,7 +48,8 @@ cd backend && uv run alembic current     # e.g. "0020 (head)"
 ## Rolling back
 
 **Migrations are forward-only.** Some of them can't be undone without losing data. Examples: 0011 replaced the
-embeddings, 0017 moved the job queue to Procrastinate, and 0018 dropped the old `jobs` table. Their `downgrade()`
+embeddings, 0017 moved the job queue to Procrastinate, 0018 dropped the old `jobs` table, and 0021 (members and
+shared vaults) gave notes, Recall cards, profiles and digests an owner. Their `downgrade()`
 raises `NotImplementedError` instead of guessing. The ones that can be undone without loss (for example 0019 and 0020)
 have real downgrades, but don't rely on that in production. To go back to an older version, restore the backup you
 took before upgrading:

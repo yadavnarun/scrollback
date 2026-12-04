@@ -5,7 +5,7 @@ start-up, before any worker. While running, each worker also re-queues the jobs 
 restarted by run.sh gets its job back within seconds; see app.jobs). See app.jobs / app.tasks.
 
 Why one process per worker with concurrency=1 (deploy/run.sh starts REEL_WORKERS of them): each process holds its
-own ML models (MLX Whisper, torch, ONNX OCR, embeddings), which are not safe to drive from several threads at
+own ML models (Whisper, torch, ONNX OCR, embeddings), which are not safe to drive from several threads at
 once, and a native crash in one of them then takes down only that process (run.sh restarts it; its job is
 recovered). Only the main worker (REEL_WORKER_ROLE != helper) takes the hourly-chores queue.
 """
@@ -18,7 +18,7 @@ from app.config import get_settings
 from app.pipeline.source_registry import build_fetchers
 from app.pipeline.index import FastEmbedder
 from app.pipeline.steps import Deps
-from app.pipeline.transcribe import MlxWhisperTranscriber
+from app.pipeline.transcribers import ConfiguredTranscriber
 from app.pipeline.craft import LLMCraftAnalyst
 from app.pipeline.understand import LLMAnalyzer
 from app.pipeline.verify import LLMChecker
@@ -37,7 +37,7 @@ def build_deps() -> Deps:
     return Deps(
         storage=Storage(s.data_dir.resolve()),
         fetchers=fetchers,
-        transcriber=MlxWhisperTranscriber(s.whisper_model),  # model/language follow the config per job
+        transcriber=ConfiguredTranscriber(),  # engine/model/device/language follow the config per job
         shots=TransNetShotDetector(),
         ocr=HybridOcr(RapidOcrEngine(), EasyOcrEngine(s.ocr_languages, min_confidence=0.2)),  # only its Devanagari lines are used
         analyzer=LLMAnalyzer(),

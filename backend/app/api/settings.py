@@ -4,12 +4,13 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.auth import require_auth
+from app.auth import current_user, require_auth, require_owner
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.backup import last_backup
 from app.jobs import worker_alive
-from app.models import Reel
+from app.models import Reel, User
+from app.vaults import resolve_scope, visible
 from app.storage import Storage
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
@@ -48,7 +49,8 @@ def get_app_settings(settings: Settings = Depends(get_settings)):
 
 
 @router.put("/settings/cookies")
-async def upload_cookies(file: UploadFile = File(...), settings: Settings = Depends(get_settings)):
+async def upload_cookies(file: UploadFile = File(...), settings: Settings = Depends(get_settings),
+                         owner: User = Depends(require_owner)):
     data = (await file.read())[:1_000_000]
     text = data.decode("utf-8", errors="replace")
     if "instagram.com" not in text or "\t" not in text:
@@ -60,8 +62,9 @@ async def upload_cookies(file: UploadFile = File(...), settings: Settings = Depe
 
 
 @router.get("/stats")
-def stats(session: Session = Depends(get_session)):
-    counts = dict(session.execute(select(Reel.status, func.count()).group_by(Reel.status)).all())
+def stats(scope: str = "all", user: User = Depends(current_user), session: Session = Depends(get_session)):
+    sc = resolve_scope(session, user, scope)
+    counts = dict(session.execute(select(Reel.status, func.count()).where(visible(sc)).group_by(Reel.status)).all())
     return {"total": sum(counts.values()), "ready": counts.get("ready", 0),
             "processing": counts.get("processing", 0) + counts.get("queued", 0), "failed": counts.get("failed", 0),
             "worker_alive": worker_alive(get_settings().data_dir)}

@@ -186,6 +186,12 @@ class SearchConfig(Section):
     rerank_keyword_floor: float = Field(-3.0, description="…and at least this when the query also matched saves by keyword.")
 
 
+class MembersConfig(Section):
+    invite_expiry_hours: int = Field(72, ge=1, le=24 * 30, description="How long an invite link works (hours). Each link works once.")
+    device_link_minutes: int = Field(15, ge=1, le=24 * 60, description="How long a 'Sign in another device' link works (minutes).")
+    max_failed_logins: int = Field(10, ge=1, le=1000, description="Failed sign-ins or invite redemptions allowed from one address per 10 minutes before it has to wait.")
+
+
 class SourceConfig(Section):
     enabled: bool = Field(True, description="Accept new saves of this kind.")
 
@@ -201,7 +207,7 @@ class PromptsConfig(Section):
         return d if d.is_absolute() else (config_path().parent / d)
 
 
-SECTIONS = ("ai", "pipeline", "recall", "digest", "search", "sources", "prompts")
+SECTIONS = ("ai", "pipeline", "recall", "digest", "search", "members", "sources", "prompts")
 
 
 def known_source_kinds() -> list[str]:
@@ -356,6 +362,7 @@ class Settings(BaseSettings):
     recall: RecallConfig = Field(default_factory=RecallConfig)
     digest: DigestConfig = Field(default_factory=DigestConfig)
     search: SearchConfig = Field(default_factory=SearchConfig)
+    members: MembersConfig = Field(default_factory=MembersConfig)
     sources: dict[str, SourceConfig] = Field(default_factory=dict, validate_default=True)
     prompts: PromptsConfig = Field(default_factory=PromptsConfig)
 
@@ -572,6 +579,7 @@ def _schema_model_cached(step_key: tuple, kinds: tuple) -> type[BaseModel]:
         recall=(RecallConfig, Field(default_factory=RecallConfig, description="Daily Recall (spaced repetition).")),
         digest=(DigestConfig, Field(default_factory=DigestConfig, description="The weekly digest.")),
         search=(SearchConfig, Field(default_factory=SearchConfig, description="Search and related-save thresholds.")),
+        members=(MembersConfig, Field(default_factory=MembersConfig, description="Members: invite links and sign-in limits.")),
         sources=(Sources, Field(default_factory=Sources, description="Kinds of saves Scrollback accepts.")),
         prompts=(PromptsConfig, Field(default_factory=PromptsConfig, description="Your own prompt templates.")),
     )

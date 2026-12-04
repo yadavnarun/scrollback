@@ -5,13 +5,14 @@ from app.models import Job, Reel
 URL = "https://www.instagram.com/reel/ABC123xyz/?igsh=one"
 
 
-def test_share_creates_queued_reel_and_job(authed, db_session):
+def test_share_creates_queued_reel_and_job(authed, db_session, owner_id, owner_vault):
     r = authed.post("/api/reels", json={"text": f"look {URL}", "note": "the loss aversion bit"})
     assert r.status_code == 201
     body = r.json()
     assert body["duplicate"] is False and body["status"] == "queued"
     reel = db_session.get(Reel, body["id"])
-    assert reel.source_key == "ig:ABC123xyz" and reel.kind == "instagram" and reel.note == "the loss aversion bit"
+    assert reel.source_key == "ig:ABC123xyz" and reel.kind == "instagram" and reel.note_of(owner_id) == "the loss aversion bit"
+    assert body["vault_ids"] == [owner_vault] and [vi.vault_id for vi in reel.vault_items] == [owner_vault]
     assert db_session.scalar(select(func.count()).select_from(Job).where(Job.reel_id == reel.id)) == 1
 
 
@@ -19,8 +20,9 @@ def test_duplicate_share(authed, db_session):
     first = authed.post("/api/reels", json={"text": URL}).json()
     r = authed.post("/api/reels", json={"text": URL.replace("one", "two")})
     assert r.status_code == 200
-    assert r.json() == {"id": first["id"], "status": "queued", "duplicate": True, "previous_status": "queued",
-                        "retried": False}  # still waiting: NOT a retry (audit: Share said "It failed before")
+    assert r.json() | {"vault_ids": None, "added_to": None} == {
+        "id": first["id"], "status": "queued", "duplicate": True, "previous_status": "queued", "retried": False,
+        "vault_ids": None, "added_to": None}  # still waiting: NOT a retry (audit: Share said "It failed before")
     assert db_session.scalar(select(func.count()).select_from(Reel)) == 1
 
 
@@ -44,12 +46,12 @@ PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08
        b"\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82")
 
 
-def test_upload_image_creates_item_and_dedupes(authed, db_session):
+def test_upload_image_creates_item_and_dedupes(authed, db_session, owner_id):
     r = authed.post("/api/reels/upload", files={"file": ("shot.png", PNG, "image/png")}, data={"note": "pricing idea"})
     assert r.status_code == 201 and r.json()["duplicate"] is False
     item = db_session.get(Reel, r.json()["id"])
     assert item.kind == "image" and item.source_key.startswith("img:") and item.url is None
-    assert item.images and item.images[0].endswith(".png") and item.note == "pricing idea"
+    assert item.images and item.images[0].endswith(".png") and item.note_of(owner_id) == "pricing idea"
     again = authed.post("/api/reels/upload", files={"file": ("other-name.png", PNG, "image/png")})
     assert again.status_code == 200 and again.json()["id"] == item.id
 

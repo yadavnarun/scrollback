@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
-    BigInteger, CheckConstraint, Column, Computed, Date, DateTime, Float, ForeignKey, Index, Integer, SmallInteger,
+    BigInteger, Column, Computed, Date, DateTime, Float, ForeignKey, Index, Integer, SmallInteger,
     String, Table, Text, UniqueConstraint, func,
 )
 from sqlalchemy import text as sql_text
@@ -44,14 +44,97 @@ class Creator(Base):
     analysis: Mapped[str | None] = mapped_column(Text)
     analysis_citations: Mapped[list | None] = mapped_column(JSONB)
     analysis_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    followed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))  # new posts go to their personal vault
     created_at: Mapped[datetime] = _now()
 
 
-class Collection(Base):
-    """The owner's own buckets (DIY, Projects, Content ideas…) — purpose, not subject; topics are the AI's shelves."""
-    __tablename__ = "collections"
+class User(Base):
+    """A person on this server. role 'owner' = the instance owner (the first user; signs in with APP_TOKEN too)."""
+    __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(60), unique=True)
+    name: Mapped[str] = mapped_column(String(80))
+    email: Mapped[str | None] = mapped_column(String(200), unique=True)
+    role: Mapped[str] = mapped_column(String(10), default="member", server_default="member")  # owner | member
+    created_at: Mapped[datetime] = _now()
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DeviceSession(Base):
+    """A signed-in device (browser cookie). Revocable; only the SHA-256 of the token is stored."""
+    __tablename__ = "sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    label: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = _now()
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ApiToken(Base):
+    """A personal access token (browser extension, iOS Shortcut): Bearer auth as its user. Stored hashed."""
+    __tablename__ = "api_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    prefix: Mapped[str] = mapped_column(String(16))  # the first characters, so the owner can tell tokens apart
+    created_at: Mapped[datetime] = _now()
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Vault(Base):
+    """A library: every user has one 'personal' vault; 'shared' vaults have several members."""
+    __tablename__ = "vaults"
+    __table_args__ = (Index("ux_vaults_personal", "created_by", unique=True, postgresql_where=sql_text("kind = 'personal'")),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(10), default="shared", server_default="shared")  # personal | shared
+    context: Mapped[str | None] = mapped_column(Text)  # steers summaries and answers in this vault
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _now()
+    members: Mapped[list["VaultMember"]] = relationship(cascade="all, delete-orphan", passive_deletes=True,
+                                                        back_populates="vault")
+
+
+class VaultMember(Base):
+    __tablename__ = "vault_members"
+    __table_args__ = (Index("ix_vault_members_user", "user_id"),)
+    vault_id: Mapped[int] = mapped_column(ForeignKey("vaults.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(10), default="viewer", server_default="viewer")  # owner | editor | viewer
+    created_at: Mapped[datetime] = _now()
+    vault: Mapped[Vault] = relationship(back_populates="members")
+    user: Mapped[User] = relationship(lazy="joined")
+
+
+class Invite(Base):
+    """A single-use, expiring sign-in link. kind 'member' makes a new user (optionally joining `vault_id` with
+    `role`); kind 'device' signs `user_id` in on another device. Only the SHA-256 of the token is stored."""
+    __tablename__ = "invites"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    kind: Mapped[str] = mapped_column(String(10), default="member", server_default="member")  # member | device
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    vault_id: Mapped[int | None] = mapped_column(ForeignKey("vaults.id", ondelete="CASCADE"))
+    role: Mapped[str | None] = mapped_column(String(10))
+    name: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = _now()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    used_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Collection(Base):
+    """A user's own buckets (DIY, Projects, Content ideas…) — purpose, not subject; topics are the AI's shelves."""
+    __tablename__ = "collections"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(60))
     description: Mapped[str | None] = mapped_column(Text)
     position: Mapped[int] = mapped_column(default=0, server_default="0")
     created_at: Mapped[datetime] = _now()
@@ -74,10 +157,6 @@ class Topic(Base):
     name: Mapped[str] = mapped_column(String(80), unique=True)
     description: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _now()
-    synthesis: Mapped[str | None] = mapped_column(Text)
-    synthesis_citations: Mapped[list | None] = mapped_column(JSONB)
-    synthesis_item_count: Mapped[int] = mapped_column(default=0, server_default="0")
-    synthesis_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reels: Mapped[list["Reel"]] = relationship(secondary=reel_topics, back_populates="topics")
 
 
@@ -101,7 +180,6 @@ class Reel(Base):
     error: Mapped[str | None] = mapped_column(Text)
     error_code: Mapped[str | None] = mapped_column(String(30))
     error_detail: Mapped[str | None] = mapped_column(Text)  # technical detail of `error` (logs/debugging, not shown)
-    note: Mapped[str | None] = mapped_column(Text)
     caption: Mapped[str | None] = mapped_column(Text)
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duration_s: Mapped[float | None] = mapped_column(Float)
@@ -131,6 +209,49 @@ class Reel(Base):
     insights: Mapped[list["Insight"]] = relationship(
         order_by="Insight.position", cascade="all, delete-orphan", back_populates="reel"
     )
+    vault_items: Mapped[list["VaultItem"]] = relationship(cascade="all, delete-orphan", passive_deletes=True,
+                                                          back_populates="reel")
+    user_notes: Mapped[list["UserNote"]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
+
+    def note_of(self, user_id: int | None) -> str | None:
+        """This user's own note on the item (notes are private)."""
+        return next((n.note for n in self.user_notes if n.user_id == user_id), None) if user_id else None
+
+
+class VaultItem(Base):
+    """A reel in a vault. `note` is the vault-wide "why we saved this"; a reel is processed once, whatever holds it."""
+    __tablename__ = "vault_items"
+    __table_args__ = (Index("ix_vault_items_reel", "reel_id"), Index("ix_vault_items_added", "vault_id", "added_at"))
+    vault_id: Mapped[int] = mapped_column(ForeignKey("vaults.id", ondelete="CASCADE"), primary_key=True)
+    reel_id: Mapped[int] = mapped_column(ForeignKey("reels.id", ondelete="CASCADE"), primary_key=True)
+    added_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    note: Mapped[str | None] = mapped_column(Text)
+    added_at: Mapped[datetime] = _now()
+    reel: Mapped[Reel] = relationship(back_populates="vault_items")
+    vault: Mapped[Vault] = relationship(lazy="joined")
+
+
+class UserNote(Base):
+    """A user's private note on an item."""
+    __tablename__ = "user_notes"
+    __table_args__ = (Index("ix_user_notes_reel", "reel_id"),)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    reel_id: Mapped[int] = mapped_column(ForeignKey("reels.id", ondelete="CASCADE"), primary_key=True)
+    note: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(),
+                                                 nullable=False)
+
+
+class TopicSynthesis(Base):
+    """'What you know' for one topic in one vault (cites only that vault's items)."""
+    __tablename__ = "topic_syntheses"
+    topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id", ondelete="CASCADE"), primary_key=True)
+    vault_id: Mapped[int] = mapped_column(ForeignKey("vaults.id", ondelete="CASCADE"), primary_key=True)
+    markdown: Mapped[str] = mapped_column(Text)
+    citations: Mapped[list | None] = mapped_column(JSONB)
+    item_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    built_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Insight(Base):
@@ -148,16 +269,24 @@ class Insight(Base):
     feedback: Mapped[str | None] = mapped_column(String(20))  # "not_useful" when the owner said so (self-learning)
     reel: Mapped[Reel] = relationship(back_populates="insights")
     practices: Mapped[list["Practice"]] = relationship(back_populates="insight", cascade="all, delete-orphan")
-    card: Mapped["ReviewCard | None"] = relationship(back_populates="insight", cascade="all, delete-orphan",
-                                                     uselist=False)
+    cards: Mapped[list["ReviewCard"]] = relationship(back_populates="insight", cascade="all, delete-orphan")
+
+    def card_of(self, user_id: int | None) -> "ReviewCard | None":
+        """This user's Recall card for the point (Recall is personal)."""
+        return next((c for c in self.cards if c.user_id == user_id), None)
+
+    def practices_of(self, user_id: int | None) -> list["Practice"]:
+        return [p for p in self.practices if p.user_id == user_id]
 
 
 class ReviewCard(Base):
-    """Spaced-retrieval schedule for one insight (FSRS; see app/review.py)."""
+    """One user's spaced-retrieval schedule for one insight (FSRS; see app/review.py)."""
     __tablename__ = "review_cards"
-    __table_args__ = (Index("ix_review_cards_due", "due_at", postgresql_where=sql_text("NOT suspended")),)
+    __table_args__ = (Index("ix_review_cards_due", "user_id", "due_at", postgresql_where=sql_text("NOT suspended")),
+                      UniqueConstraint("insight_id", "user_id"))
     id: Mapped[int] = mapped_column(primary_key=True)
-    insight_id: Mapped[int] = mapped_column(ForeignKey("insights.id", ondelete="CASCADE"), unique=True)
+    insight_id: Mapped[int] = mapped_column(ForeignKey("insights.id", ondelete="CASCADE"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     due_at: Mapped[datetime] = _now()
     interval_days: Mapped[float] = mapped_column(Float, default=0, server_default=sql_text("0"))
     ease: Mapped[float] = mapped_column(Float, default=2.5, server_default=sql_text("2.5"))
@@ -171,7 +300,7 @@ class ReviewCard(Base):
     state: Mapped[int | None] = mapped_column(SmallInteger)
     step: Mapped[int | None] = mapped_column()
     created_at: Mapped[datetime] = _now()
-    insight: Mapped[Insight] = relationship(back_populates="card")
+    insight: Mapped[Insight] = relationship(back_populates="cards")
 
 
 class Chunk(Base):
@@ -180,6 +309,9 @@ class Chunk(Base):
     reel_id: Mapped[int] = mapped_column(ForeignKey("reels.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(20))
     text: Mapped[str] = mapped_column(Text)
+    # A note chunk is private to its writer (user_id) or to a vault (vault_id, the vault-wide note); NULL = shared.
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    vault_id: Mapped[int | None] = mapped_column(ForeignKey("vaults.id", ondelete="CASCADE"))
     embedding = mapped_column(Vector(EMBED_DIM))
     tsv = mapped_column(TSVECTOR, Computed("to_tsvector('simple', text)", persisted=True))
     __table_args__ = (
@@ -219,6 +351,8 @@ class Job(Base):
 class Conversation(Base):
     __tablename__ = "conversations"
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    scope: Mapped[str] = mapped_column(String(40), default="all", server_default="all")  # all | personal | vault:<id>
     title: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _now()
     messages: Mapped[list["Message"]] = relationship(
@@ -249,10 +383,12 @@ class TopicSuggestion(Base):
 
 
 class Digest(Base):
-    """Weekly write-up of what was saved (week starts Monday, local time)."""
+    """Weekly write-up of what was saved to one vault (week starts Monday, local time)."""
     __tablename__ = "digests"
+    __table_args__ = (UniqueConstraint("vault_id", "week_start"),)
     id: Mapped[int] = mapped_column(primary_key=True)
-    week_start: Mapped[date] = mapped_column(Date, unique=True)
+    vault_id: Mapped[int] = mapped_column(ForeignKey("vaults.id", ondelete="CASCADE"))
+    week_start: Mapped[date] = mapped_column(Date)
     markdown: Mapped[str] = mapped_column(Text)
     citations: Mapped[list | None] = mapped_column(JSONB)
     item_count: Mapped[int] = mapped_column(default=0, server_default="0")
@@ -260,11 +396,12 @@ class Digest(Base):
 
 
 class Practice(Base):
-    """A tactic the owner plans to try in a given week (status planned/done/dropped)."""
+    """A tactic a user plans to try in a given week (status planned/done/dropped)."""
     __tablename__ = "practices"
-    __table_args__ = (UniqueConstraint("insight_id", "week_start"),)
+    __table_args__ = (UniqueConstraint("user_id", "insight_id", "week_start"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     insight_id: Mapped[int] = mapped_column(ForeignKey("insights.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     week_start: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(20), default="planned", server_default="planned")
     created_at: Mapped[datetime] = _now()
@@ -276,6 +413,7 @@ class Practice(Base):
 class PushSubscription(Base):
     __tablename__ = "push_subscriptions"
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     endpoint: Mapped[str] = mapped_column(Text, unique=True)
     p256dh: Mapped[str] = mapped_column(Text)
     auth: Mapped[str] = mapped_column(Text)
@@ -295,9 +433,10 @@ class ReelLink(Base):
 
 
 class Event(Base):
-    """A behaviour signal (star, recall grade, dwell, search click…) the app learns the owner from."""
+    """A behaviour signal (star, recall grade, dwell, search click…) the app learns a user from."""
     __tablename__ = "events"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(40), index=True)
     reel_id: Mapped[int | None] = mapped_column(ForeignKey("reels.id", ondelete="SET NULL"), index=True)
     insight_id: Mapped[int | None] = mapped_column(ForeignKey("insights.id", ondelete="SET NULL"))
@@ -307,10 +446,10 @@ class Event(Base):
 
 
 class Profile(Base):
-    """Single row (id=1): what the app has learned about the owner. Owner edits win over the learned text."""
+    """One row per user: what the app has learned about them. Their own edits win over the learned text."""
     __tablename__ = "profile"
-    __table_args__ = (CheckConstraint("id = 1", name="profile_id_check"),)
-    id: Mapped[int] = mapped_column(primary_key=True, default=1, server_default="1", autoincrement=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True,
+                                         autoincrement=False)
     markdown: Mapped[str] = mapped_column(Text, default="", server_default="")
     learned_context: Mapped[str] = mapped_column(Text, default="", server_default="")
     prompt_context: Mapped[str] = mapped_column(Text, default="", server_default="")

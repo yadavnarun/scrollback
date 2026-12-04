@@ -20,7 +20,10 @@ def committed(engine):
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     yield factory
     with factory() as s:
-        s.execute(delete(Job)); s.execute(delete(Reel)); s.execute(delete(Topic)); s.commit()
+        s.execute(delete(Job)); s.execute(delete(Reel)); s.execute(delete(Topic))
+        from app.models import Creator
+
+        s.execute(delete(Creator)); s.commit()
 
 
 # --- Important 1: note added while processing is used ---
@@ -31,8 +34,11 @@ def test_note_added_mid_processing_reaches_understanding(committed, tmp_path):
 
     class LateNoteTranscriber(FakeTranscriber):
         def transcribe(self, wav):
+            from app.models import UserNote
+            from app.vaults import instance_owner_id
+
             with committed() as other:
-                other.get(Reel, rid).note = "late note"
+                other.add(UserNote(user_id=instance_owner_id(other), reel_id=rid, note="late note"))
                 other.commit()
             return super().transcribe(wav)
 

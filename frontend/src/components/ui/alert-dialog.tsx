@@ -16,15 +16,13 @@ function AlertDialogPortal(props: React.ComponentProps<typeof AlertDialogPrimiti
   return <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />
 }
 
-// forwardRef: Radix Presence attaches a ref (React 18 has no ref-as-prop).
-const AlertDialogOverlay = React.forwardRef<React.ComponentRef<typeof AlertDialogPrimitive.Overlay>, React.ComponentProps<typeof AlertDialogPrimitive.Overlay>>(
-  function AlertDialogOverlay({ className, ...props }, ref) {
-    return (
-      <AlertDialogPrimitive.Overlay ref={ref} data-slot="alert-dialog-overlay"
-        className={cn("fixed inset-0 z-50 bg-[oklch(0.18_0.02_45/0.42)] dark:bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0", className)}
-        {...props} />
-    )
-  })
+function AlertDialogOverlay({ className, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Overlay>) {
+  return (
+    <AlertDialogPrimitive.Overlay data-slot="alert-dialog-overlay"
+      className={cn("fixed inset-0 z-50 bg-[oklch(0.18_0.02_45/0.42)] dark:bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0", className)}
+      {...props} />
+  )
+}
 
 function AlertDialogContent({ className, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
   return (
@@ -56,15 +54,13 @@ function AlertDialogDescription({ className, ...props }: React.ComponentProps<ty
   return <AlertDialogPrimitive.Description data-slot="alert-dialog-description" className={cn("text-[15px] text-muted-foreground text-pretty", className)} {...props} />
 }
 
-const AlertDialogAction = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof AlertDialogPrimitive.Action>>(
-  function AlertDialogAction({ className, ...props }, ref) {
-    return <AlertDialogPrimitive.Action ref={ref} className={cn(buttonVariants(), className)} {...props} />
-  })
+function AlertDialogAction({ className, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Action>) {
+  return <AlertDialogPrimitive.Action data-slot="alert-dialog-action" className={cn(buttonVariants(), className)} {...props} />
+}
 
-const AlertDialogCancel = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof AlertDialogPrimitive.Cancel>>(
-  function AlertDialogCancel({ className, ...props }, ref) {
-    return <AlertDialogPrimitive.Cancel ref={ref} className={cn(buttonVariants({ variant: "secondary" }), className)} {...props} />
-  })
+function AlertDialogCancel({ className, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Cancel>) {
+  return <AlertDialogPrimitive.Cancel data-slot="alert-dialog-cancel" className={cn(buttonVariants({ variant: "secondary" }), className)} {...props} />
+}
 
 export {
   AlertDialog, AlertDialogPortal, AlertDialogOverlay, AlertDialogTrigger, AlertDialogContent, AlertDialogHeader,

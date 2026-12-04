@@ -1,11 +1,9 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
-// forwardRef: callers focus it (prompt dialog, sheets) and Radix `asChild` needs a ref under React 18.
-const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(function Input({ className, type, ...props }, ref) {
+function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
     <input
-      ref={ref}
       type={type}
       data-slot="input"
       className={cn(
@@ -17,6 +15,6 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
       {...props}
     />
   )
-})
+}
 
 export { Input }

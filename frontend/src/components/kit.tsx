@@ -312,11 +312,10 @@ export function SectionLabel({ children, count, more, className }: { children: R
   );
 }
 
-/** 44px round icon button. `label` is required (it is the aria-label). Forwards its ref (Radix `asChild` triggers). */
-export const IconButton = React.forwardRef<HTMLButtonElement, Omit<React.ComponentProps<typeof Button>, "aria-label"> & { label: string }>(
-  function IconButton({ label, className, children, ...rest }, ref) {
-    return <Button ref={ref} variant="ghost" size="icon" aria-label={label} className={cn("iconbtn text-muted-foreground", className)} {...rest}>{children}</Button>;
-  });
+/** 44px round icon button. `label` is required (it is the aria-label). `ref` passes through (Radix `asChild` triggers). */
+export function IconButton({ label, className, children, ...rest }: Omit<React.ComponentProps<typeof Button>, "aria-label"> & { label: string }) {
+  return <Button variant="ghost" size="icon" aria-label={label} className={cn("iconbtn text-muted-foreground", className)} {...rest}>{children}</Button>;
+}
 
 /**
  * The floating "save something" button (phone/tablet; the desktop rail has its own). Hides while scrolling down
@@ -359,11 +358,11 @@ function useCoralInView(): boolean {
  * A page's own sticky bottom action bar (Recall's grade buttons, Share's View/Done, Welcome's Continue). It reports
  * its height as `--bottom-bar-h` so toasts sit above it instead of covering the buttons.
  */
-export const BottomBar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(function BottomBar({ className, ...rest }, fwd) {
+export function BottomBar({ className, ref: fwd, ...rest }: React.ComponentProps<"div">) {
   const ref = useBottomBar<HTMLDivElement>();
   return <div ref={(el) => { ref.current = el; if (typeof fwd === "function") fwd(el); else if (fwd) fwd.current = el; }}
     data-bottom-bar="measured" className={cn("sticky bottom-0 z-10", className)} {...rest} />;
-});
+}
 
 /** Measure an element as the page's bottom bar (sets `--bottom-bar-h` on <html> while mounted). */
 export function useBottomBar<T extends HTMLElement>() {

@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform, type HTMLMotionProps, type MotionValue } from "motion/react";
 import { useDrag } from "@use-gesture/react";
 import { dragIntent, GRADE_LABEL, swipeGrade, type Grade } from "../../lib/recall";
@@ -28,10 +28,10 @@ function useIntent(x: MotionValue<number>, y: MotionValue<number>, g: Grade) {
  * right = Got it, left = Forgot, up = Fuzzy. It tilts with the drag, washes with the grade's colour and stamps it;
  * past ~96px (or a fast flick) it commits and flies off with the release velocity, otherwise it springs back.
  */
-export const SwipeCard = forwardRef<SwipeHandle, {
+export function SwipeCard({ revealed, onReveal, onCommit, onArm, enter, children, label, ref }: {
   revealed: boolean; onReveal: () => void; onCommit: (g: Grade) => void; onArm?: (g: Grade | null) => void;
-  enter: Enter; children: ReactNode; label: string;
-}>(function SwipeCard({ revealed, onReveal, onCommit, onArm, enter, children, label }, ref) {
+  enter: Enter; children: ReactNode; label: string; ref?: Ref<SwipeHandle>;
+}) {
   const reduce = useReducedMotion();
   const x = useMotionValue(0);
   const y = useMotionValue(0);
@@ -115,7 +115,7 @@ export const SwipeCard = forwardRef<SwipeHandle, {
       <div className="relative z-[1] flex min-h-0 flex-1 flex-col">{children}</div>
     </motion.div>
   );
-});
+}
 
 function Stamp({ g, o, className }: { g: Grade; o: MotionValue<number>; className: string }) {
   const scale = useTransform(o, [0, 1], [0.86, 1]);

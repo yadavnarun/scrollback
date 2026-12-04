@@ -257,11 +257,10 @@ qc.setQueryData(["reel", id], (r) => r && { ...r, note });
 - Specimen tiles (`<Thumb>` with no picture) size their text with container queries: just resize the tile
   (`className="h-16 w-12"`); do not override `.spec` font sizes (11px is the floor). Put badges (citation numbers)
   outside the tile.
-- **React 18**: shadcn v4 components assume React 19 (ref as a prop). Any shadcn component that Radix needs a ref on —
-  overlays inside portals, anything used as an `asChild` child (`<TooltipTrigger asChild><Button/>`) — must use
-  `React.forwardRef`. Done for `Button`, `Input`, `Textarea`, `IconButton`, `DrawerOverlay`, `DialogOverlay`,
-  `SheetOverlay`, `AlertDialogOverlay/Action/Cancel`. A "Function components cannot be given refs" warning means you
-  need another one.
+- **React 19**: `ref` is a regular prop, so components take it from props (spread `...props` onto the element, or
+  destructure `ref` when you need to merge it — see `BottomBar`). Don't add `React.forwardRef`; shadcn components
+  pulled with the CLI already follow this pattern. Ref callbacks may return a cleanup function, so write them as
+  block bodies (`ref={(el) => { … }}`), never as an expression that returns a value.
 - Hooks in the kit: `useBack()` (in-app back with a Today fallback; uses React Router's `history.state.idx`, never
   `history.length`), `useMediaQuery(q)` / `useDesktop()`, `useKeyboardOpen()`, `useBottomBar()`, `useTopicHueVersion()`.
 - `cn` lives in `@/lib/utils` and knows the custom text sizes (`text-display` etc.); always import it from there.

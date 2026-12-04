@@ -37,19 +37,19 @@ const buttonVariants = cva(
   }
 )
 
-// forwardRef: lets Radix triggers (`<TooltipTrigger asChild><Button/>`) attach their ref under React 18.
-const Button = React.forwardRef<HTMLButtonElement, React.ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & { asChild?: boolean }>(function Button({
+function Button({
   className,
   variant = "default",
   size = "default",
   asChild = false,
   ...props
-}, ref) {
+}: React.ComponentProps<"button"> &
+  VariantProps<typeof buttonVariants> & {
+    asChild?: boolean
+  }) {
   const Comp = asChild ? Slot.Root : "button"
   return (
     <Comp
-      ref={ref}
       data-slot="button"
       data-variant={variant}
       data-size={size}
@@ -57,6 +57,6 @@ const Button = React.forwardRef<HTMLButtonElement, React.ComponentProps<"button"
       {...props}
     />
   )
-})
+}
 
 export { Button, buttonVariants }

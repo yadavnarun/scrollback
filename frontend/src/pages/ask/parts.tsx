@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUp, ArrowUpRight, Bookmark, BookmarkCheck, CalendarDays, Lightbulb, MessageCircle, Trash2 } from "lucide-react";
 import { at, errorText, IconButton, Kbd, SectionLabel, Sheet, SheetHeading, Thumb, topicHue, useKeyboardOpen } from "../../components/kit";
@@ -171,10 +171,10 @@ export function Welcome({ topicName, suggestions, onPick, disabled, recent }: {
  * and it reports its height as `--composer-h` so the page can leave that much room at the end.
  * ---------------------------------------------------------------------------------------------- */
 
-export const Composer = forwardRef<HTMLTextAreaElement, {
+export function Composer({ value, onChange, onSend, busy, placeholder, onFocusChange, ref }: {
   value: string; onChange: (v: string) => void; onSend: () => void; busy: boolean; placeholder: string;
-  onFocusChange: (f: boolean) => void;
-}>(function Composer({ value, onChange, onSend, busy, placeholder, onFocusChange }, ref) {
+  onFocusChange: (f: boolean) => void; ref?: Ref<HTMLTextAreaElement>;
+}) {
   const kb = useKeyboardOpen();
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -211,7 +211,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, {
       </p>
     </div>
   );
-});
+}
 
 /* ------------------------------------------------------------------------------------------------
  * Sheets

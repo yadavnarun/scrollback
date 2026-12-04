@@ -13,9 +13,7 @@ import "./app.css"; // also pulls in the legacy page CSS (styles.css) as a casca
 keepFresh();
 
 // A data router gives us scroll restoration (back returns to the same spot) and view transitions.
-const router = createBrowserRouter([{ path: "*", element: <><App /><ScrollRestoration /></> }], {
-  future: { v7_relativeSplatPath: true, v7_fetcherPersist: true, v7_normalizeFormMethod: true, v7_partialHydration: true, v7_skipActionErrorRevalidation: true },
-});
+const router = createBrowserRouter([{ path: "*", element: <><App /><ScrollRestoration /></> }]);
 
 // A bottom sheet pushes one history entry so the phone's Back gesture closes it (see <Sheet>). If something inside the
 // sheet navigates ("Open", "Save"), that entry is *replaced* instead of left behind, so one Back still leaves the page.
@@ -29,7 +27,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <TooltipProvider delayDuration={400}>
-        <RouterProvider router={router} future={{ v7_startTransition: true }} />
+        <RouterProvider router={router} />
         <Toaster />
         <ConfirmHost />
       </TooltipProvider>

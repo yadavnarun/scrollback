@@ -25,14 +25,12 @@ function SheetPortal({
   return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
 }
 
-// forwardRef: Radix Presence/Portal attach a ref to this (React 18 has no ref-as-prop).
-const SheetOverlay = React.forwardRef<React.ComponentRef<typeof SheetPrimitive.Overlay>, React.ComponentProps<typeof SheetPrimitive.Overlay>>(function SheetOverlay({
+function SheetOverlay({
   className,
   ...props
-}, ref) {
+}: React.ComponentProps<typeof SheetPrimitive.Overlay>) {
   return (
     <SheetPrimitive.Overlay
-      ref={ref}
       data-slot="sheet-overlay"
       className={cn(
         "fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
@@ -41,7 +39,7 @@ const SheetOverlay = React.forwardRef<React.ComponentRef<typeof SheetPrimitive.O
       {...props}
     />
   )
-})
+}
 
 function SheetContent({
   className,

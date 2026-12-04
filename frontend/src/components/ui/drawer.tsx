@@ -28,14 +28,12 @@ function DrawerClose({
   return <DrawerPrimitive.Close data-slot="drawer-close" {...props} />
 }
 
-// forwardRef: Radix Presence/Portal attach a ref to this (React 18 has no ref-as-prop).
-const DrawerOverlay = React.forwardRef<React.ComponentRef<typeof DrawerPrimitive.Overlay>, React.ComponentProps<typeof DrawerPrimitive.Overlay>>(function DrawerOverlay({
+function DrawerOverlay({
   className,
   ...props
-}, ref) {
+}: React.ComponentProps<typeof DrawerPrimitive.Overlay>) {
   return (
     <DrawerPrimitive.Overlay
-      ref={ref}
       data-slot="drawer-overlay"
       className={cn(
         "fixed inset-0 z-50 bg-[oklch(0.18_0.02_45/0.42)] dark:bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
@@ -44,7 +42,7 @@ const DrawerOverlay = React.forwardRef<React.ComponentRef<typeof DrawerPrimitive
       {...props}
     />
   )
-})
+}
 
 function DrawerContent({
   className,

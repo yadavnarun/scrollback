@@ -29,14 +29,12 @@ function DialogClose({
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
 
-// forwardRef: Radix Presence/Portal attach a ref to this (React 18 has no ref-as-prop).
-const DialogOverlay = React.forwardRef<React.ComponentRef<typeof DialogPrimitive.Overlay>, React.ComponentProps<typeof DialogPrimitive.Overlay>>(function DialogOverlay({
+function DialogOverlay({
   className,
   ...props
-}, ref) {
+}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
   return (
     <DialogPrimitive.Overlay
-      ref={ref}
       data-slot="dialog-overlay"
       className={cn(
         "fixed inset-0 z-50 bg-[oklch(0.18_0.02_45/0.42)] dark:bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
@@ -45,7 +43,7 @@ const DialogOverlay = React.forwardRef<React.ComponentRef<typeof DialogPrimitive
       {...props}
     />
   )
-})
+}
 
 function DialogContent({
   className,

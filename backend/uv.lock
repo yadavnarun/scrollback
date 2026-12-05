@@ -665,6 +665,15 @@ wheels = [
 ]
 
 [[package]]
+name = "cobble"
+version = "0.1.4"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/54/7a/a507c709be2c96e1bb6102eb7b7f4026c5e5e223ef7d745a17d239e9d844/cobble-0.1.4.tar.gz", hash = "sha256:de38be1539992c8a06e569630717c485a5f91be2192c461ea2b220607dfa78aa", size = 3805, upload-time = "2024-06-01T18:11:09.528Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d5/e1/3714a2f371985215c219c2a70953d38e3eed81ef165aed061d21de0e998b/cobble-0.1.4-py3-none-any.whl", hash = "sha256:36c91b1655e599fd428e2b95fdd5f0da1ca2e9f1abb0bc871dec21a0e78a2b44", size = 3984, upload-time = "2024-06-01T18:11:07.911Z" },
+]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -854,7 +863,7 @@ resolution-markers = [
     "(python_full_version < '3.13' and platform_machine != 'x86_64' and sys_platform == 'darwin') or (python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32')",
 ]
 dependencies = [
-    { name = "cuda-pathfinder", marker = "(python_full_version < '3.15' and platform_machine != 'x86_64' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (python_full_version < '3.15' and sys_platform != 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "cuda-pathfinder", marker = "(python_full_version < '3.15' and platform_machine != 'x86_64' and sys_platform == 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (python_full_version < '3.15' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b9/a6/13d14600381bdbfe55dfc35564e4bf4a208f169ee9f6cbeb356564268aff/cuda_bindings-13.5.0-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:40eadfad6ae1554f8c1aa456620a85a49a275fc902f2c6dd93ee8c488b2c5e9f", size = 7354398, upload-time = "2026-11-05T12:06:03.542Z" },
@@ -955,40 +964,40 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cublas", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cuda-runtime", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cufft", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 cufile = [
     { name = "nvidia-cufile", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cuda-cupti", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cublas", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cusolver", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-nvtx", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (platform_machine == 'aarch64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 
 [[package]]
@@ -1038,6 +1047,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/4e/a2/dc08c667e7e51cb035ffab38ae98d7d0f249092591130db4f67dc26b0021/decorator-5.3.2.tar.gz", hash = "sha256:d9883f1b8259e3bfc42565d0bc6fdc760012008552aa449f75efd2d48319b82b", size = 62733, upload-time = "2026-11-21T05:12:51.05Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c0/bb/03ad4489fe19a410fe0065bbfb5424d28455eac9115e9cee7a56b6b1ec37/decorator-5.3.2-py3-none-any.whl", hash = "sha256:d3fb2a434ac31e231d14175ecbda823d83f26b7e45270cd7cd4d0350264b79e2", size = 11830, upload-time = "2026-11-21T05:12:50.003Z" },
+]
+
+[[package]]
+name = "defusedxml"
+version = "0.7.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/d5/c66da9b79e5bdb124974bfe172b4daf3c984ebd9c2a06e2b8a4dc7331c72/defusedxml-0.7.1.tar.gz", hash = "sha256:1bb3032db185915b62d7c6209c5a8792be6a32ab2fedacc84e01b52c51aa3e69", size = 75520, upload-time = "2021-03-08T10:59:26.269Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl", hash = "sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61", size = 25604, upload-time = "2021-03-08T10:59:24.45Z" },
 ]
 
 [[package]]
@@ -1210,6 +1228,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/2c/77/850bef8d72ffb9219f0b1aac23fbc1bf7d038ee6ea666f331fa273031aa2/einops-0.8.2.tar.gz", hash = "sha256:609da665570e5e265e27283aab09e7f279ade90c4f01bcfca111f3d3e13f2827", size = 56261, upload-time = "2026-01-26T04:13:17.638Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2a/09/f8d8f8f31e4483c10a906437b4ce31bdf3d6d417b73fe33f1a8b59e34228/einops-0.8.2-py3-none-any.whl", hash = "sha256:54058201ac7087911181bfec4af6091bb59380360f069276601256a76af08193", size = 65638, upload-time = "2026-01-26T04:13:18.546Z" },
+]
+
+[[package]]
+name = "et-xmlfile"
+version = "2.0.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d3/38/af70d7ab1ae9d4da450eeec1fa3918940a5fafb9055e934af8d6eb0c2313/et_xmlfile-2.0.0.tar.gz", hash = "sha256:dab3f4764309081ce75662649be815c4c9081e88f0837825f90fd28317d4da54", size = 17234, upload-time = "2024-10-25T17:25:40.039Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl", hash = "sha256:7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa", size = 18059, upload-time = "2024-10-25T17:25:39.051Z" },
 ]
 
 [[package]]
@@ -1467,6 +1494,73 @@ wheels = [
 ]
 
 [[package]]
+name = "greenlet"
+version = "3.5.6"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/3e/6e/0091f175ccd02b02bc8811bbcbcc6ac2e980be116e3b2f7a736ca322bf84/greenlet-3.5.6.tar.gz", hash = "sha256:8e67c43bdfc88d5fee6db0d3e40175b362fc95fb85f0412d233b9b203c53a575", size = 207653, upload-time = "2026-09-14T15:42:51.806Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/72/18/3fc6d951466ae9a2a688edcddde3b2e388da0a8244e0caf7117bbeb0eb95/greenlet-3.5.6-cp312-cp312-macosx_11_0_universal2.whl", hash = "sha256:a5876d0a60355af98d535c47f6cd6eb0f8a432396dab26845d380b92f8412422", size = 295668, upload-time = "2026-09-14T14:22:33.241Z" },
+    { url = "https://files.pythonhosted.org/packages/27/89/366d2af5061eeefa5012f510d95a99c8620dcc457609838db4d538820318/greenlet-3.5.6-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:e85880b538e59a59f55117b81f208a6660ad5ac328aad9305f812d9b8bc67a0f", size = 611700, upload-time = "2026-09-14T15:12:01.962Z" },
+    { url = "https://files.pythonhosted.org/packages/54/1c/07f133f865fd58ae593dd2bbec3144acaee9b04ffe2eb48c6e121747ceef/greenlet-3.5.6-cp312-cp312-manylinux_2_24_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:f0ba7c2a329d650628f4c8572fd1db29f0a59dd70a3e3e0710dcf18a35cce9d8", size = 624223, upload-time = "2026-09-14T15:20:42.459Z" },
+    { url = "https://files.pythonhosted.org/packages/a7/f2/844dc823ff2752ad049caa6b59d57e4572f9c445934b02d3518f4c67197c/greenlet-3.5.6-cp312-cp312-manylinux_2_24_s390x.manylinux_2_28_s390x.whl", hash = "sha256:ee7d9da3bf493909cf811a3f038840cb34fab5ae2956b8a263919f6e289ab188", size = 629529, upload-time = "2026-09-14T15:25:06.354Z" },
+    { url = "https://files.pythonhosted.org/packages/66/6a/1594f3869c57c149abdb380492529e04d4c0229b5e4d79572c5bd0aaa673/greenlet-3.5.6-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:975736b002ed080d124cf81a79cb7e05cb26d6b3f5c7a7b651c0fcce70353aa1", size = 621404, upload-time = "2026-09-14T14:35:59.027Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/42/b1f8dbc89a53b9e77859fc1ad1627d106fc361daa3ea4bdf43a91ebb4338/greenlet-3.5.6-cp312-cp312-manylinux_2_39_riscv64.whl", hash = "sha256:71890d5247020c25c21a6b65202782bfc281d4e6e244842419d30e3492bb6dcc", size = 432385, upload-time = "2026-09-14T15:28:37.369Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/f5/33e5c9e48178b9259fd000f8f45caa4a65036f65d3d0c06a602f570f025d/greenlet-3.5.6-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:0616b8f878098c5681fd8f0dc92d887551717402342a70f0abcbfea5f5ad8a44", size = 1584998, upload-time = "2026-09-14T15:10:06.653Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/31/9b4e140bc24d0ad7927ebd651f5608b0acc2334d061748c3b6ad19085cfa/greenlet-3.5.6-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:3dbb4596a6a4e5d47121a33ff20533a81e60f302d9e67b69909a8bc21a43f0a7", size = 1647568, upload-time = "2026-09-14T14:35:49.787Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/71/d79f1791f824f8ff15c2978746640467ae932a2365e0201069f7f272395f/greenlet-3.5.6-cp312-cp312-win_amd64.whl", hash = "sha256:7ac4abb3877c43af320392c664774eef6fa2cc063c79a55fc02d844a3cbe7395", size = 324203, upload-time = "2026-09-14T14:22:54.504Z" },
+    { url = "https://files.pythonhosted.org/packages/63/af/42aca4d56e8cb321912203069d8d34734cb288222f10ad2ae102718cc577/greenlet-3.5.6-cp312-cp312-win_arm64.whl", hash = "sha256:301102a49120b095e72a7838792b41233975fc1c155daec6d98f81c00c9280e0", size = 308310, upload-time = "2026-09-14T14:24:03.008Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/a1/e720a38852366c589e1a46cf570b886507ad2cf591050c203365638baab0/greenlet-3.5.6-cp313-cp313-macosx_11_0_universal2.whl", hash = "sha256:f96f0e30b5a95c7631b12bfe214cbc90ec8fe8cfa36920596c10514a65743519", size = 294627, upload-time = "2026-09-14T14:24:40.102Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/c3/58187858df41354a11e6a55b421e7af9059798abdab3a384cc51b8567c38/greenlet-3.5.6-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:c75116c9de79949de23006e2d9b35ee82874c594fcf5c0311b439acaa14b8441", size = 614356, upload-time = "2026-09-14T15:12:03.399Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/b9/3a7e67d5f05c9760b1ad411fa52264bd69cc08e22a2ebfb4018b90628ced/greenlet-3.5.6-cp313-cp313-manylinux_2_24_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:cad5782f93f7f738b62c6527b6f32a60694d924029f299a8b524758cfa53d815", size = 626756, upload-time = "2026-09-14T15:20:44.269Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/7c/40400455f5b5a65bb83e94fde66d1be9e5ec518638113f8083ace746c309/greenlet-3.5.6-cp313-cp313-manylinux_2_24_s390x.manylinux_2_28_s390x.whl", hash = "sha256:a93ee7c6e8fd0f8a83525a51bd777be57ee17787e91d805bd8d6faf9dcada18e", size = 632632, upload-time = "2026-09-14T15:25:07.813Z" },
+    { url = "https://files.pythonhosted.org/packages/85/cb/ab0c123c514ed4e94c0dc9ee2e86362633e6b998cfc05de7fc9ac2eb9690/greenlet-3.5.6-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f98e8215e172f567ce80eeaed9107fb4d32b6c44f26983d9b8334658136a205a", size = 623779, upload-time = "2026-09-14T14:36:01.104Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/67/1f35cff30a6c51c3f23b63d4afcc7313ab4f97490ba3676fa78178984b27/greenlet-3.5.6-cp313-cp313-manylinux_2_39_riscv64.whl", hash = "sha256:7f731ebac68ea06d628658295cb2d217b10186329fcf9a3b6a149045059bf92e", size = 434933, upload-time = "2026-09-14T15:28:38.858Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/26/fda8a5a06e7073333ccb038133c5893b9e0c4fe29d5992a17e83c241bc6e/greenlet-3.5.6-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:df19e2d0b1620039af5102563fbd96e8938c7f5c3f5828528d641d9fc585525e", size = 1584930, upload-time = "2026-09-14T15:10:08.234Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/37/50f8813163148d6234e08b23dcad6a9e37f01d148c8ec976e4c44ea2d918/greenlet-3.5.6-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:06c0e933290fba8ffe53ead4ae1b8044b0e9754b75cebf381aa2bc3e50d82fac", size = 1647590, upload-time = "2026-09-14T14:35:51.173Z" },
+    { url = "https://files.pythonhosted.org/packages/86/da/b7669b09586365654083a62bd0724cf06cb74bd5085a15cdd161271f992f/greenlet-3.5.6-cp313-cp313-win_amd64.whl", hash = "sha256:5b602b4201b965a8354d74e232364a66ff243dd142e350d035f46169bb36e13d", size = 324086, upload-time = "2026-09-14T14:23:48.428Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/5d/c9663cfe84a2a9e0aa96f066f5b0594c227ea4c647511e087e2e11d4ac0a/greenlet-3.5.6-cp313-cp313-win_arm64.whl", hash = "sha256:876077e7ebb8c84ed068e2b23d4c62ebb010d60df84b9591af1be2f39010ffb2", size = 308211, upload-time = "2026-09-14T14:28:01.634Z" },
+    { url = "https://files.pythonhosted.org/packages/66/c0/d254544ae2b8bdd311aef000fafc02828c2771b17d994b3075620ea7cc6e/greenlet-3.5.6-cp314-cp314-macosx_11_0_universal2.whl", hash = "sha256:8cddea1b8339451c2fb3388e138347b6126744f33b611bdb55b7357361cfef46", size = 295221, upload-time = "2026-09-14T14:25:11.583Z" },
+    { url = "https://files.pythonhosted.org/packages/18/18/eb54be16b9cc3971e09ca5b73334e1b8c804a4630d9addaaf218a4fe300f/greenlet-3.5.6-cp314-cp314-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:c59acfa8eb73a1e0d484392dc002bdf001fd4ce73394e0132df3d1ab6093d7cb", size = 660992, upload-time = "2026-09-14T15:12:04.876Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/b4/e193efe65671dcf294bc51fcc59efb52d154adf8612c4ea016da0d2c486c/greenlet-3.5.6-cp314-cp314-manylinux_2_24_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:a3b4a01c6da07ef9f80d4fe8933b994bc99747bcea3eab0330a9c34d3c12655b", size = 673428, upload-time = "2026-09-14T15:20:45.756Z" },
+    { url = "https://files.pythonhosted.org/packages/fd/21/631bb45fafde1dca782152377c0676d182ec924820064047f533a3627b28/greenlet-3.5.6-cp314-cp314-manylinux_2_24_s390x.manylinux_2_28_s390x.whl", hash = "sha256:dd0b83bed3405b586a3133629f1d1a5bc7bfd64822a3b7ab342bdc68e6dbc61b", size = 677688, upload-time = "2026-09-14T15:25:09.279Z" },
+    { url = "https://files.pythonhosted.org/packages/45/ac/28fa7a9e50f2859466214c4ac584d776db52c1604ad4dd158960a5af2a1f/greenlet-3.5.6-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9a09d59bef1db94f384b5bcc2d523694d338f3df6b757aeeaf7baca5d0c0be88", size = 670773, upload-time = "2026-09-14T14:36:02.577Z" },
+    { url = "https://files.pythonhosted.org/packages/40/30/2b0a73e68e1e18e30b601d0d183cfdfc2beca4de5a6843c630f0fc9fb90c/greenlet-3.5.6-cp314-cp314-manylinux_2_39_riscv64.whl", hash = "sha256:fdacf26402389bdd89857ad3c045a26fe8f3314f9a8b28226f82f88463a65b77", size = 480475, upload-time = "2026-09-14T15:28:40.741Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/cd/fb7d6cdd86ff3427c1494854f0e35437eba05142be91f530f6da75e09e19/greenlet-3.5.6-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:8b7c73d1cef3d9ae963e9ff03f6222df43efbb9054ffd2f1969c935b7fc84c02", size = 1631900, upload-time = "2026-09-14T15:10:09.745Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/40/143bdbb20a516628cb15074ae52ed17d850b450292609c7a6fccac6dbece/greenlet-3.5.6-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:8b27df301f56e3b3d2298095c8f7d6b68f2521f6b1693e901fa039bdbae34424", size = 1693740, upload-time = "2026-09-14T14:35:52.959Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/9e/019642432e6ae283301df1361227d47610709d2dc69a38f95edef266d713/greenlet-3.5.6-cp314-cp314-win_amd64.whl", hash = "sha256:f8f0bd690e1a41294ac87905e8121c81a3761ec2583c768f13467428606c8c7a", size = 327473, upload-time = "2026-09-14T14:28:12.948Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/7f/8aafc7bf70c948786dba7221d0dc0838e5329bebc6d434ef2208b4f0e760/greenlet-3.5.6-cp314-cp314-win_arm64.whl", hash = "sha256:8cda13494d86a4f12429641117cb6ac4bbbc9c30a33f711f7d3a2e5fbe4b0b7e", size = 311095, upload-time = "2026-09-14T14:28:00.7Z" },
+    { url = "https://files.pythonhosted.org/packages/14/7e/7a205688a5b3074933b18a906608d46d106e9a79d776bdab5a4abf4b4feb/greenlet-3.5.6-cp314-cp314t-macosx_11_0_universal2.whl", hash = "sha256:97c5a53e8c1754df58e73f047a99e287d4da1bdfe64b0072fb25c87000897951", size = 305352, upload-time = "2026-09-14T14:21:31.962Z" },
+    { url = "https://files.pythonhosted.org/packages/78/cb/9c4a57a9d9dd0256e20b8f7f4f06554c2c92badebf0ab73ce344321b78b9/greenlet-3.5.6-cp314-cp314t-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:fea4427d1ffdb3b523d7daa6712038428a4c16c450b9777bdd1221cfee0eab49", size = 672671, upload-time = "2026-09-14T15:12:06.347Z" },
+    { url = "https://files.pythonhosted.org/packages/97/52/c6729681ebbd298f4decd28746815acc8a0b0a0fde21d2df33776fd4d042/greenlet-3.5.6-cp314-cp314t-manylinux_2_24_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:73a29b5ba642e35433166a03a3e02935e7238c4b3467fbd77523b99edea23e5b", size = 679489, upload-time = "2026-09-14T15:20:47.291Z" },
+    { url = "https://files.pythonhosted.org/packages/71/76/3c11c21e0716b1f1dc7c1a4b3d690abb1d3b448c69a9d32049fecb64010a/greenlet-3.5.6-cp314-cp314t-manylinux_2_24_s390x.manylinux_2_28_s390x.whl", hash = "sha256:61a61b4a95a4f97922c3a6f5606d3e360851584bd47e500a5161373c53810e3d", size = 681303, upload-time = "2026-09-14T15:25:11.088Z" },
+    { url = "https://files.pythonhosted.org/packages/58/c5/2b6c721ba8b8963da42d5a0f57f25b8aaeb1fe9bdd156875e57f3be648a2/greenlet-3.5.6-cp314-cp314t-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:460e70b033aba8ed47e2ac9b5d0d2157b05a34fbfa30a241400aef4118902cdc", size = 676608, upload-time = "2026-09-14T14:36:03.959Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/26/3ae402202452cd5941bbbd483e5a74297e2397e7aa3182c2a5e3ab7d5666/greenlet-3.5.6-cp314-cp314t-manylinux_2_39_riscv64.whl", hash = "sha256:fe3170a69fe039b18ad18171e66faa9a75f6fe9d78f968fd9b54e09fbd714d81", size = 510112, upload-time = "2026-09-14T15:28:42.112Z" },
+    { url = "https://files.pythonhosted.org/packages/b2/04/0d018e0d05bcdde19a0fcb907834155f1fc853a9bedd3f3f5e6acadcae19/greenlet-3.5.6-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:ca80a49b53ed1d22f7282da7255f7bb2fd1935fd0f623d8613fda38745f18961", size = 1641479, upload-time = "2026-09-14T15:10:11.216Z" },
+    { url = "https://files.pythonhosted.org/packages/59/bb/f02ef9073919158f6403fe3701d4ed4403d646720e7201dfc6e9d264bac3/greenlet-3.5.6-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:916f92f2a8db10508f739d0b5e00b83defe5d1115a997c54532a6d7cf8c95404", size = 1698758, upload-time = "2026-09-14T14:35:54.336Z" },
+    { url = "https://files.pythonhosted.org/packages/08/a5/1f48fe647473a2dcccfd1839b2ff2c78eb57009be776b4da071e901c9bff/greenlet-3.5.6-cp314-cp314t-win_amd64.whl", hash = "sha256:886bcf1870af74c32bc310fd00a6b803445e17e51b7d5a107c7b35c0f362cc16", size = 331574, upload-time = "2026-09-14T14:27:18.451Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/72/3882855a75838faeb54a58aeef4fd77d20b2a86d4bad570c70d41b565dcf/greenlet-3.5.6-cp315-cp315-macosx_11_0_universal2.whl", hash = "sha256:3ac3494c381dab876cad7d0b22f3a722f3e0c8deb3a65b9e7f35ad7f58b8fcb3", size = 295926, upload-time = "2026-09-14T14:27:21.16Z" },
+    { url = "https://files.pythonhosted.org/packages/10/1f/be4d957d8a9b90bcbe8db206548a42134d96222d43e5ed3fc4708fb6e24b/greenlet-3.5.6-cp315-cp315-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:602024dae6d77e161f4b89491b62ca1d4f19949d79d47b2db057e476d21179d6", size = 666910, upload-time = "2026-09-14T15:12:07.901Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/af/60d62571a7d6de961e4ce7625d6c2faf359345659fc782d2cdf517c34577/greenlet-3.5.6-cp315-cp315-manylinux_2_24_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:f8e63209c3e1e828ee6a457529b4a6d8b05d050fe0ae03a7ae49e967c5d312e0", size = 677415, upload-time = "2026-09-14T15:20:48.817Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/41/b3114c97c10e796010f00a30f51c81470072bca4b53e396ccca87484fcf7/greenlet-3.5.6-cp315-cp315-manylinux_2_24_s390x.manylinux_2_28_s390x.whl", hash = "sha256:9133d68624b1f2e89ec2f554d56aea8a5b0d7168cd9320200ba58d4d794845a4", size = 681337, upload-time = "2026-09-14T15:25:12.812Z" },
+    { url = "https://files.pythonhosted.org/packages/fb/16/ac9e547b611539aaed1870eb1d6ddc57abdd5924b3a99bb9b5f0b44176b8/greenlet-3.5.6-cp315-cp315-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:ccadce0130fd813ec86ebfe969a6c58b42acc1d0fe55a47525375b740e07b605", size = 675927, upload-time = "2026-09-14T14:36:05.34Z" },
+    { url = "https://files.pythonhosted.org/packages/48/1b/d41861c2fa00968e39e467a495ca8db9ce9b6310a5d9b57561b3d0dc48fa/greenlet-3.5.6-cp315-cp315-manylinux_2_39_riscv64.whl", hash = "sha256:5adcbbfe78bdc242c71740a02e0991cc1b2f34d33c8bb15ca45eee8fd1140942", size = 487339, upload-time = "2026-09-14T15:28:43.497Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/b1/b7ba08d6431121741f1d30be0d5d292e76873325179a63586cd9217b62f6/greenlet-3.5.6-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:9297fb9c39b9a2c039dbcd306c410bd6906b95244dec3bba4318d36c718c164c", size = 1637236, upload-time = "2026-09-14T15:10:12.442Z" },
+    { url = "https://files.pythonhosted.org/packages/af/c5/3b1cbc68f0c082022fc8717f7fe4b8b13b8d583c52352be37f4e9f55bcd2/greenlet-3.5.6-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:b374e79ffa7511afc11773aef40a4ccea6191fba1c856ea2f9c56738dca69d7a", size = 1698526, upload-time = "2026-09-14T14:35:56.039Z" },
+    { url = "https://files.pythonhosted.org/packages/de/56/12941ed2711400451c89d544e10f831800a2770f19dd55eac8f0f7f2003b/greenlet-3.5.6-cp315-cp315-win_amd64.whl", hash = "sha256:7969bffa322c097bd46ae595ada6a931cefda613f18ba64587e9cff4cb320756", size = 327739, upload-time = "2026-09-14T14:23:55.768Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/3b/576b9ed5ac929252e340cf60b4bcb6a8515350dc20797064b1922dc4ea75/greenlet-3.5.6-cp315-cp315-win_arm64.whl", hash = "sha256:8dba0129b93e7091dfefaf4cf7000172741bff7f47bf6326fcf17f32fbb54d6b", size = 311715, upload-time = "2026-09-14T14:28:25.154Z" },
+    { url = "https://files.pythonhosted.org/packages/16/c2/86cfc5555a98e12b86966ddbd24fd39af32f71f2f785c6595b7feb2db156/greenlet-3.5.6-cp315-cp315t-macosx_11_0_universal2.whl", hash = "sha256:de3de000d459402cda015068fd135aa50c0bf6f2477a80d4da1e646f123b4e78", size = 306244, upload-time = "2026-09-14T14:27:57.565Z" },
+    { url = "https://files.pythonhosted.org/packages/14/6d/83ffc9d05a75a80ab3a7595dbb1d9604e5d4fc2996d73a8ae2dbd1284900/greenlet-3.5.6-cp315-cp315t-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:45663c01a4de48b9a64a2ee1509d92d1dfd3afb02b2ccfc9333029d11aef996a", size = 676578, upload-time = "2026-09-14T15:12:09.468Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/d6/c2cf684810e5caded075970aaadea654ecb58b8382b9aecf1d231b936894/greenlet-3.5.6-cp315-cp315t-manylinux_2_24_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:3deccbb57a481e3a408fe61cdfd5c13e0678fc0a30fdd09597917ca87b4be877", size = 684203, upload-time = "2026-09-14T15:20:50.261Z" },
+    { url = "https://files.pythonhosted.org/packages/f2/d1/039c353d5593a97a89699e989324c9bc86af499e6c6152fe0180f5742204/greenlet-3.5.6-cp315-cp315t-manylinux_2_24_s390x.manylinux_2_28_s390x.whl", hash = "sha256:63aff70fe5aac59c72215f42ec39fcb59ff46774fa966e717f8ecb6ee2273577", size = 686023, upload-time = "2026-09-14T15:25:14.528Z" },
+    { url = "https://files.pythonhosted.org/packages/62/19/00e1bee5d2af890dc8f400b54d0b0f9b489965f92bc12b407ff72cc6f469/greenlet-3.5.6-cp315-cp315t-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:311018b46472fb26ee85870847fb89eb64cc8aaddb617400789d87076f7cfeec", size = 681253, upload-time = "2026-09-14T14:36:06.742Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/62/97ceb8e0b2ea96046cdf8e95b042715020ebb12d83ea0690db80a8f03d23/greenlet-3.5.6-cp315-cp315t-manylinux_2_39_riscv64.whl", hash = "sha256:520648db8fb92eef7b3e6013f5a6f901cdf0d6685f639c2f7a245879f865bef7", size = 517058, upload-time = "2026-09-14T15:28:44.924Z" },
+    { url = "https://files.pythonhosted.org/packages/89/58/c9275fd0ca195d1d3402931bcce8cfcc74726ff76efb1883d229e6e1a3d7/greenlet-3.5.6-cp315-cp315t-musllinux_1_2_aarch64.whl", hash = "sha256:7f924a5a9d5890649566f2f6682e0d8ad8ca23028bacffbbac36dbd7fd680176", size = 1645988, upload-time = "2026-09-14T15:10:13.758Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/36/b35747582fa4f1a5453f8f3002405dbac788e450cec7674dc2d204b6ccb5/greenlet-3.5.6-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:de9923832f2d8c1a5ecd8d7260465a6ca5a86888a0d129e3bd5cf0406d2fc5bf", size = 1702383, upload-time = "2026-09-14T14:35:58.143Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/69/6ec22ac9351e474d2a134d0ff9400dc80362d1c20f0721088ffffdfc205b/greenlet-3.5.6-cp315-cp315t-win_amd64.whl", hash = "sha256:2ab5f42ac6c238eb71770715e6e909ad9a1a92b6c681ccb64cd5a0f07edb953f", size = 331845, upload-time = "2026-09-14T14:27:41.723Z" },
+    { url = "https://files.pythonhosted.org/packages/30/cf/697c051fd534e223461fb8b523890e21a24eeca229cd50624cff6f02fabd/greenlet-3.5.6-cp315-cp315t-win_arm64.whl", hash = "sha256:f9fe868463ec7e1363733af77e38a5fda3e9b63940337048c945d69e0c80ff24", size = 315070, upload-time = "2026-09-14T14:22:21.476Z" },
+]
+
+[[package]]
 name = "h11"
 version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1564,8 +1658,8 @@ name = "httpcore2"
 version = "2.17.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11" },
-    { name = "truststore" },
+    { name = "h11", marker = "sys_platform != 'emscripten' or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ae/c2/5ceabefc58023fb8d40d16f35e389d6ce1f0641e07852e20b10a17723ada/httpcore2-2.17.0.tar.gz", hash = "sha256:cf652b1f8e892ada4ab189b395c444ca3afbea4cb9a05f9a8359431228c0d040", size = 71463, upload-time = "2026-11-30T15:51:48.882Z" }
 wheels = [
@@ -2582,6 +2676,22 @@ wheels = [
 ]
 
 [[package]]
+name = "magika"
+version = "1.0.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "click" },
+    { name = "onnxruntime" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/00/be/fa7d512ec15763ad7d8ba083e39bb445fa969ce5159361fa449a02569cf9/magika-1.0.3.tar.gz", hash = "sha256:ad3216012f6dd337be34c23ae3dfab36f0623bc62fbfb329f9a1852c9ad40304", size = 3041970, upload-time = "2026-05-04T08:41:53.124Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/93/eb/24d94db0530029649b266ec3ca8221c07f2754f56046181f13237d2518f5/magika-1.0.3-py3-none-any.whl", hash = "sha256:938d8e033953f2ddeb8c35dc423aa289ca116bfa7a71a778f6e77460f9025803", size = 2969548, upload-time = "2026-05-04T08:41:45.071Z" },
+    { url = "https://files.pythonhosted.org/packages/23/be/9d7c34b53ff1da4f43224c109eb1f8bcb9ac335cc948d2f5359ba7f788f3/magika-1.0.3-py3-none-macosx_11_0_arm64.whl", hash = "sha256:de9af9c96892e610eefc920cca9e71179661d39d9d1d7acc1f28f357bcc8805e", size = 13863615, upload-time = "2026-05-04T08:41:46.734Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/78/4f341c974130a464f08813d54113ed9e63d5e9c963fbe398300838922a67/magika-1.0.3-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:3e9b49134e8116ee40b431664dcbed9e199413efddcce1a173c734b4e0521529", size = 16244594, upload-time = "2026-05-04T08:41:48.763Z" },
+    { url = "https://files.pythonhosted.org/packages/62/ae/d414195bab93835ce764cb7471e7bf94e0eed396e455e1ff14de7f17d2de/magika-1.0.3-py3-none-win_amd64.whl", hash = "sha256:8a817588c177e81efadf2efa3690bfd46000279fd32e5bfc814776b007ee5d89", size = 13057718, upload-time = "2026-05-04T08:41:50.884Z" },
+]
+
+[[package]]
 name = "mako"
 version = "1.4.3"
 source = { registry = "https://pypi.org/simple" }
@@ -2591,6 +2701,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/5a/09/e07c4b5579a79f4b16f8d4f29f6c54514ac787c4ad506b8c4f28a0e6b0bf/mako-1.4.3.tar.gz", hash = "sha256:cd6537fe88d5fec315c55c2f8529bc4ce7a9a352ad7db3eeaa6a66e2dd4ec37a", size = 412799, upload-time = "2026-09-22T20:54:31.509Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6d/a0/053d6af3e8f871e0073b4a36732d9e65be77a72e5434c31b94f6af78a6bb/mako-1.4.3-py3-none-any.whl", hash = "sha256:723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f", size = 80164, upload-time = "2026-09-22T20:54:33.128Z" },
+]
+
+[[package]]
+name = "mammoth"
+version = "1.13.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cobble" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c3/a8/d6691d0b76cf55cf19851e9e189d0356526024d650c131a0969fcd76225d/mammoth-1.13.0.tar.gz", hash = "sha256:b359bee7bc00caba47dacc64286928133dd947917bab852eea01d0c8d8997296", size = 53987, upload-time = "2026-09-26T22:12:09.733Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/af/2a/47d72b27689f3c7cd1d270dd1d4699df2fe3b78b2f293b6b08f565548a45/mammoth-1.13.0-py2.py3-none-any.whl", hash = "sha256:dd7629fa9d0a5e82207b3f481a9dcb8308fb43f6206258e062f11121efba9991", size = 55228, upload-time = "2026-09-26T22:12:08.265Z" },
 ]
 
 [[package]]
@@ -2608,6 +2730,50 @@ wheels = [
 [package.optional-dependencies]
 linkify = [
     { name = "linkify-it-py" },
+]
+
+[[package]]
+name = "markdownify"
+version = "1.2.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "beautifulsoup4" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/98/29/5e46d8d7aa6c66c73809c0018a435b3271d01fa0f54f8215d634a6a92051/markdownify-1.2.4.tar.gz", hash = "sha256:3837f5eb4caa627473451f9ebb91e00d0f12120fc64d64246bea23934244bd01", size = 19301, upload-time = "2026-11-18T18:17:09.378Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/df/37/9905803c2df99e10c69df1b0ecaad16a559d51cec20e2929006975d1bedc/markdownify-1.2.4-py3-none-any.whl", hash = "sha256:e0375484fdd2bb007e86779fe34c59673d0011b14f8299953aaf0bf092269220", size = 15852, upload-time = "2026-11-18T18:17:08.216Z" },
+]
+
+[[package]]
+name = "markitdown"
+version = "0.1.10"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "beautifulsoup4" },
+    { name = "certifi" },
+    { name = "charset-normalizer" },
+    { name = "defusedxml" },
+    { name = "magika" },
+    { name = "markdownify" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/74/09/20677a07dc799b77f389839834c0b28d6da2ae9aba56cdbee501a4174edd/markitdown-0.1.10.tar.gz", hash = "sha256:2af6250d8d3abc481523575902fb56e44cebf304c985c714e0775c85835a565f", size = 80277, upload-time = "2026-12-03T00:02:12.487Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ef/53/0e0c4f23f99cc0562858e1f66616c56f2e17ed0b77868418d05fa9ad6fce/markitdown-0.1.10-py3-none-any.whl", hash = "sha256:06972598b8181beac613fb4187625516f88f9c541a62db667a53f0b7edba7a1d", size = 102706, upload-time = "2026-12-03T00:02:13.754Z" },
+]
+
+[package.optional-dependencies]
+docx = [
+    { name = "lxml" },
+    { name = "mammoth" },
+]
+pptx = [
+    { name = "python-pptx" },
+]
+xlsx = [
+    { name = "openpyxl" },
+    { name = "pandas", version = "3.0.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin') or (python_full_version >= '3.13' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "pandas", version = "3.1.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13' or (python_full_version < '3.13' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or platform_machine != 'x86_64' or sys_platform != 'darwin'" },
 ]
 
 [[package]]
@@ -2749,7 +2915,7 @@ name = "mlx"
 version = "0.32.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "mlx-metal", marker = "sys_platform == 'darwin' or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "mlx-metal", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin') or (platform_machine == 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e1/54/f82a1fe2a82f105ab97233963a2070b40210cc6e7ffad840fcb70befa1b5/mlx-0.32.5-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:d3564cd8286642ce93d74f7a303899c15a45705278766a09c34fa155da4489c4", size = 675709, upload-time = "2026-11-25T05:33:10.041Z" },
@@ -2826,20 +2992,15 @@ name = "mlx-whisper"
 version = "0.4.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "huggingface-hub" },
-    { name = "mlx" },
-    { name = "more-itertools" },
-    { name = "numba" },
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin') or (python_full_version >= '3.13' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13' or (python_full_version < '3.13' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or platform_machine != 'x86_64' or sys_platform != 'darwin'" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin') or (python_full_version >= '3.13' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13' or (python_full_version < '3.13' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or platform_machine != 'x86_64' or sys_platform != 'darwin'" },
-    { name = "tiktoken" },
-    { name = "torch", version = "2.2.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin') or (python_full_version >= '3.13' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "torch", version = "2.14.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "(sys_platform == 'linux' and extra == 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.13' and sys_platform == 'darwin') or (python_full_version < '3.13' and sys_platform == 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine != 'x86_64' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'linux') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "tqdm" },
+    { name = "huggingface-hub", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32') or (sys_platform == 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'emscripten' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda')" },
+    { name = "mlx", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32') or (sys_platform == 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'emscripten' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda')" },
+    { name = "more-itertools", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32') or (sys_platform == 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'emscripten' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda')" },
+    { name = "numba", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32') or (sys_platform == 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'emscripten' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32') or (sys_platform == 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'emscripten' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda')" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32') or (sys_platform == 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'emscripten' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda')" },
+    { name = "tiktoken", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32') or (sys_platform == 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'emscripten' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda')" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32') or (sys_platform == 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'emscripten' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda')" },
+    { name = "tqdm", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32') or (sys_platform == 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'emscripten' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'win32' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/22/b7/a35232812a2ccfffcb7614ba96a91338551a660a0e9815cee668bf5743f0/mlx_whisper-0.4.3-py3-none-any.whl", hash = "sha256:6b82b6597a994643a3e5496c7bc229a672e5ca308458455bfe276e76ae024489", size = 890544, upload-time = "2025-08-29T14:56:13.815Z" },
@@ -3464,7 +3625,7 @@ name = "nvidia-cublas"
 version = "13.4.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'x86_64' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d0/a0/5cd9d4b08a8320f7ca150ee0d66c97e98092922e338336cb4b62da7500c3/nvidia_cublas-13.4.1.3-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:4eb1472bf92b741e7cf24da7978dde251b58ddec2092d9f6a04f3623eb4e9a15", size = 513048232, upload-time = "2026-07-16T09:45:07.751Z" },
@@ -3575,7 +3736,7 @@ name = "nvidia-cudnn-cu13"
 version = "9.26.0.51"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas", marker = "(platform_machine != 'x86_64' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cublas", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c5/1c/01e1dd3dec6ffe0baaff7e722b8946d867353d05a01301f128f1730fde0b/nvidia_cudnn_cu13-9.26.0.51-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:8e5b4f5eccff721416f70ecf4353172fc4d5cdd8ca869fe6f983a4a5b0147b20", size = 595329497, upload-time = "2026-09-10T16:45:39.945Z" },
@@ -3588,7 +3749,7 @@ name = "nvidia-cufft"
 version = "12.2.0.57"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'x86_64' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/07/8d/f650e6d527f9d22b5ded906c000eaebb037721c06d4ecd906df62f300979/nvidia_cufft-12.2.0.57-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:1ed438568ae1088ba2c25789d10205d4104b8b140b7bd942e39a787947a0fb74", size = 218244742, upload-time = "2026-07-16T09:47:08.76Z" },
@@ -3646,9 +3807,9 @@ name = "nvidia-cusolver"
 version = "12.2.0.11"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas", marker = "(platform_machine != 'x86_64' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "nvidia-cusparse", marker = "(platform_machine != 'x86_64' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'x86_64' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cublas", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/60/df/9e6b603f1d64040ce3e076e9bce1b78e2d588d0aabc9783f351cecd861ab/nvidia_cusolver-12.2.0.11-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:8be097fca28de6be0990ab216ee9b804dd51077e1d1d83acf6c9850650bdc64d", size = 250383075, upload-time = "2026-07-16T09:50:16.355Z" },
@@ -3678,7 +3839,7 @@ name = "nvidia-cusparse"
 version = "12.7.10.12"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'x86_64' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/60/35/abbd278fb6d039fcfb5175efa10a21007a11878bec59920d84854b47d766/nvidia_cusparse-12.7.10.12-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:597eff2cd83e3ab1d1e3a0dce9c9c879d77cf64ec2659bfdb5af6a5d02e7aaa9", size = 169043093, upload-time = "2026-07-16T09:51:37.058Z" },
@@ -3774,7 +3935,7 @@ name = "nvidia-nvshmem-cu13"
 version = "3.7.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cuda-cccl", marker = "(platform_machine != 'x86_64' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "nvidia-cuda-cccl", marker = "(platform_machine != 'x86_64' and sys_platform == 'darwin' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-scrollback-cpu' and extra != 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/81/11/1767ef120299972822a43aceffbc81ac813aad2089d817e36e4e12aa4c9c/nvidia_nvshmem_cu13-3.7.2-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:0e748308b9e0a8a8d81859353f3e6c98fbe85a85f652a915a2ba60149a0bd124", size = 135174619, upload-time = "2026-07-17T19:24:15.404Z" },
@@ -4084,6 +4245,18 @@ wheels = [
 ]
 
 [[package]]
+name = "openpyxl"
+version = "3.1.5"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "et-xmlfile" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3d/f9/88d94a75de065ea32619465d2f77b29a0469500e99012523b91cc4141cd1/openpyxl-3.1.5.tar.gz", hash = "sha256:cf0e3cf56142039133628b5acffe8ef0c12bc902d2aadd3e0fe5878dc08d1050", size = 186464, upload-time = "2024-06-28T14:03:44.161Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl", hash = "sha256:5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2", size = 250910, upload-time = "2024-06-28T14:03:41.161Z" },
+]
+
+[[package]]
 name = "opentelemetry-api"
 version = "1.45.3"
 source = { registry = "https://pypi.org/simple" }
@@ -4324,6 +4497,19 @@ wheels = [
 ]
 
 [[package]]
+name = "pdfminer-six"
+version = "20260107"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "charset-normalizer" },
+    { name = "cryptography" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/34/a4/5cec1112009f0439a5ca6afa8ace321f0ab2f48da3255b7a1c8953014670/pdfminer_six-20260107.tar.gz", hash = "sha256:96bfd431e3577a55a0efd25676968ca4ce8fd5b53f14565f85716ff363889602", size = 8512094, upload-time = "2026-01-07T13:29:12.937Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/20/8b/28c4eaec9d6b036a52cb44720408f26b1a143ca9bce76cc19e8f5de00ab4/pdfminer_six-20260107-py3-none-any.whl", hash = "sha256:366585ba97e80dffa8f00cebe303d2f381884d8637af4ce422f1df3ef38111a9", size = 6592252, upload-time = "2026-01-07T13:29:10.742Z" },
+]
+
+[[package]]
 name = "pgvector"
 version = "0.5.1"
 source = { registry = "https://pypi.org/simple" }
@@ -4479,6 +4665,25 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d6/96/549558270586699a271a18b1111482dc3fc39baa0ef61d183e230d2c961d/platformdirs-4.14.9.tar.gz", hash = "sha256:c6b188e03ffd4dfe1bf8c4bcb47cd94711af244a9852dbff60297bd753684d5d", size = 87729, upload-time = "2026-11-27T20:53:44.721Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/3b/e7/fc53dfd2f9469cce9be9c58385bdcdb5087e790c135c9dadd4cc8401bb3d/platformdirs-4.14.9-py3-none-any.whl", hash = "sha256:d0d3a23e7ff282cfa94b77f5a22b81030dcb68ba0430f90c74f4bd8d090782ea", size = 94272, upload-time = "2026-11-27T20:53:43.511Z" },
+]
+
+[[package]]
+name = "playwright"
+version = "1.65.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "greenlet" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/57/e5/a02f83086bdc1d3737f6600d32002677dd5ac9bccd7780c7d4acc2680233/playwright-1.65.3.tar.gz", hash = "sha256:fbe0fd38372d3ca749f5d0b9fabfc4d7219312e22221d2f3c89bd0ba4ad144bf", size = 10226043, upload-time = "2026-12-01T22:25:05.68Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/48/7f/4c23d00929596f5c89f1b52b4bcc0dfdf1438f9ef0d3b500e1c951cc146d/playwright-1.65.3-py3-none-macosx_10_13_x86_64.whl", hash = "sha256:2456d6192714c6ac74157beb1db37e37d760b7da087ccdd9cdd265fda3000542", size = 50303241, upload-time = "2026-12-01T22:24:42.147Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/f7/72b7ba0e8b7ce85e8648fb5292ebbd8f9981d87dbd081dcb071d3eb9c8e6/playwright-1.65.3-py3-none-macosx_11_0_arm64.whl", hash = "sha256:eace3b4f17ff65d44c2460b1abdbc01e8722b0680527ef6c0055ef2175b8947e", size = 48759625, upload-time = "2026-12-01T22:24:45.591Z" },
+    { url = "https://files.pythonhosted.org/packages/64/6d/e4593d81fd3d918ebf94ba0d2ddc2b431daebffb1f7196e9bcd5032692ee/playwright-1.65.3-py3-none-macosx_11_0_universal2.whl", hash = "sha256:3d74faa13cd55a6021c79ec9c2c8e9dbc42d0189d0da33934b62ecee4c5b9ca1", size = 50303242, upload-time = "2026-12-01T22:24:48.558Z" },
+    { url = "https://files.pythonhosted.org/packages/83/c3/a8f0cdfb74f3f003cef75d542043a051927ba13d9d32d1d4852601bff53e/playwright-1.65.3-py3-none-manylinux1_x86_64.whl", hash = "sha256:e1615b0858acfc20ca2b81bfdb74a0792a5e614889f296300d222446a55a77bf", size = 54398060, upload-time = "2026-12-01T22:24:51.498Z" },
+    { url = "https://files.pythonhosted.org/packages/68/82/66829d7dd832368e02dba6345b3ee0efe5f8e1d00a9d74056dc256455fec/playwright-1.65.3-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:ab3661382c10e654ac9fb5623958d8d349d1971e078ee9ac58fe78f19395413f", size = 53620824, upload-time = "2026-12-01T22:24:54.754Z" },
+    { url = "https://files.pythonhosted.org/packages/93/cd/6b067ff7c449c93095a846464a051bc7274a3d8afd12702e3170362a21cf/playwright-1.65.3-py3-none-win32.whl", hash = "sha256:ca8d8dd27d678b2beea9bde3dc3819f7e461848ea197eb5578c006bc9d2f91a8", size = 42583553, upload-time = "2026-12-01T22:24:57.489Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/20/903370e136597096197c6a1516a51da837667f73e3a138514178cd85e62d/playwright-1.65.3-py3-none-win_amd64.whl", hash = "sha256:679ef01e2b5af0d46338945614abb1d9243bba6c89a541ea1683140f25582cb4", size = 42583562, upload-time = "2026-12-01T22:25:00.248Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/f9/580e46ee19dc0edb16f5fd9414102914eef09a6964b8e7c39bc53b46b811/playwright-1.65.3-py3-none-win_arm64.whl", hash = "sha256:ca342de62a57ebb7576bbe0d26474ffcd6b28473d7a33b90f38f1ae331852c59", size = 38164257, upload-time = "2026-12-01T22:25:03.249Z" },
 ]
 
 [[package]]
@@ -4998,6 +5203,45 @@ wheels = [
 ]
 
 [[package]]
+name = "pypdf"
+version = "7.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/89/7b/5dff016bef001c3556c5fdd7645ec80251b78bb496b049d2ab9ec497b087/pypdf-7.2.0.tar.gz", hash = "sha256:b2c637b6f0be3def1f762fd8be20118736bafdffc75badab80db003d7a9ed110", size = 7253070, upload-time = "2026-11-26T15:38:53.825Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl", hash = "sha256:5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1", size = 428449, upload-time = "2026-11-26T15:38:52.262Z" },
+]
+
+[[package]]
+name = "pypdfium2"
+version = "5.15.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/fb/47/8555ff96dd676dd7b2029b8c98a8afd255f5f9eef4a2f4a0445566a323bb/pypdfium2-5.15.2.tar.gz", hash = "sha256:0185193bbdf0cc39f0bf31954c25f12edb81048bcb628ea4fc3dccf8d2ce2aef", size = 696348, upload-time = "2026-11-09T15:33:28.299Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/73/cf/a4adc114427c7e72716aaa487ddff7d085791dbe5ac830f2345f61814f3c/pypdfium2-5.15.2-py3-none-android_23_arm64_v8a.whl", hash = "sha256:fe64472c32d0717669c99758ce234066500b0234730dad0327248f09399e9736", size = 3605158, upload-time = "2026-11-09T15:32:35.375Z" },
+    { url = "https://files.pythonhosted.org/packages/05/6f/fae810e1c45427c7b3d229497eca0ff37fd35d6c81d5c1f8f3028251763e/pypdfium2-5.15.2-py3-none-android_23_armeabi_v7a.whl", hash = "sha256:8faaafc2a18b17b3bcfad79b376bb382d536b011cb9e6eee2f4d7e8af0a23167", size = 3023159, upload-time = "2026-11-09T15:32:37.448Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/bb/bf88a781a53c905022b25b2d1fb742c908f86b8076403471f626cc41a508/pypdfium2-5.15.2-py3-none-macosx_13_0_arm64.whl", hash = "sha256:e71fe832e94421ac3c28d6a6ed4a9e61f22417089652d339f391c4ffc2a44c35", size = 3710813, upload-time = "2026-11-09T15:32:39.633Z" },
+    { url = "https://files.pythonhosted.org/packages/09/de/9e7eda3ee1c00228d72f7fc53a370d76eed51fe5fea25debc428ac684e35/pypdfium2-5.15.2-py3-none-macosx_13_0_x86_64.whl", hash = "sha256:7f296a298074d76fb7c3d1ecb80d7097a96778bf0ad9c5c48a0170e56e2c6821", size = 3940099, upload-time = "2026-11-09T15:32:41.647Z" },
+    { url = "https://files.pythonhosted.org/packages/03/1f/7a18e64c50049dce8512239bcdb9f8469d0a0c352dd42ae85b6b01d143f8/pypdfium2-5.15.2-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:dd46e93c0c3a73f6cea8489baff6d77a5d0759dd53fbbce0aeb49c91830176fc", size = 3887212, upload-time = "2026-11-09T15:32:43.395Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/cf/2ee999eed1ffdd6c4be8fcd824f05acc4d5b47785ba8ca3c80d51aac15cc/pypdfium2-5.15.2-py3-none-manylinux_2_17_armv7l.manylinux2014_armv7l.whl", hash = "sha256:f4d422d2662bf0be37118abb14dbac6acc3bfbc04a82da92cb200b570ee24da2", size = 3595005, upload-time = "2026-11-09T15:32:45.368Z" },
+    { url = "https://files.pythonhosted.org/packages/64/4d/9555e8d15d112ba179895218cc78cc0a2370b71570f918158418b2c8a2bb/pypdfium2-5.15.2-py3-none-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:397271721330866d1da291042b128595f44cb0314c4675bb439ebaf5c7349b8b", size = 4077462, upload-time = "2026-11-09T15:32:47.108Z" },
+    { url = "https://files.pythonhosted.org/packages/95/86/2942d7e6257048abaa12273d9299251861985fcfb422f1f8d5584322c5ad/pypdfium2-5.15.2-py3-none-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl", hash = "sha256:93e51d8ed458085cf67974834e6888bde0df5581e1212de46da2ff5c07dedfd2", size = 4467118, upload-time = "2026-11-09T15:32:48.806Z" },
+    { url = "https://files.pythonhosted.org/packages/c8/e5/2e668bc1bc6fe22f9006694b5571a2dd2c9b874d6a21d16ee839c8f7f6ea/pypdfium2-5.15.2-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:dc31aea5b0fb9fefc9b537a65f4113980b2c40798445736a7e6565bc85161e37", size = 4020833, upload-time = "2026-11-09T15:32:50.715Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/62/c4f6890085a829681ea4bfc7232979742d9dd7a59320f1f26c268f46a699/pypdfium2-5.15.2-py3-none-manylinux_2_27_s390x.manylinux_2_28_s390x.whl", hash = "sha256:fddd832b17f11cae080c395530eed01da0c003c66d6c233ba656e93ddf570ee0", size = 4184727, upload-time = "2026-11-09T15:32:52.592Z" },
+    { url = "https://files.pythonhosted.org/packages/af/89/1384feac64c4a60d0a7940e929dd3815195647eefbb250424cb953a2ca2c/pypdfium2-5.15.2-py3-none-manylinux_2_34_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:2dd2ef2e966181b199870e109ae3c17af4415fc012ba12b7f8d7e08d521bd480", size = 4097549, upload-time = "2026-11-09T15:32:54.809Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/29/5a68e61d8404047b411219b5d1915692c5daf02326449aed4c75fb3b2809/pypdfium2-5.15.2-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:71ba93a356708cb2a7b1a82dbc2c07ddb62c501e35bb6a67c7323e1da6ae9cb7", size = 5113284, upload-time = "2026-11-09T15:32:56.709Z" },
+    { url = "https://files.pythonhosted.org/packages/43/31/5a7a23f299df390269cc4d8c09a61bc2dcea04621b1dafb162527e05eb80/pypdfium2-5.15.2-py3-none-musllinux_1_2_armv7l.whl", hash = "sha256:7a8edc5f3a020373ebf839e75db86590c364566b958703e89e5c0c9b4fa5a885", size = 4643080, upload-time = "2026-11-09T15:32:58.726Z" },
+    { url = "https://files.pythonhosted.org/packages/43/09/6b9e20130411acfaf5ecbbbdd9e65a84c35860873163fedc152e90e87c6c/pypdfium2-5.15.2-py3-none-musllinux_1_2_i686.whl", hash = "sha256:de2ca1627ad8c08d577f7e17f1ac8b9ff599b26c727ebf687f964ddff8fed78e", size = 5387839, upload-time = "2026-11-09T15:33:11.6Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/04/745e3062d97d43c0e4756649883af663b6bf5aef21f606acca635415399b/pypdfium2-5.15.2-py3-none-musllinux_1_2_ppc64le.whl", hash = "sha256:5c4c89468afc3d9498b547becf9732cf710836a5a24f4c18dcf6041a895fcfe5", size = 5296188, upload-time = "2026-11-09T15:33:13.49Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/16/ec34d4561835b2f8d099089c1e06756f43bb05db6de313113761f0b550ad/pypdfium2-5.15.2-py3-none-musllinux_1_2_riscv64.whl", hash = "sha256:95aa8134acaeac540bf8cf5b30def149b26df0db6a955f1d0e64b5f633b2721b", size = 4737631, upload-time = "2026-11-09T15:33:15.361Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/c2/1563e718832be7dd44d091a0e541f5e0ee0baed7a7892a0736c1cb5b3cf7/pypdfium2-5.15.2-py3-none-musllinux_1_2_s390x.whl", hash = "sha256:c4eee1d6d483783a115953fbf9caae42fead0187ddd2a1178f616d4453afb6a0", size = 5228144, upload-time = "2026-11-09T15:33:17.226Z" },
+    { url = "https://files.pythonhosted.org/packages/53/54/2936bc6b2887fd8bba6bfc641448d3820e56469e4a47e3aee8ef212bfc96/pypdfium2-5.15.2-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:ef452a7178744196d4ff97029f46b56a13817346fc7ee0473c75643512276b3a", size = 5193509, upload-time = "2026-11-09T15:33:19.228Z" },
+    { url = "https://files.pythonhosted.org/packages/bd/4b/f3425e1f3759d2a6473cddbba5bdcc25ac0c49939921d568331fee16ca03/pypdfium2-5.15.2-py3-none-pyemscripten_2026_0_wasm32.whl", hash = "sha256:51e380faf433899d3b07a40b3f6aa97b9ab61399e732280f4007dc7aa0d0694f", size = 2695471, upload-time = "2026-11-09T15:33:21.089Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/3b/37e7bfcb6a51e967e7a4c6e3698c73548f4455176c7e352a31ee7011c2dc/pypdfium2-5.15.2-py3-none-win32.whl", hash = "sha256:4cfc5ae26b600f92c5be0a0dccb949c10bd8bd3c93e440b75a362f9c1453fd93", size = 4015242, upload-time = "2026-11-09T15:33:22.919Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/7f/8aa446529fa14523e5c18f89e823afc95526689f76a75efe68a82a10d850/pypdfium2-5.15.2-py3-none-win_amd64.whl", hash = "sha256:74d1bace34fb01c660d0b64344d5a4b7d276942b7c6623c88ab59ea21c5acfbd", size = 4187589, upload-time = "2026-11-09T15:33:24.718Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/20/edc21f0b086aba3162a33e5725a4f224dcabb46f67a051e1a1be81e3cbbc/pypdfium2-5.15.2-py3-none-win_arm64.whl", hash = "sha256:a20398367f188eb817be156bfd00077dcb5f8ad06c093849f3fa70b8087b4a87", size = 3907705, upload-time = "2026-11-09T15:33:26.624Z" },
+]
+
+[[package]]
 name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -5133,6 +5377,21 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7e/c0/c753d487a83d873f6946cee6cbc26cea3fe59a476ad0de99a14938a2fbd8/python_multipart-0.0.34.tar.gz", hash = "sha256:b998ae90ca6e1e363261ce2e0e230281b8af53867b757970abd69ee9edcd843a", size = 52456, upload-time = "2026-11-16T10:40:38.261Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f5/0e/090c52b122d8ec5fa37942c1410fea9cf04ce98bca0c84dde7f0aa11594d/python_multipart-0.0.34-py3-none-any.whl", hash = "sha256:ebacd224bd686eee2f9aa1066a657affe07435a185834e05e5235e2e59173e91", size = 32585, upload-time = "2026-11-16T10:40:37.119Z" },
+]
+
+[[package]]
+name = "python-pptx"
+version = "1.0.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "lxml" },
+    { name = "pillow" },
+    { name = "typing-extensions" },
+    { name = "xlsxwriter" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/52/a9/0c0db8d37b2b8a645666f7fd8accea4c6224e013c42b1d5c17c93590cd06/python_pptx-1.0.2.tar.gz", hash = "sha256:479a8af0eaf0f0d76b6f00b0887732874ad2e3188230315290cd1f9dd9cc7095", size = 10109297, upload-time = "2024-08-07T17:33:37.772Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d9/4f/00be2196329ebbff56ce564aa94efb0fbc828d00de250b1980de1a34ab49/python_pptx-1.0.2-py3-none-any.whl", hash = "sha256:160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba", size = 472788, upload-time = "2024-08-07T17:33:28.192Z" },
 ]
 
 [[package]]
@@ -6060,6 +6319,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "alembic" },
+    { name = "defusedxml" },
     { name = "demucs", version = "4.0.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin') or (python_full_version < '3.13' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
     { name = "demucs", version = "4.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' or platform_machine != 'x86_64' or sys_platform != 'darwin' or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
     { name = "easyocr" },
@@ -6077,12 +6337,16 @@ dependencies = [
     { name = "librosa", version = "0.11.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin') or (python_full_version >= '3.13' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine != 'x86_64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
     { name = "librosa", version = "1.0.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13' or (python_full_version < '3.13' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or platform_machine != 'x86_64' or sys_platform != 'darwin'" },
     { name = "litellm" },
+    { name = "markitdown", extra = ["docx", "pptx", "xlsx"] },
     { name = "mlx-whisper", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine != 'arm64' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
+    { name = "pdfminer-six" },
     { name = "pgvector" },
     { name = "pillow-heif" },
     { name = "procrastinate" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic-settings" },
+    { name = "pypdf" },
+    { name = "pypdfium2" },
     { name = "python-multipart" },
     { name = "pywebpush" },
     { name = "pyyaml" },
@@ -6091,6 +6355,7 @@ dependencies = [
     { name = "ruamel-yaml" },
     { name = "silero-vad" },
     { name = "sqlalchemy" },
+    { name = "striprtf" },
     { name = "trafilatura" },
     { name = "transnetv2-pytorch" },
     { name = "uvicorn", extra = ["standard"] },
@@ -6120,6 +6385,9 @@ cuda = [
     { name = "torchvision", version = "0.29.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "(sys_platform == 'linux' and extra == 'extra-10-scrollback-cuda') or (extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
     { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.13' and sys_platform == 'darwin' and extra == 'extra-10-scrollback-cuda') or (python_full_version < '3.13' and sys_platform == 'darwin' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda') or (platform_machine != 'x86_64' and sys_platform == 'darwin' and extra == 'extra-10-scrollback-cuda') or (sys_platform != 'darwin' and sys_platform != 'linux' and extra == 'extra-10-scrollback-cuda') or (sys_platform == 'linux' and extra == 'extra-10-scrollback-cpu' and extra == 'extra-10-scrollback-cuda')" },
 ]
+render = [
+    { name = "playwright" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -6131,6 +6399,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
+    { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "demucs", specifier = ">=4.0.1" },
     { name = "easyocr", specifier = ">=1.7.2" },
     { name = "fastapi", specifier = ">=0.165.0" },
@@ -6146,12 +6415,17 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "librosa", specifier = ">=0.11.0" },
     { name = "litellm", specifier = ">=1.112.1" },
+    { name = "markitdown", extras = ["docx", "pptx", "xlsx"], specifier = ">=0.1.3" },
     { name = "mlx-whisper", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", specifier = ">=0.4.3" },
+    { name = "pdfminer-six", specifier = ">=20250506" },
     { name = "pgvector", specifier = ">=0.5.1" },
     { name = "pillow-heif", specifier = ">=1.9.0" },
+    { name = "playwright", marker = "extra == 'render'", specifier = ">=1.49" },
     { name = "procrastinate", specifier = ">=3.12.0,<3.13" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.9" },
     { name = "pydantic-settings", specifier = ">=2.16.3" },
+    { name = "pypdf", specifier = ">=6.0" },
+    { name = "pypdfium2", specifier = ">=4.30" },
     { name = "python-multipart", specifier = ">=0.0.34" },
     { name = "pywebpush", specifier = ">=2.5.0" },
     { name = "pyyaml", specifier = ">=6" },
@@ -6160,6 +6434,7 @@ requires-dist = [
     { name = "ruamel-yaml", specifier = ">=0.18" },
     { name = "silero-vad", specifier = ">=6.3" },
     { name = "sqlalchemy", specifier = ">=2" },
+    { name = "striprtf", specifier = ">=0.0.29" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'cpu'", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "scrollback", extra = "cpu" } },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'cuda'", index = "https://download.pytorch.org/whl/cu126", conflict = { package = "scrollback", extra = "cuda" } },
     { name = "torch", marker = "sys_platform != 'linux' and extra == 'cpu'" },
@@ -6177,7 +6452,7 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55.0" },
     { name = "yt-dlp", specifier = ">=2026.11.23" },
 ]
-provides-extras = ["cpu", "cuda"]
+provides-extras = ["cpu", "cuda", "render"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -6480,6 +6755,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/48/bb/3d8757f21e9a53d9035c9eb039a777047139a16bfdbedfc7a58241c3d914/starlette-1.10.0.tar.gz", hash = "sha256:b8399098d4c1e3522734f7235dc79b1fc967f96cf139c81e0fa30479e0685f9b", size = 2734356, upload-time = "2026-10-24T15:04:12.342Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/88/2e/947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec/starlette-1.10.0-py3-none-any.whl", hash = "sha256:478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4", size = 80571, upload-time = "2026-10-24T15:04:10.371Z" },
+]
+
+[[package]]
+name = "striprtf"
+version = "0.0.35"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/25/ec/008fd13d23376e8f7a2f24f56381245218fb2322a17c41c4f944f54eeff9/striprtf-0.0.35.tar.gz", hash = "sha256:a21e8c4f73a791c3f23561df96701488c691ab1749a92487cc9e5fee6ea08455", size = 8017, upload-time = "2026-10-24T15:33:54.876Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/41/32/896d0597748a55913033a3a52de9a9449d0d479a1ac733a1e0178a537170/striprtf-0.0.35-py3-none-any.whl", hash = "sha256:2c8e207f47c9de355374d604167b17c99a06eb4d238e07cfba772f8669db60e4", size = 8448, upload-time = "2026-10-24T15:33:53.947Z" },
 ]
 
 [[package]]
@@ -7731,6 +8015,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/0d/d9/aef3035a3e3d918eb51e7db454af9e06919f0c5208fa0a9315548fef7734/wrapt-2.5.2-cp315-cp315t-win_amd64.whl", hash = "sha256:7f89423965b23aa62a90bf21c20353056a829ca9a60c01fde9aec9876c99392e", size = 110099, upload-time = "2026-10-29T23:06:19.293Z" },
     { url = "https://files.pythonhosted.org/packages/5f/ea/56eddba6249fae5361b53eb62e2e25ad86cabec4632d943d356aba8dea1b/wrapt-2.5.2-cp315-cp315t-win_arm64.whl", hash = "sha256:fa642d3781c061579cb138773add4a55b16f99de9ebc41603e89a756cf9e62c6", size = 106397, upload-time = "2026-10-29T23:06:20.826Z" },
     { url = "https://files.pythonhosted.org/packages/77/8b/1ea57b936b70f98e8e7620a352578096d778dbee95b262f73c066d210ffb/wrapt-2.5.2-py3-none-any.whl", hash = "sha256:61eb54e9540ea522c2c4752a57549a83d3c67e6704ed708403d28e067aaf90f0", size = 82025, upload-time = "2026-10-29T23:06:38.56Z" },
+]
+
+[[package]]
+name = "xlsxwriter"
+version = "3.3.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/48/7f8ca4313f31fd49cd2461eb7e73cf5d18689a5f723f2eba15a32eadeb95/xlsxwriter-3.3.5.tar.gz", hash = "sha256:428f41ab403564b0c4572112aa1f6ff92bbe2a4a75eb2f18e4e631b8d3645808", size = 240090, upload-time = "2026-11-29T23:54:54.866Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a8/30/c896baec721610b0c594ff3660387c21227c8fa0ed05610cae036c90447e/xlsxwriter-3.3.5-py3-none-any.whl", hash = "sha256:655bd84020f3edbff5b5b6bd188d0b9865064c999aafccdae63e44d3f9dadf7e", size = 192819, upload-time = "2026-11-29T23:54:53.393Z" },
 ]
 
 [[package]]

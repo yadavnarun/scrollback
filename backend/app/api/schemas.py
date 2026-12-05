@@ -28,13 +28,32 @@ def _steps(kind: str | None) -> list[str]:
     return item_steps(kind or "instagram")
 
 
+def file_type(r: Reel) -> str | None:
+    """Short label of a document's or audio file's type ("PDF", "DOCX", "MP3") for badges; None otherwise."""
+    feats = r.features or {}
+    if r.kind == "document":
+        return (feats.get("document") or {}).get("label") or "DOC"
+    if r.kind == "audio":
+        return (feats.get("audio") or {}).get("label") or "AUDIO"
+    return None
+
+
+def document_info(r: Reel) -> dict | None:
+    doc = (r.features or {}).get("document")
+    if r.kind != "document" or not doc:
+        return None
+    keys = ("format", "label", "mime", "pages", "page_unit", "words", "author", "doc_title", "published", "size_bytes",
+            "filename", "origin", "scanned", "arxiv_id")
+    return {k: doc.get(k) for k in keys} | {"url": f"/media/{r.id}/document" if doc.get("path") else None}
+
+
 def reel_card(r: Reel, user_id: int | None = None) -> dict:
     """The list/card shape of an item, as `user_id` sees it (`note` is their own note)."""
     return {
         "id": r.id, "kind": r.kind, "source_key": r.source_key, "url": r.url, "source_title": r.source_title, "status": r.status, "error": r.error,
         "current_step": r.current_step, "steps": _steps(r.kind), "error_code": r.error_code, "title": r.title, "summary": r.summary,
         "thumb_aspect": _aspect(r), "partial": bool((r.features or {}).get("partial")),
-        "thumb_url": f"/media/{r.id}/thumb" if r.thumb_path else None,
+        "thumb_url": f"/media/{r.id}/thumb" if r.thumb_path else None, "file_type": file_type(r),
         "creator_handle": r.creator.handle if r.creator else None,
         "topics": [{"id": t.id, "name": t.name} for t in sorted(r.topics, key=lambda t: t.name)],
         "note": r.note_of(user_id), "created_at": r.created_at.isoformat() if r.created_at else None,
@@ -66,7 +85,11 @@ def reel_detail(session: Session, r: Reel, user_id: int | None = None) -> dict:
         "transcript_original": r.transcript_original, "transcript_lang": r.transcript_lang,
         "transcript_en": r.transcript_en, "screen_text": r.screen_text, "body_text": r.body_text,
         "image_urls": [f"/media/{r.id}/image/{i}" for i in range(len(r.images or []))],
-        "video_url": f"/media/{r.id}/video" if r.video_path else None,
+        "video_url": f"/media/{r.id}/video" if r.video_path and r.kind != "audio" else None,
+        "audio_url": f"/media/{r.id}/video" if r.video_path and r.kind == "audio" else None,
+        "document": document_info(r),
+        "outline": [{"where": p.get("where"), "summary": p.get("summary")}
+                    for p in ((r.features or {}).get("long_doc") or {}).get("parts") or []] or None,
         "features": r.features or {}, "duration_s": r.duration_s,
         "posted_at": r.posted_at.isoformat() if r.posted_at else None,
         "metrics": {"views": snap.views, "likes": snap.likes, "comments": snap.comments,

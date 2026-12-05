@@ -8,7 +8,17 @@ export type ReelCard = {
   thumb_aspect: "portrait" | "landscape"; partial?: boolean; link_reason?: string | null;
   thumb_url: string | null; creator_handle: string | null; topics: TopicRef[]; note: string | null;
   created_at: string | null; snippet?: string; match?: string;
+  /** "PDF", "DOCX", "MP3"… for documents and audio (null otherwise; absent on older servers) */
+  file_type?: string | null;
 };
+/** The original file behind a `document` save (detail only). `url` opens/downloads it; null when it wasn't kept. */
+export type DocumentInfo = {
+  format: string; label: string; mime: string; pages: number | null; words: number | null; author: string | null;
+  doc_title: string | null; published: string | null; size_bytes: number | null; filename: string | null; url: string | null;
+  origin: "upload" | "link";
+};
+/** One part of a long document's summary ("pp. 1–12", "Section 3"). */
+export type OutlinePart = { where: string; summary: string };
 export type InsightT = { id: number; text: string; importance: "core" | "supporting" | "trivia"; in_recall: boolean;
   kind: "fact" | "principle" | "tactic"; try_it: string | null; practicing: boolean; at_s: number | null;
   feedback?: "not_useful" | null };
@@ -25,6 +35,12 @@ export type ReelDetail = ReelCard & {
   vaults?: { id: number; name: string; kind: "personal" | "shared"; role: "owner" | "editor" | "viewer" | null; note: string | null; added_at: string | null }[];
   /** false: the reader only views every vault holding it (read-only UI) */
   can_edit?: boolean;
+  /** documents: the original file's facts (absent on older servers) */
+  document?: DocumentInfo | null;
+  /** audio saves: the playable file (video_url stays null) */
+  audio_url?: string | null;
+  /** long documents summarised in parts */
+  outline?: OutlinePart[] | null;
 };
 export type Topic = { id: number; name: string; description: string | null; count: number };
 export type Stats = { total: number; ready: number; processing: number; failed: number; worker_alive: boolean };
@@ -81,7 +97,8 @@ export async function req<T>(path: string, init: RequestInit = {}, opts: { authR
   }
   if (!r.ok) {
     let msg = r.statusText;
-    try { const b = await r.json(); msg = typeof b.detail === "string" ? b.detail : JSON.stringify(b.detail); } catch { /* */ }
+    try { const b = await r.json(); msg = typeof b.detail === "string" ? b.detail : JSON.stringify(b.detail); }
+    catch { if (r.status === 413) msg = "That file is too big to save."; } // a proxy's HTML page, not the server's words
     throw new ApiError(r.status, msg);
   }
   return r.status === 204 ? (undefined as T) : r.json();

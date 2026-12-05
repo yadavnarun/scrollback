@@ -8,6 +8,7 @@ import { BottomBar, canGoBack, errorText, Icon, Logo, toast, TopicTag } from "..
 import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/textarea";
 import { api, ApiError, type ReelDetail } from "../lib/api";
+import { fileKind, filesNoun } from "../lib/files";
 import { isUnreachable } from "../lib/outbox";
 import { kindLabel, SHARE_CACHE, takeAndUpload } from "../lib/share";
 import { isHindi } from "../lib/today";
@@ -37,6 +38,8 @@ function guessKind(url: string): string {
   if (/\b(x|twitter)\.com/.test(u)) return "x";
   if (u.includes("reddit.com") || u.includes("redd.it")) return "reddit";
   if (u.includes("news.ycombinator.com")) return "hn";
+  // a link straight to a file (…/paper.pdf, …/episode.mp3): the server fetches and reads it
+  try { const k = fileKind({ name: new URL(url).pathname }); if (k === "document" || k === "audio") return k; } catch { /* not a URL */ }
   return "web";
 }
 
@@ -74,7 +77,9 @@ export default function Share() {
   const started = useRef(-1);
   const [item, setItem] = useState<ReelDetail | null>(null);
   const [steps, setSteps] = useState<string[]>([]);
-  const kind = nFiles ? "image" : guessKind(shared);
+  // what the shared files are (the service worker says: image, video, document, audio, or mixed; older workers: images)
+  const filesKind = params.get("fk") ?? "image";
+  const kind = nFiles ? (filesKind === "mixed" ? "image" : filesKind) : guessKind(shared);
   const qc = useQueryClient();
   const me = useMe();
   const [vaultBusy, setVaultBusy] = useState(false);
@@ -97,12 +102,12 @@ export default function Share() {
           let rejected: unknown = null;
           const results = await takeAndUpload(cache, nFiles, (f) => api.upload(f, params.get("text") || undefined, vaults), (_f, e) => { rejected = e; });
           // the server says why it refused a file (e.g. 415 "That file isn't an image or a video") — show its words
-          if (!results.length) return { kind: "error", msg: rejected ? errorText(rejected) ?? "That file couldn't be saved." : "The shared image was lost on the way — please share it again." };
+          if (!results.length) return { kind: "error", msg: rejected ? errorText(rejected) ?? "That file couldn't be saved." : `The shared ${nFiles > 1 ? "files were" : "file was"} lost on the way — please share ${nFiles > 1 ? "them" : "it"} again.` };
           markOnboarded(); // sharing works on this device, so skip the setup flow
           return { kind: "saved", id: results[0].id, duplicate: results[0].duplicate, retried: wasRetried(results[0] as ShareReply), count: results.length, added: results[0].added_to ?? [] };
         } catch (e) {
           if (!unreachable(e)) throw e;
-          // Mac unreachable: move the remaining images into the phone outbox.
+          // Mac unreachable: move the remaining files into the phone outbox.
           let queued = 0;
           for (let i = 0; i < nFiles; i++) {
             const r = await cache.match(`/share-inbox/${i}`);
@@ -176,7 +181,7 @@ export default function Share() {
     else { window.close(); setTimeout(() => nav("/", { replace: true }), 150); }
   }
 
-  const label = nFiles ? (nFiles > 1 ? `${nFiles} images` : "1 image") : shortUrl(shared);
+  const label = nFiles ? filesNoun(nFiles, filesKind) : shortUrl(shared);
   const preview = label ? (
     <div className="mx-auto mt-1 inline-flex max-w-full items-center gap-2 rounded-full bg-muted py-1.5 pr-3.5 pl-3 text-meta font-semibold text-muted-foreground [&_svg]:size-4 [&_svg]:flex-none">
       <Icon name={kind} /><span className="truncate">{label}</span>
@@ -207,7 +212,7 @@ export default function Share() {
           </>}
 
           {state.kind === "saving" && <>
-            <Hero tone="muted" icon={<Spinner />} title={nFiles > 1 ? `Saving ${nFiles} images…` : "Saving…"}>
+            <Hero tone="muted" icon={<Spinner />} title={nFiles > 1 ? `Saving ${filesNoun(nFiles, filesKind)}…` : "Saving…"}>
               {preview}
               {slow && <p className="mt-4 animate-rise">Your Mac is slow to answer. If it's asleep, this will be kept on this phone instead.</p>}
             </Hero>
@@ -253,7 +258,7 @@ export default function Share() {
           {state.kind === "saved" && <>
             <Hero tone={item?.status === "failed" ? "danger" : "ok"} compact={ready}
               icon={item?.status === "failed" ? <AlertTriangle /> : <DrawnCheck />}
-              title={item?.status === "failed" ? "Saved, but stuck" : state.retried ? "Trying again" : state.duplicate ? "Already saved" : state.count > 1 ? `Saved ${state.count} images` : nFiles ? "Saved" : `Saved · ${kindLabel(kind)}`}>
+              title={item?.status === "failed" ? "Saved, but stuck" : state.retried ? "Trying again" : state.duplicate ? "Already saved" : state.count > 1 ? `Saved ${filesNoun(state.count, filesKind)}` : nFiles ? "Saved" : `Saved · ${kindLabel(kind)}`}>
               {!ready && preview}
             </Hero>
 

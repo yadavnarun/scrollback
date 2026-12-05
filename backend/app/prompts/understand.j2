@@ -64,7 +64,14 @@ No keyframes available.
 {{ caption }}
 </caption>
 {% endif %}
-{% if body_text %}
+{% if long_document is defined and long_document %}
+
+This is a long document ({{ long_document.chars }} characters{% if long_document.pages %}, {{ long_document.pages }} {{ long_document.page_unit }}{% endif %}), too long to read in one go. Below are its opening and notes on each of its {{ long_document.parts }} parts, in order. Cover the whole document, not just the opening; where a key point comes from a particular page, slide or section, end it with that location in parentheses as given in the notes, e.g. "(p. 12)".
+
+<body_text>
+{{ body_text }}
+</body_text>
+{% elif body_text %}
 
 <body_text>
 {{ body_text }}

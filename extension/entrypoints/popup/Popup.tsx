@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ScrollbackError, type Client, type SaveResult } from "@/utils/api";
-import { displayUrl, isSaveable } from "@/utils/url";
+import { displayUrl, fileName, fileTypeLabel, isSaveable, saveTarget } from "@/utils/url";
 import { editableVaults, joinNames, showPicker, toggleVault, vaultLabel, vaultNames, vaultsForRequest,
   type VaultContext } from "@/utils/vaults";
 import { AlertIcon, ArrowIcon, Button, CheckIcon, GearIcon, Spinner, Wordmark } from "@/components/ui";
@@ -32,7 +32,9 @@ export function Popup({ page, getClient, openOptions, vaults }: {
   const [ctx, setCtx] = useState<VaultContext | null>(null);
   const [selection, setSelection] = useState<number[]>([]);
   const noteRef = useRef<HTMLTextAreaElement>(null);
-  const saveable = isSaveable(page.url);
+  // A PDF (or other file) open in the tab is saved by its address; the server fetches and reads it.
+  const target = saveTarget(page.url);
+  const saveable = isSaveable(target);
   const picker = showPicker(ctx);
   const nothingPicked = picker && selection.length === 0;
 
@@ -56,7 +58,7 @@ export function Popup({ page, getClient, openOptions, vaults }: {
     setPhase({ name: "saving", client });
     try {
       const chosen = vaultsForRequest(ctx, selection);
-      const result = await client.saveLink(page.url, note, chosen);
+      const result = await client.saveLink(target, note, chosen);
       if (chosen) await vaults?.remember(ctx, chosen).catch(() => {});
       setPhase({ name: "done", result });
     } catch (e) {
@@ -81,7 +83,7 @@ export function Popup({ page, getClient, openOptions, vaults }: {
       {phase.name === "done" && <Saved result={phase.result} ctx={picker ? ctx : null} />}
       {(phase.name === "ready" || phase.name === "saving") && (
         <>
-          <PageCard page={page} />
+          <PageCard page={saveable ? { ...page, url: target } : page} />
           {saveable ? (
             <textarea
               ref={noteRef} value={note} rows={2} disabled={phase.name === "saving"}
@@ -140,6 +142,7 @@ function VaultPicker({ ctx, selection, disabled, onToggle }: {
 function PageCard({ page }: { page: PageInfo }) {
   const [iconOk, setIconOk] = useState(!!page.favIconUrl);
   const host = displayUrl(page.url);
+  const file = fileTypeLabel(page.url); // "PDF document": say so, and fall back to the file's name as the title
   return (
     <section className="flex items-start gap-3 rounded-2xl border bg-card p-3 shadow-card">
       <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-muted">
@@ -149,9 +152,9 @@ function PageCard({ page }: { page: PageInfo }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 font-display text-[15px] leading-5 font-semibold tracking-[-0.01em]">
-          {page.title || host || "Untitled page"}
+          {page.title || (file && fileName(page.url)) || host || "Untitled page"}
         </span>
-        <span className="mt-0.5 block truncate text-meta text-muted-foreground" title={page.url}>{host}</span>
+        <span className="mt-0.5 block truncate text-meta text-muted-foreground" title={page.url}>{file ? `${file} · ${host}` : host}</span>
       </span>
     </section>
   );

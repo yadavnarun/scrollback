@@ -36,6 +36,23 @@ def image(reel_id: int, index: int, user: User = Depends(current_user), session:
     return _file(images[index] if 0 <= index < len(images) else None)
 
 
+@router.get("/{reel_id}/document")
+def document(reel_id: int, download: bool = False, user: User = Depends(current_user),
+             session: Session = Depends(get_session)):
+    """The original document (PDF, DOCX, …) as saved or uploaded; inline unless ?download=1."""
+    reel = _reel(session, user, reel_id)
+    doc = ((reel.features or {}).get("document") or {}) if reel else {}
+    path = Storage(get_settings().data_dir).absolute(doc["path"]) if doc.get("path") else None
+    if not path or not path.exists():
+        raise HTTPException(status_code=404, detail="Not found")
+    name = doc.get("filename") or f"document{path.suffix}"
+    if not name.lower().endswith(path.suffix.lower()):
+        name += path.suffix
+    return FileResponse(path, media_type=doc.get("mime") or mimetypes.guess_type(path.name)[0] or "application/octet-stream",
+                        filename=name, content_disposition_type="attachment" if download else "inline",
+                        headers={**CACHE, "X-Content-Type-Options": "nosniff"})
+
+
 @router.get("/{reel_id}/{kind}")
 def media(reel_id: int, kind: Literal["video", "thumb"], user: User = Depends(current_user),
           session: Session = Depends(get_session)):

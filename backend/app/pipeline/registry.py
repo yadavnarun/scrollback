@@ -95,18 +95,43 @@ def _long_video_s(ctx: StepContext) -> float:
     return dep if dep is not None else ctx.settings.pipeline.long_video_s
 
 
+class FetchOptions(StepOptions):
+    render_js: Literal["off", "auto"] = Field(
+        "off", description="Pages that build their text with JavaScript: off = explain that the page needs JavaScript; "
+                           "auto = render them in headless Chromium when too little text comes back (needs the optional "
+                           "Playwright extra: uv sync --extra render && uv run playwright install chromium).")
+    render_timeout_s: int = Field(30, ge=5, le=300, description="render_js: auto — seconds to wait for a page to load in the browser.")
+    max_document_mb: int = Field(50, ge=1, le=2000, description="Largest document (PDF, Word, EPUB, …) read from a link or an upload, in MB.")
+    max_audio_mb: int = Field(300, ge=1, le=5000, description="Largest audio/video file read from a link (podcast episodes), in MB. "
+                                                              "Uploads are capped at 95 MB (Cloudflare's free plan limit).")
+    gitea_hosts: list[str] = Field(["codeberg.org", "gitea.com"], description="Gitea/Forgejo servers whose repositories, files and "
+                                   "issues are read through their public API (add your self-hosted one, e.g. git.example.org).")
+    gitlab_hosts: list[str] = Field(["gitlab.com"], description="GitLab servers read through their public API (add self-hosted ones).")
+
+    @field_validator("render_js", mode="before")
+    @classmethod
+    def _yaml_off(cls, v):
+        # YAML 1.1 reads an unquoted `off`/`on` as false/true
+        return {False: "off", True: "auto"}.get(v, v) if isinstance(v, bool) else v
+
+
 class FetchStep(Step):
     name, label, order, builtin, required = "fetch", "Downloading", 10, True, True
-    description = "Download the post, video, page or upload."
+    description = "Download the post, video, page, document or upload."
     doing = "downloading it"
     failure = "Couldn't download this. Check the link, or tap Retry later."
+    Options = FetchOptions
 
     def run(self, ctx):
         from app.pipeline.fetch import fetch_step
 
         if ctx.item.kind not in ctx.deps.fetchers:
             raise ValueError(f"No fetcher for {ctx.item.kind} items")
-        fetch_step(ctx.session, ctx.item, ctx.storage, ctx.deps.fetchers[ctx.item.kind])
+        fetcher = ctx.deps.fetchers[ctx.item.kind]
+        for f in (fetcher, ctx.deps.fetchers.get("web")):  # the link reader (also used by documents, HN, Reddit…)
+            if callable(getattr(f, "configure", None)):
+                f.configure(ctx.options)
+        fetch_step(ctx.session, ctx.item, ctx.storage, fetcher)
 
 
 class MediaStep(Step):
@@ -134,6 +159,9 @@ class VisualStep(Step):
     doing = "reading its images"
     failure = "Couldn't read this item's images or video frames. Tap Retry, or delete it."
     Options = VisualOptions
+
+    def applies_to(self, item, options):
+        return item.kind != "audio"  # nothing to look at (cover art is just the thumbnail)
 
     def run(self, ctx):
         from app.pipeline.visual import visual_step
@@ -227,6 +255,9 @@ class CraftStep(Step):
     doing = "analysing its video"
     failure = "Couldn't analyse how this video was made. Tap Retry."
 
+    def applies_to(self, item, options):
+        return item.kind != "audio"
+
     def run(self, ctx):
         from app.pipeline.craft import craft_step
 
@@ -238,6 +269,12 @@ class UnderstandOptions(StepOptions):
     max_key_points_long: int = Field(12, ge=1, le=30, description="Most key points for long saves (transcript + text over long_chars).")
     long_chars: int = Field(4000, ge=500, description="A save with more text than this counts as long.")
     max_topics: int = Field(2, ge=1, le=5, description="Most topics (shelves) one save is filed under.")
+    direct_chars: int = Field(60_000, ge=4000, le=400_000, description="Text up to this many characters goes to the AI in one piece; "
+                                                                      "longer documents are summarised part by part first.")
+    max_chunks: int = Field(8, ge=2, le=40, description="Long documents: most parts summarised separately (one AI call each, plus "
+                                                       "one for the notes), so a 300-page PDF costs at most this + 1 calls.")
+    chunk_chars: int = Field(40_000, ge=4000, le=200_000, description="Long documents: target size of a part, and the most of each "
+                                                                     "part the AI reads (very long documents: each part's beginning).")
 
 
 class UnderstandStep(Step):

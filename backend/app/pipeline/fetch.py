@@ -46,6 +46,15 @@ class DownloadResult:
     like_count: int | None = None
     comment_count: int | None = None
     raw: dict = field(default_factory=dict)
+    # Set by the generic link reader (app.pipeline.fetchers.WebFetcher) once it knows what a link really is: a saved
+    # "web" link can turn out to be a "document" (PDF, DOCX, …), an "audio" file or a "video" file.
+    kind: str | None = None
+    document: dict | None = None        # features.document: format, label, pages, author, … (documents.describe)
+    document_path: Path | None = None   # the original document file, kept for "Open original"
+    audio: dict | None = None           # features.audio: format, label, size_bytes, filename, origin
+    thumb_path: Path | None = None      # a ready-made thumbnail (first page of a PDF, an e-book cover)
+    creator_platform: str | None = None  # platform to file uploader_handle under (default: the item's kind)
+    creator_url: str | None = None
 
 
 class Downloader(Protocol):
@@ -206,12 +215,32 @@ def _rekey_instagram_share(session: Session, reel: Reel, raw: dict) -> None:
     reel.source_key, reel.url = key, f"https://www.instagram.com/reel/{m.group(1)}/"
 
 
+# Kinds a link can move between once its real content type is known (a "web" link that serves a PDF becomes a
+# "document"). Plugin kinds and the other built-ins never change kind.
+CONVERTIBLE_KINDS = ("web", "document", "audio", "video")
+
+
+def _apply_kind(reel: Reel, result: DownloadResult) -> None:
+    new = result.kind
+    if not new or new == reel.kind or reel.kind not in CONVERTIBLE_KINDS or new not in CONVERTIBLE_KINDS:
+        return
+    from app.config import get_settings
+
+    if not get_settings().source_enabled(new):
+        names = {"document": "documents", "audio": "audio files", "video": "video files", "web": "web pages"}
+        raise DownloadFailed(f"This link is {('a ' + new) if new != 'audio' else 'an audio file'}, and saving "
+                             f"{names[new]} is turned off (sources.{new}.enabled in Settings › Pipeline).")
+    reel.kind = new
+
+
 def fetch_step(session: Session, reel: Reel, storage: Storage, downloader: Downloader) -> None:
     d = storage.reel_dir(reel.id)
     cookies = storage.cookies_path if storage.cookies_path.exists() and reel.kind == "instagram" else None
     result = downloader.download(reel.url, d, cookies)
+    _apply_kind(reel, result)
     if result.uploader_handle and reel.creator_id is None:  # keep the creator a followed-channel poll assigned
-        creator = upsert_creator(session, reel.kind, result.uploader_handle, result.uploader_name)
+        creator = upsert_creator(session, result.creator_platform or reel.kind, result.uploader_handle,
+                                 result.uploader_name, result.creator_url)
         reel.creator_id = creator.id if creator else None
     reel.caption = result.caption
     reel.posted_at = result.posted_at
@@ -240,6 +269,22 @@ def fetch_step(session: Session, reel: Reel, storage: Storage, downloader: Downl
         reel.features = {k: v for k, v in reel.features.items() if k != "captions"}  # subtitles gone — transcribe
     if result.image_paths:
         reel.images = [storage.relative(p) for p in result.image_paths]
+    elif result.kind is not None and reel.images:
+        reel.images = []  # re-read link: its old images (e.g. scanned pages) are gone
+    feats = dict(reel.features or {})
+    if result.document is not None:
+        doc = dict(result.document)
+        doc["path"] = storage.relative(result.document_path) if result.document_path else None
+        feats["document"] = doc
+    elif result.kind is not None:
+        feats.pop("document", None)
+    if result.audio is not None:
+        feats["audio"] = dict(result.audio)
+    elif result.kind is not None:
+        feats.pop("audio", None)
+    reel.features = feats
+    if result.thumb_path:
+        reel.thumb_path = storage.relative(result.thumb_path)
     if any(v is not None for v in (result.view_count, result.like_count, result.comment_count)):
         session.add(MetricsSnapshot(reel_id=reel.id, views=result.view_count, likes=result.like_count,
                                     comments=result.comment_count, raw=result.raw))

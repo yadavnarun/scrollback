@@ -42,8 +42,17 @@ pipeline:
   # Steps run in this order. Every step has `enabled`; fetch can't be turned off. Plugin steps (docs/extending.md)
   # appear here under their own name.
   steps:
-    fetch:             # download the post, video, page or upload
+    fetch:             # download the post, video, page, document or upload
       enabled: true
+      # Pages that build their text with JavaScript: off = say so (and suggest a screenshot/PDF); auto = render them in
+      # headless Chromium when too little text comes back. auto needs the optional extra:
+      #   uv sync --extra render && uv run playwright install chromium
+      render_js: "off"
+      render_timeout_s: 30       # render_js: auto — seconds to wait for the page
+      max_document_mb: 50        # largest PDF/Word/EPUB/… read from a link or an upload
+      max_audio_mb: 300          # largest audio/video file read from a link (podcasts); uploads are capped at 95 MB
+      gitea_hosts: [codeberg.org, gitea.com]   # Gitea/Forgejo servers read through their API (add your own)
+      gitlab_hosts: [gitlab.com]               # GitLab servers read through their API (add self-hosted ones)
     media:             # thumbnail, audio track, small 480p copy of videos
       enabled: true
     visual:            # shot detection, keyframes, on-screen text (OCR)
@@ -73,6 +82,12 @@ pipeline:
       max_key_points_long: 12    # … for long saves (more text than long_chars)
       long_chars: 4000
       max_topics: 2              # most topics one save is filed under
+      # Long documents (a 100-page PDF): text over direct_chars is cut into at most max_chunks parts of ~chunk_chars,
+      # each summarised by one AI call; the notes are then written from those (at most max_chunks + 1 calls).
+      # Search and Ask index the whole text either way.
+      direct_chars: 60000
+      max_chunks: 8
+      chunk_chars: 40000
     verify:            # a cheaper model fact-checks the notes against the save's own sources
       enabled: true
       mode: check+rewrite        # off | check (trim unsupported/vague points) | check+rewrite (also re-write bad notes once)
@@ -81,7 +96,8 @@ pipeline:
       rewrite_timeout_s: 150     # cap on the re-write; the first draft is kept if it takes longer
     index:             # embeddings for search, Ask and related saves
       enabled: true
-  # Skip steps for one kind of save: instagram, youtube, x, reddit, hn, web, image, video, note (+ plugin kinds).
+  # Skip steps for one kind of save: instagram, youtube, x, reddit, hn, web, document, audio, image, video, note
+  # (+ plugin kinds).
   per_source: {}
   # per_source:
   #   web:
@@ -120,6 +136,8 @@ sources:
   reddit: {enabled: true}
   hn: {enabled: true}
   web: {enabled: true}
+  document: {enabled: true}  # PDFs, Office/OpenDocument files, EPUB, RTF, text — uploaded, or a link that is one
+  audio: {enabled: true}     # podcasts and other audio files (transcribed)
   image: {enabled: true}
   video: {enabled: true}
   note: {enabled: true}      # answers saved from Ask

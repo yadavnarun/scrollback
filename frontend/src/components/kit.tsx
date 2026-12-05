@@ -137,22 +137,26 @@ export function TagChips({ tags, entities = [] }: { tags: string[]; entities?: s
  * Thumbnails
  * ========================================================================================== */
 
-type ThumbSrc = Pick<Card, "thumb_url" | "thumb_aspect" | "kind" | "creator_handle" | "url" | "source_title"> & { title?: string | null };
+type ThumbSrc = Pick<Card, "thumb_url" | "thumb_aspect" | "kind" | "creator_handle" | "url" | "source_title"> & { title?: string | null; file_type?: string | null };
 
 /** Text for a specimen tile: first words of the title, file extensions and placeholder titles dropped. */
 export function specimenText(t: string): string {
-  const s = t.replace(/^New save — processing…$/, "").replace(/\.(png|jpe?g|webp|gif|heic|mp4|mov|webm)\b/gi, "").replace(/[_]+/g, " ").trim();
+  const s = t.replace(/^New save — processing…$/, "").replace(/\.(png|jpe?g|webp|gif|heic|mp4|mov|webm|pdf|docx?|pptx|xlsx|epub|odt|odp|ods|rtf|txt|md|csv|json|mp3|m4a|wav|ogg|opus|flac|aac)\b/gi, "").replace(/[_]+/g, " ").trim();
   return s.split(/\s+/).slice(0, 8).join(" ");
 }
 
 /** The 60×80 thumbnail slot. With no picture it becomes a "specimen tile": the title typeset on paper tinted by
- *  the source's hue, with a hue tab on top. Resize with utilities (`className="w-[42px] h-14"`). */
+ *  the source's hue, with a hue tab on top. Resize with utilities (`className="w-[42px] h-14"`).
+ *  Documents and audio carry their file type ("PDF", "MP3") — in the tile's foot instead of the glyph, or as a slip
+ *  in the corner of a picture (a PDF's first page, an episode's cover). */
 export function Thumb({ r, className = "" }: { r: ThumbSrc; className?: string }) {
+  const ftype = r.file_type?.trim() || null;
   if (!r.thumb_url) {
     const words = specimenText(r.title || r.source_title || kindLabel(r.kind));
     return (
       <div className={cn("thumb tile", `k-${r.kind}`, className)} aria-hidden="true">
-        <span className="spec">{words}</span><i className="glyph"><Icon name={r.kind} /></i>
+        <span className="spec">{words}</span>
+        {ftype ? <b className="glyph ftype">{ftype}</b> : <i className="glyph"><Icon name={r.kind} /></i>}
       </div>
     );
   }
@@ -162,6 +166,7 @@ export function Thumb({ r, className = "" }: { r: ThumbSrc; className?: string }
         onLoad={(e) => e.currentTarget.classList.add("ok")} onError={(e) => e.currentTarget.classList.add("ok")}
         ref={(el) => { if (el?.complete) el.classList.add("ok"); }} />
       <i className="glyph"><Icon name={r.kind} /></i>
+      {ftype && <b className="ftype" aria-hidden>{ftype}</b>}
     </div>
   );
 }

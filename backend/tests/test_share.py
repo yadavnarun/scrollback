@@ -57,8 +57,8 @@ def test_upload_image_creates_item_and_dedupes(authed, db_session, owner_id):
 
 
 def test_upload_rejects_non_image(authed):
-    r = authed.post("/api/reels/upload", files={"file": ("a.txt", b"hello", "text/plain")})
-    assert r.status_code == 415 and "isn't an image or a video" in r.json()["detail"]
+    r = authed.post("/api/reels/upload", files={"file": ("a.bin", b"\x00\x01\x02junk" * 20, "application/octet-stream")})
+    assert r.status_code == 415 and "isn't something Scrollback can read" in r.json()["detail"]
 
 
 def test_upload_trusts_the_bytes_not_the_claimed_type(authed, db_session):

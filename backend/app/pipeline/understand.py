@@ -134,7 +134,9 @@ def reel_schema() -> dict:
 
 KIND_LABEL = {"instagram": "Instagram reel", "youtube": "YouTube video", "x": "X (Twitter) post",
               "reddit": "Reddit post with top comments", "hn": "Hacker News discussion", "web": "web page / article",
-              "image": "screenshot or image", "video": "screen recording of a video",
+              "document": "document (PDF, paper, report, slides, spreadsheet or e-book)",
+              "audio": "audio recording (podcast episode, talk or voice memo) — its transcript",
+              "image": "screenshot or image", "video": "video file or screen recording",
               "note": "answer the owner saved from asking their own library (a synthesis of earlier saves)"}
 VIDEO_KINDS = {"instagram", "youtube"}
 LONG_CHARS = 4000
@@ -147,7 +149,8 @@ def build_prompt(*, frame_names: list[str], transcript: str, transcript_en: str,
                  source_title: str | None = None, body_text: str = "", segments: list[dict] | None = None,
                  existing_tags: list[tuple[str, int]] | None = None, craft: str | None = None,
                  collections: list[dict] | None = None, feedback: str | None = None, owner: str | None = None,
-                 corrections: list[str] | None = None, options=None, vault_contexts: list[dict] | None = None) -> str:
+                 corrections: list[str] | None = None, options=None, vault_contexts: list[dict] | None = None,
+                 long_document: dict | None = None) -> str:
     """The `understand` prompt (app/prompts/understand.j2). `options` = pipeline.steps.understand (default: config)."""
     from app.prompts import render
 
@@ -163,7 +166,7 @@ def build_prompt(*, frame_names: list[str], transcript: str, transcript_en: str,
                   existing_tags=existing_tags or [], frame_names=frame_names or [], caption=caption,
                   body_text=body_text or "", screen_text=screen_text or "", segments=segments or [],
                   transcript=transcript or "", transcript_en=transcript_en or "", craft=craft, note=note,
-                  feedback=feedback, vault_contexts=vault_contexts or [])
+                  feedback=feedback, vault_contexts=vault_contexts or [], long_document=long_document)
 
 
 class Analyzer(Protocol):
@@ -179,24 +182,158 @@ class Analyzer(Protocol):
 
 class LLMAnalyzer:
     uses_vaults = True
+    uses_long_documents = True  # analyze() takes long_document=…, and summarize_part() writes notes on one part
 
     def __init__(self, model: str | None = None):
         self.model = model  # None = the provider's model for the "pipeline" task
 
     def analyze(self, *, frames, transcript, transcript_en, caption, note, screen_text, existing_topics,
                 kind="instagram", source_title=None, body_text="", segments=None, existing_tags=None, craft=None,
-                collections=None, feedback=None, owner=None, corrections=None, timeout=None, vault_contexts=None):
+                collections=None, feedback=None, owner=None, corrections=None, timeout=None, vault_contexts=None,
+                long_document=None):
         prompt = build_prompt(frame_names=[f.name for f in frames], transcript=transcript, transcript_en=transcript_en,
                               caption=caption, note=note, screen_text=screen_text, existing_topics=existing_topics,
                               kind=kind, source_title=source_title, body_text=body_text, segments=segments,
                               existing_tags=existing_tags, craft=craft, collections=collections,
-                              feedback=feedback, owner=owner, corrections=corrections, vault_contexts=vault_contexts)
+                              feedback=feedback, owner=owner, corrections=corrections, vault_contexts=vault_contexts,
+                              long_document=long_document)
         from app.prompts import render
 
         data = structured(prompt, reel_schema(), task="pipeline", model=self.model, system=render("understand_system"),
                           images=list(frames),
                           timeout=timeout)
         return ReelAnalysis.model_validate(data)
+
+    def summarize_part(self, *, text: str, index: int, total: int, where: str, title: str | None, kind: str,
+                       max_points: int = 6, timeout: int | None = None) -> "PartNotes":
+        from app.prompts import render
+
+        prompt = render("understand_part", text=text, index=index, total=total, where=where, title=title,
+                        kind_label=KIND_LABEL.get(kind, kind), max_points=max_points)
+        data = structured(prompt, part_schema(), task="pipeline", model=self.model,
+                          system=render("understand_part_system"), timeout=timeout)
+        return PartNotes.model_validate(data)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Long documents: summarise in parts (map), then write the notes from the opening + the part notes (reduce)
+# ---------------------------------------------------------------------------------------------------------------
+
+class PartNotes(BaseModel):
+    summary: str
+    points: list[str]
+
+
+def part_schema() -> dict:
+    raw = PartNotes.model_json_schema()
+    return _close(raw, raw.get("$defs", {}))
+
+
+_MARK = re.compile(r"^\[(Page|Slide) (\d+)\]$", re.M)
+_HEADING = re.compile(r"^#{1,3} +(.+?)\s*#*$", re.M)
+
+
+def _units(text: str) -> list[tuple[str | None, str | None, str]]:
+    """The document cut at natural boundaries: (unit type "page"/"slide"/"section"/None, its label, text)."""
+    marks = list(_MARK.finditer(text))
+    if marks:
+        out = [(None, None, text[:marks[0].start()].strip())] if text[:marks[0].start()].strip() else []
+        for i, m in enumerate(marks):
+            end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+            out.append((m.group(1).lower(), m.group(2), text[m.start():end].strip()))
+        return out
+    heads = list(_HEADING.finditer(text))
+    if len(heads) >= 2:
+        out = [(None, None, text[:heads[0].start()].strip())] if text[:heads[0].start()].strip() else []
+        for i, m in enumerate(heads):
+            end = heads[i + 1].start() if i + 1 < len(heads) else len(text)
+            out.append(("section", m.group(1).strip()[:60], text[m.start():end].strip()))
+        return out
+    return [(None, None, p) for p in re.split(r"\n\s*\n", text) if p.strip()]
+
+
+def _where(units: list[tuple[str | None, str | None, str]], index: int, total: int) -> str:
+    for kind, short, long_ in (("page", "p.", "pp."), ("slide", "slide", "slides")):
+        nums = [int(lbl) for k, lbl, _ in units if k == kind and lbl and lbl.isdigit()]
+        if nums:
+            return f"{short} {nums[0]}" if nums[0] == nums[-1] else f"{long_} {nums[0]}–{nums[-1]}"
+    heads = [lbl for k, lbl, _ in units if k == "section" and lbl]
+    if heads:
+        return f"§ {heads[0]}" + (f" – {heads[-1]}" if len(heads) > 1 else "")
+    return f"part {index} of {total}"
+
+
+def split_parts(text: str, parts: int, max_chars: int) -> list[dict]:
+    """Cut a long text into at most `parts` consecutive parts of similar size along page/slide/section/paragraph
+    boundaries, each labelled with where it is ("pp. 12–18"). A part longer than `max_chars` keeps its beginning (so
+    the total sent to the AI is bounded by parts × max_chars)."""
+    import math
+
+    target = max(1, math.ceil(len(text) / max(parts, 1)))
+    units: list[tuple[str | None, str | None, str]] = []
+    for kind, label, body in _units(text):
+        while len(body) > target * 1.5:  # one huge unit (no breaks): hard windows at a space
+            cut = body.rfind(" ", 0, target)
+            cut = cut if cut > target // 2 else target
+            units.append((kind, label, body[:cut]))
+            body = body[cut:].lstrip()
+        if body:
+            units.append((kind, label, body))
+    groups: list[list] = [[]]
+    size = 0
+    for u in units:
+        if groups[-1] and size + len(u[2]) > target and len(groups) < parts:
+            groups.append([])
+            size = 0
+        groups[-1].append(u)
+        size += len(u[2]) + 2
+    out = []
+    for i, g in enumerate(groups, start=1):
+        body = "\n\n".join(u[2] for u in g)
+        if len(body) > max_chars:
+            body = body[:max_chars].rsplit(" ", 1)[0] + "\n[… rest of this part not shown …]"
+        out.append({"where": _where(g, i, len(groups)), "text": body})
+    return out
+
+
+def long_document_input(session: Session, reel: Reel, analyzer, body: str, options) -> tuple[str, dict | None]:
+    """(body_text for the write-up, long_document info for the prompt) for a body over `direct_chars`.
+
+    Up to `max_chunks` parts are summarised by the AI (one call each; the notes are kept in features.long_doc, and
+    reused while the text and settings are the same, so a re-write after the fact check doesn't repeat them); the write-up
+    then sees the opening plus those notes. Analyzers without `summarize_part` get the opening only."""
+    import hashlib
+    import math
+
+    direct = getattr(options, "direct_chars", 60_000)
+    max_chunks = getattr(options, "max_chunks", 8)
+    chunk_chars = getattr(options, "chunk_chars", 40_000)
+    if not callable(getattr(analyzer, "summarize_part", None)):
+        return body[:direct], None
+    n = min(max_chunks, max(2, math.ceil(len(body) / chunk_chars)))
+    key = hashlib.sha1(f"{n}:{chunk_chars}:{body}".encode()).hexdigest()[:16]
+    cached = (reel.features or {}).get("long_doc") or {}
+    if cached.get("key") == key and cached.get("parts"):
+        parts = cached["parts"]
+    else:
+        parts = []
+        pieces = split_parts(body, n, chunk_chars)
+        for i, piece in enumerate(pieces, start=1):
+            notes = analyzer.summarize_part(text=piece["text"], index=i, total=len(pieces), where=piece["where"],
+                                            title=reel.source_title, kind=reel.kind)
+            parts.append({"where": piece["where"], "summary": notes.summary.strip(),
+                          "points": [p.strip() for p in notes.points if p.strip()][:8]})
+        reel.features = {**(reel.features or {}), "long_doc": {"key": key, "parts": parts, "chars": len(body)}}
+        session.flush()
+    opening = body[:min(6000, direct // 4)].rsplit(" ", 1)[0]
+    digest = [f"Opening:\n{opening} …", ""]
+    for i, p in enumerate(parts, start=1):
+        digest.append(f"Part {i} ({p['where']}): {p['summary']}")
+        digest += [f"- {pt}" for pt in p.get("points") or []]
+        digest.append("")
+    doc = (reel.features or {}).get("document") or {}
+    return "\n".join(digest).strip(), {"parts": len(parts), "pages": doc.get("pages"),
+                                        "page_unit": doc.get("page_unit") or "pages", "chars": len(body)}
 
 
 def _collections_for_prompt(session: Session, reel_id: int, user_id: int | None = None) -> list[dict]:
@@ -294,10 +431,15 @@ def understand_step(session: Session, reel: Reel, storage: Storage, analyzer: An
     savers_ = savers(reel)
     primary = savers_[0] if savers_ else instance_owner_id(session)
     contexts = shared_contexts(reel)
+    body, long_doc = reel.body_text or "", None
+    if len(body) > getattr(options, "direct_chars", 60_000):
+        body, long_doc = long_document_input(session, reel, analyzer, body, options)
+    elif (reel.features or {}).get("long_doc"):
+        reel.features = {k: v for k, v in reel.features.items() if k != "long_doc"}
     a = analyzer.analyze(
         frames=frames, transcript=reel.transcript_original or "", transcript_en=reel.transcript_en or "",
         caption=reel.caption, note=reel.note_of(primary), screen_text=reel.screen_text or "", existing_topics=existing,
-        kind=reel.kind, source_title=reel.source_title, body_text=reel.body_text or "",
+        kind=reel.kind, source_title=reel.source_title, body_text=body,
         segments=reel.transcript_segments or None, existing_tags=vocabulary,
         craft=((reel.features or {}).get("craft") or {}).get("how_its_made") or None,
         collections=_collections_for_prompt(session, reel.id, primary),
@@ -306,6 +448,7 @@ def understand_step(session: Session, reel: Reel, storage: Storage, analyzer: An
         owner=owner_context(session, primary),
         **({"corrections": fixes} if (fixes := topic_corrections(session, user_id=primary)) else {}),
         **({"vault_contexts": contexts} if contexts and getattr(analyzer, "uses_vaults", False) else {}),
+        **({"long_document": long_doc} if long_doc and getattr(analyzer, "uses_long_documents", False) else {}),
     )
     descriptions = {t.name.strip().lower(): t.description for t in a.new_topics}
     topics: list[Topic] = []

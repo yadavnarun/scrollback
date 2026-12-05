@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayUrl, isSaveable, itemUrl, normalizeServer, originPattern } from "./url";
+import { displayUrl, fileName, fileTypeLabel, fileTypeOf, isSaveable, itemUrl, normalizeServer, originPattern, saveTarget } from "./url";
 
 describe("normalizeServer", () => {
   it.each([
@@ -39,5 +39,32 @@ describe("helpers", () => {
   it("shows a short url", () => {
     expect(displayUrl("https://www.example.com/a/b/?utm=1")).toBe("example.com/a/b");
     expect(displayUrl("https://example.com/")).toBe("example.com");
+  });
+});
+
+describe("documents and audio", () => {
+  it("labels file links by extension", () => {
+    expect(fileTypeOf("https://arxiv.org/pdf/2401.00001v2.pdf")).toBe("PDF");
+    expect(fileTypeOf("https://x.org/a/Report.DOCX?dl=1")).toBe("DOCX");
+    expect(fileTypeOf("https://pod.example/ep1.mp3#t=10")).toBe("MP3");
+    expect(fileTypeOf("https://example.com/notes.md")).toBe("MD");
+    expect(fileTypeOf("https://example.com/blog/post")).toBeNull();
+    expect(fileTypeOf("https://example.com/page.html")).toBeNull();
+    expect(fileTypeOf("not a url")).toBeNull();
+    expect(fileTypeLabel("https://x.org/a.pdf")).toBe("PDF document");
+    expect(fileTypeLabel("https://x.org/a.m4a")).toBe("M4A audio");
+    expect(fileTypeLabel("https://x.org/")).toBeNull();
+  });
+  it("names the file", () => {
+    expect(fileName("https://x.org/files/Annual%20Report.pdf")).toBe("Annual Report.pdf");
+    expect(fileName("https://x.org/")).toBeNull();
+  });
+  it("unwraps extension PDF viewers to the file", () => {
+    expect(saveTarget("chrome-extension://abc/pdfjs/web/viewer.html?file=https%3A%2F%2Fx.org%2Fa.pdf")).toBe("https://x.org/a.pdf");
+    expect(saveTarget("moz-extension://abc/viewer.html?src=https://x.org/b.pdf#page=2")).toBe("https://x.org/b.pdf");
+    expect(saveTarget("chrome-extension://abc/index.html?file=file:///Users/me/a.pdf")).toBe("chrome-extension://abc/index.html?file=file:///Users/me/a.pdf");
+    expect(saveTarget("https://x.org/a.pdf")).toBe("https://x.org/a.pdf");
+    expect(saveTarget("chrome://newtab/")).toBe("chrome://newtab/");
+    expect(saveTarget(undefined)).toBeUndefined();
   });
 });

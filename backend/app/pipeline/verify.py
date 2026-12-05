@@ -33,7 +33,7 @@ RETRY_BAD_FRAC = 0.3    # share of insights the checker calls unsupported ("no")
 RETRY_TIMEOUT_S = 150   # the re-write is a bonus: give up on it rather than hold the item for minutes
 MIN_SOURCE_CHARS = 40
 SOURCE_LIMITS = {"transcript": 12000, "transcript_en": 8000, "screen_text": 3000, "caption": 3000,
-                 "body_text": 16000, "how_its_made": 2000, "note": 1000}
+                 "body_text": 16000, "how_its_made": 2000, "note": 1000, "parts": 14000}
 
 
 class InsightCheck(BaseModel):
@@ -76,7 +76,8 @@ def _cut(text: str | None, limit: int) -> str:
 
 SITE = {"instagram": "Instagram", "youtube": "YouTube", "x": "X (Twitter)", "reddit": "Reddit", "hn": "Hacker News",
         "web": "a website", "image": "a screenshot/image the owner uploaded",
-        "video": "a screen recording the owner uploaded", "note": "an answer the owner saved from their own library"}
+        "video": "a video file (uploaded or linked)", "note": "an answer the owner saved from their own library",
+        "document": "a document (PDF, Office file, e-book, …)", "audio": "an audio recording (podcast, talk, voice memo)"}
 CONTEXT_KEYS = ("item", "owner_note")  # facts about the item, not content: not counted as source text
 
 
@@ -113,6 +114,13 @@ def source_blocks(reel: Reel) -> dict[str, str]:
         out["caption"] = _cut(reel.caption, SOURCE_LIMITS["caption"])
     if reel.body_text:
         out["body_text"] = _cut(reel.body_text, SOURCE_LIMITS["body_text"])
+    parts = ((reel.features or {}).get("long_doc") or {}).get("parts") or []
+    if parts:  # a long document: the notes were written from per-part notes on the whole text, not just its opening
+        lines = []
+        for p in parts:
+            lines.append(f"{p.get('where')}: {p.get('summary')}")
+            lines += [f"- {x}" for x in p.get("points") or []]
+        out["notes_on_each_part"] = _cut("\n".join(lines), SOURCE_LIMITS["parts"])
     craft = ((reel.features or {}).get("craft") or {}).get("how_its_made")
     if craft:
         out["how_it_was_made"] = _cut(craft, SOURCE_LIMITS["how_its_made"])

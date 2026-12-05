@@ -1,0 +1,10 @@
+{#- One part of a long document (map step of `understand` for long saves); the notes feed the final write-up. -#}
+This is part {{ index }} of {{ total }} of a long {{ kind_label }}{% if title %} titled "{{ title }}"{% endif %}{% if where %}, covering {{ where }}{% endif %}.
+
+Write:
+- summary: 2-4 sentences on what this part says (its argument, findings or content — not "this section discusses").
+- points: up to {{ max_points }} self-contained facts, ideas, findings, numbers, definitions or techniques worth remembering from this part, most important first. Keep concrete numbers, names and steps. End each point with where it is, in parentheses, using the page markers ([Page N]) or slide markers ([Slide N]) in the text when there are any, e.g. "(p. 12)" or "(slide 4)"; otherwise the section heading, e.g. "(§ Methods)". Skip boilerplate (references, acknowledgements, tables of contents, legal text).
+
+<document_part>
+{{ text }}
+</document_part>

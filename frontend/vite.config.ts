@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { ACCEPTED_FILES } from "./src/lib/files";
 
 export default defineConfig({
   resolve: { alias: { "@": path.resolve(__dirname, "src") } },
@@ -21,7 +22,7 @@ export default defineConfig({
       manifest: {
         name: "Scrollback",
         short_name: "Scrollback",
-        description: "Save reels, videos, posts, articles and screenshots — and recall what you learned.",
+        description: "Save reels, videos, posts, articles, documents, podcasts and screenshots — and recall what you learned.",
         id: "/",
         start_url: "/",
         scope: "/",
@@ -40,10 +41,10 @@ export default defineConfig({
           { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
           { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
-        // Puts the app in Android's share sheet.
+        // Puts the app in Android's share sheet (screenshots, recordings, documents, audio — see src/lib/files.ts).
         share_target: {
           action: "/share-target", method: "POST", enctype: "multipart/form-data",
-          params: { title: "title", text: "text", url: "url", files: [{ name: "files", accept: ["image/*", "video/*"] }] },
+          params: { title: "title", text: "text", url: "url", files: [{ name: "files", accept: ACCEPTED_FILES }] },
         },
       } as any,
     }),

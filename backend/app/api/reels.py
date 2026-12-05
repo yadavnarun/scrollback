@@ -31,7 +31,8 @@ router = APIRouter(prefix="/api/reels", dependencies=[Depends(require_auth)])
 
 
 _KIND_NAME = {"instagram": "Instagram", "youtube": "YouTube", "x": "X", "reddit": "Reddit", "hn": "Hacker News",
-              "web": "web page", "image": "image", "video": "video", "note": "saved answer", "creator": "creator"}
+              "web": "web page", "document": "document", "audio": "audio", "image": "image", "video": "video",
+              "note": "saved answer", "creator": "creator"}
 
 
 def _check_source_enabled(kind: str) -> None:
@@ -176,8 +177,11 @@ VIDEO_TYPES = {"video/mp4": ".mp4", "video/x-m4v": ".mp4", "video/quicktime": ".
                "video/3gpp": ".3gp", "video/x-matroska": ".mkv"}
 MAX_IMAGE = 25 * 1024 * 1024
 MAX_VIDEO = 95 * 1024 * 1024  # Cloudflare's free plan rejects request bodies over 100 MB
-NOT_MEDIA = ("That file isn't an image or a video Scrollback can read. Upload a screenshot (PNG, JPEG, WebP, HEIC, GIF) "
-             "or a screen recording (MP4, MOV, WebM).")
+NOT_MEDIA = ("That file isn't something Scrollback can read. Upload a screenshot (PNG, JPEG, WebP, HEIC, GIF), a screen "
+             "recording (MP4, MOV, WebM), a document (PDF, Word, PowerPoint, Excel, EPUB, OpenDocument, RTF, text, "
+             "Markdown, CSV, JSON) or an audio file (MP3, M4A, WAV, OGG, FLAC).")
+OLD_OFFICE = ("Old Word/Excel/PowerPoint files (.doc, .xls, .ppt) can't be read. Save it as .docx/.xlsx/.pptx or PDF "
+              "and upload that instead.")
 
 
 def sniff(head: bytes) -> tuple[str, str] | None:
@@ -191,6 +195,42 @@ def sniff(head: bytes) -> tuple[str, str] | None:
         return None
     ext = IMAGE_TYPES.get(kind.mime) or VIDEO_TYPES.get(kind.mime)
     return (kind.mime, ext) if ext else None
+
+
+def sniff_upload(head: bytes, filename: str | None, content_type: str | None) -> tuple[str, str, str] | None:
+    """(kind, mime, extension) of an upload: image/video by `sniff`; otherwise a document or audio file, judged by
+    its bytes first (app.pipeline.documents.classify) — the name and declared type only settle text formats (a .md
+    file has no magic bytes) and MP4-family audio (.m4a)."""
+    from app.pipeline import documents as docs
+
+    found = sniff(head)
+    name = filename or ""
+    if found is not None:
+        mime, ext = found
+        if mime in VIDEO_TYPES and (docs._ext(name) in docs.AUDIO_EXT or (content_type or "").startswith("audio/")):
+            fmt, aext = docs.audio_format(content_type, name)
+            return "audio", "audio/mp4" if fmt == "m4a" else (content_type or mime), aext
+        return ("video" if mime in VIDEO_TYPES else "image"), mime, ext
+    ctype = (content_type or "").split(";")[0].strip().lower()
+    if ctype in ("application/octet-stream", "binary/octet-stream"):
+        ctype = ""
+    what = docs.classify(head, ctype, name)
+    if what == "old_office":
+        raise HTTPException(status_code=415, detail=OLD_OFFICE)
+    if what == "audio":
+        import filetype
+
+        guessed = filetype.guess(head)
+        fmt, ext = docs.audio_format(guessed.mime if guessed else ctype, name)
+        return "audio", (guessed.mime if guessed else ctype) or "audio/mpeg", ext
+    if what == "document":
+        fmt = docs.document_format(head, ctype, name) if not head.startswith(b"PK") else None
+        if head.startswith(b"PK"):
+            ext = docs._ext(name) if docs._ext(name) in docs.DOC_EXT else ".zip"
+        else:
+            ext = docs.FORMATS[fmt][2] if fmt else (docs._ext(name) or ".txt")
+        return "document", ctype or (docs.FORMATS[fmt][1] if fmt else "application/octet-stream"), ext
+    return None
 
 
 def _image_opens(path) -> bool:
@@ -210,24 +250,52 @@ def _image_opens(path) -> bool:
         return False
 
 
+def _document_ok(path, filename: str | None, mime: str | None) -> str | None:
+    """The document's format if it really is one we read (zip-based files are checked inside), else None."""
+    from app.pipeline import documents as docs
+
+    with open(path, "rb") as f:
+        head = f.read(1024 * 1024)
+    data = path.read_bytes() if head.startswith(b"PK") else head
+    return docs.document_format(data, mime, filename)
+
+
+def _pdf_opens(path) -> bool:
+    from pypdf import PdfReader
+
+    try:
+        reader = PdfReader(path)
+        return reader.is_encrypted or len(reader.pages) > 0
+    except Exception:  # noqa: BLE001 — truncated/corrupt
+        return False
+
+
+_UPLOAD_PREFIX = {"image": "img:", "video": "vid:", "document": "doc:", "audio": "aud:"}
+
+
 @router.post("/upload", status_code=201)
 async def upload(response: Response, file: UploadFile = File(...), note: str | None = Form(None),
                  vaults: list[str] | None = Form(None), user: User = Depends(current_user),
                  session: Session = Depends(get_session)):
-    """A screenshot/image, or a screen recording of something that couldn't be downloaded. The type comes from the
-    bytes (see `sniff`); anything else is refused with 415 before an item is made. `vaults`: repeat the form field
-    (ids or names), or one comma-separated value; default the personal vault."""
+    """A screenshot/image, a screen recording, a document (PDF, Word, PowerPoint, Excel, EPUB, OpenDocument, RTF,
+    text, Markdown, CSV, JSON) or an audio file (podcast, talk, voice memo). The type comes from the bytes (see
+    `sniff_upload`); anything else is refused with 415 before an item is made, anything too big with 413. `vaults`:
+    repeat the form field (ids or names), or one comma-separated value; default the personal vault."""
+    import json
+
     refs = [v.strip() for x in (vaults or []) for v in str(x).split(",") if v.strip()]
     vault_ids = resolve_vault_refs(session, user.id, refs)
-    storage = Storage(get_settings().data_dir)
+    settings = get_settings()
+    storage = Storage(settings.data_dir)
     first = await file.read(1024 * 1024)
-    found = sniff(first)
-    if not first or found is None:
+    found = sniff_upload(first, file.filename, file.content_type) if first else None
+    if found is None:
         raise HTTPException(status_code=415, detail=NOT_MEDIA)
-    mime, ext = found
-    is_video = mime in VIDEO_TYPES
-    _check_source_enabled("video" if is_video else "image")
-    limit = MAX_VIDEO if is_video else MAX_IMAGE
+    kind, mime, ext = found
+    _check_source_enabled(kind)
+    fetch_opts = settings.pipeline.step("fetch")
+    limit = {"image": MAX_IMAGE, "video": MAX_VIDEO, "audio": MAX_VIDEO,
+             "document": int(getattr(fetch_opts, "max_document_mb", 50)) * 1024 * 1024}[kind]
     tmp = storage.root / "uploads" / f"incoming-{uuid.uuid4().hex}{ext}"
     tmp.parent.mkdir(parents=True, exist_ok=True)
     digest, size = hashlib.sha256(), 0
@@ -241,10 +309,20 @@ async def upload(response: Response, file: UploadFile = File(...), note: str | N
                 digest.update(chunk)
                 out.write(chunk)
                 chunk = await file.read(1024 * 1024)
-        if not is_video and not _image_opens(tmp):
+        if kind == "image" and not _image_opens(tmp):
             raise HTTPException(status_code=415, detail="That image is damaged or incomplete, so it can't be read. "
                                                         "Try saving the screenshot again.")
-        key = ("vid:" if is_video else "img:") + digest.hexdigest()
+        if kind == "document":
+            from app.pipeline import documents as docs
+
+            fmt = _document_ok(tmp, file.filename, mime)
+            if fmt is None:
+                raise HTTPException(status_code=415, detail=NOT_MEDIA)
+            if fmt == "pdf" and not _pdf_opens(tmp):
+                raise HTTPException(status_code=415, detail="That PDF is damaged or incomplete, so it can't be read. "
+                                                            "Try downloading it again.")
+            ext = docs.FORMATS[fmt][2]
+        key = _UPLOAD_PREFIX[kind] + digest.hexdigest()
         note = (note or "").strip() or None
         if existing := _existing(session, key):
             return _duplicate(session, existing, note, response, user, vault_ids)
@@ -254,16 +332,19 @@ async def upload(response: Response, file: UploadFile = File(...), note: str | N
                 link = parse_source(note).url
             except UnsupportedUrl:
                 pass
-        reel = Reel(kind="video" if is_video else "image", source_key=key, url=link, status="queued",
-                    current_step="fetch", source_title=(file.filename or None))
+        reel = Reel(kind=kind, source_key=key, url=link, status="queued", current_step="fetch",
+                    source_title=(file.filename or None))
         session.add(reel)
         add_to_vaults(session, reel, vault_ids, user.id)  # flushes: the id names the files' folder
-        dest = storage.reel_dir(reel.id) / f"upload{ext}"
+        folder = storage.reel_dir(reel.id)
+        dest = folder / f"upload{ext}"
         shutil.move(tmp, dest)
-        if is_video:
+        if kind in ("video", "audio"):
             reel.video_path = storage.relative(dest)
-        else:
+        elif kind == "image":
             reel.images = [storage.relative(dest)]
+        if kind in ("document", "audio"):  # the original name and type, for re-reading it later (StoredFileFetcher)
+            (folder / "upload.json").write_text(json.dumps({"filename": file.filename, "mime": mime}))
         return _created(session, reel, user, vault_ids, note)
     finally:
         tmp.unlink(missing_ok=True)

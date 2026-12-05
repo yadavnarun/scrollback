@@ -11,11 +11,12 @@ app and worker.
 | `scrollback.sources` | A new kind of link Scrollback can save (and how to download it) | below |
 | `scrollback.steps` | A processing step every save goes through (configurable in scrollback.yaml and the app) | [below](#step-plugins) |
 | `scrollback.transcribers` | A speech-to-text engine, selected with `pipeline.steps.transcribe.engine` | [below](#transcription-engine-plugins) |
+| `scrollback.hosts` | A website read through its own API instead of its page (saved links stay `web` / `document` items) | [below](#host-strategies) |
 
 ## Source plugins
 
-Built-in sources: Instagram, YouTube, X, Reddit, Hacker News, any web page (articles), plus uploaded images,
-videos and saved notes. Link parsing lives in `backend/app/sources.py`; download code in
+Built-in sources: Instagram, YouTube, X, Reddit, Hacker News, any web page (articles), documents (PDF, Office,
+EPUB, … from a link or an upload), audio files, plus uploaded images, videos and saved notes. Link parsing lives in `backend/app/sources.py`; download code in
 `backend/app/pipeline/fetchers.py`; the registry tying them together in `backend/app/pipeline/source_registry.py`.
 
 A source plugin is an object with:
@@ -35,6 +36,9 @@ built-in article fetcher (`ctx.web`, handy when a post links out to an article).
 something to transcribe and analyse frame by frame, `body_text` / `title` for text, `image_paths` for pictures
 (saved into `dest_dir`), and `uploader_handle` / `uploader_name` / `posted_at` / counts when known. Everything after
 the download (transcription, OCR, AI understanding, search) works unchanged.
+
+If your source links to a file, `ctx.web.fetch_routed(url, dest_dir)` reads it like any shared link (a PDF comes back as
+a document result with `kind="document"`, an MP3 as `kind="audio"`) — useful for "download" links behind an API.
 
 Raise `app.pipeline.fetch.DownloadFailed("message")` for permanent failures (shown to the user) and
 `TemporaryFailure` for things worth retrying later.
@@ -99,6 +103,62 @@ Rules:
 Tests: `backend/tests/test_source_registry.py` shows how to test a plugin without installing it (it fakes the entry
 points).
 
+
+## Host strategies
+
+A host strategy teaches the generic link reader (`WebFetcher`, used for every `web` link) to read one website
+through its API instead of scraping its pages, without inventing a new kind of item. The built-ins live in
+`backend/app/pipeline/hosts.py`: GitHub, GitLab, Gitea/Forgejo (Codeberg), arXiv, Wikipedia and public Google
+Docs/Slides/Sheets. Each one is an object with:
+
+```python
+name: str
+def match(self, url: str, web) -> bool
+def fetch(self, url: str, web, dest_dir: Path) -> DownloadResult | None
+    # None = "not mine after all" (rate limit, an unexpected page): the page is read the normal way.
+    # Raise DownloadFailed("plain words") when the link can't be saved (private repo, non-public doc).
+```
+
+`web` is the `WebFetcher`: `web.http` (shared `httpx.Client`), `web.api(url, accept=…, headers=…)` (a GET with
+Scrollback's honest user agent; returns the response whatever its status, or None when unreachable),
+`web.fetch_routed(url, dest_dir, title=…)` (read any page or file by its real content type: a PDF becomes a
+document result, an MP3 an audio result) and `web.opt(name, default)` (the `pipeline.steps.fetch` options). An
+exception other than `DownloadFailed` is logged and the page is read normally, so a broken strategy never blocks a
+save. Return `kind="web"` results for pages, and set `uploader_handle` / `creator_url` / `creator_platform="web"` to
+file the save under its author.
+
+Installed strategies are asked before the built-ins, so a plugin can also take over a built-in host:
+
+```toml
+# pyproject.toml
+[project.entry-points."scrollback.hosts"]
+sourcehut = "scrollback_sourcehut:SourceHut"
+```
+
+```python
+# scrollback_sourcehut/__init__.py
+from urllib.parse import urlsplit
+
+from app.pipeline.fetch import DownloadResult
+
+
+class SourceHut:
+    name = "sourcehut"
+
+    def match(self, url, web):
+        return urlsplit(url).hostname == "git.sr.ht" and urlsplit(url).path.count("/") >= 2
+
+    def fetch(self, url, web, dest_dir):
+        owner, repo = urlsplit(url).path.strip("/").split("/")[:2]
+        r = web.api(f"https://git.sr.ht/{owner}/{repo}/blob/HEAD/README.md")
+        if r is None or r.status_code != 200:
+            return None  # read the page instead
+        return DownloadResult(video_path=None, kind="web", title=f"{owner}/{repo}", body_text=r.text,
+                              uploader_handle=f"git.sr.ht/{owner}", creator_platform="web")
+```
+
+Adding a built-in host is the same object appended to `BUILTIN_HOSTS` in `hosts.py`, with tests using
+`httpx.MockTransport` (see `backend/tests/test_documents.py`).
 
 ## Step plugins
 

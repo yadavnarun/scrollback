@@ -7,7 +7,7 @@ import { defineBackground } from "wxt/utils/define-background";
 import { ScrollbackError, type SaveResult } from "@/utils/api";
 import { fetchImage } from "@/utils/image";
 import { readyClient, rememberedVaults } from "@/utils/settings";
-import { isSaveable } from "@/utils/url";
+import { displayUrl, fileName, fileTypeLabel, isSaveable, saveTarget } from "@/utils/url";
 
 type Tab = Browser.tabs.Tab;
 
@@ -27,10 +27,11 @@ export default defineBackground(() => {
   });
 
   browser.contextMenus.onClicked.addListener((info, tab) => {
-    const pageUrl = info.pageUrl ?? tab?.url;
+    const pageUrl = saveTarget(info.pageUrl ?? tab?.url);
     switch (info.menuItemId) {
       case "save-link":
-        return run(tab, async (c, v) => c.saveLink(info.linkUrl!, undefined, v), info.linkUrl);
+        // Any link: pages, and files the server fetches itself (PDF, DOCX, EPUB, MP3…).
+        return run(tab, async (c, v) => c.saveLink(info.linkUrl!, undefined, v), info.linkUrl, linkLabel(info.linkUrl));
       case "save-selection":
         return run(tab, async (c, v) => c.saveLink(pageUrl!, quote(info.selectionText), v), pageUrl);
       case "save-image":
@@ -51,7 +52,8 @@ export default defineBackground(() => {
   browser.commands.onCommand.addListener(async (command, tab) => {
     if (command !== "save-page") return;
     tab ??= (await browser.tabs.query({ active: true, currentWindow: true }))[0];
-    run(tab, async (c, v) => c.saveLink(tab!.url!, undefined, v), tab?.url);
+    const url = saveTarget(tab?.url);
+    run(tab, async (c, v) => c.saveLink(url!, undefined, v), url);
   });
 
   browser.notifications.onClicked.addListener(async (id) => {
@@ -64,7 +66,7 @@ export default defineBackground(() => {
 type Save = (c: Awaited<ReturnType<typeof readyClient>>, vaults: number[] | undefined) => Promise<SaveResult>;
 
 /** Menu/shortcut saves go to the vaults last picked in the popup (still-editable ones; else Personal). */
-async function run(tab: Tab | undefined, save: Save, url?: string) {
+async function run(tab: Tab | undefined, save: Save, url?: string, label?: string) {
   const tabId = tab?.id;
   try {
     if (!isSaveable(url)) throw new ScrollbackError("rejected", "Only web pages can be saved.");
@@ -73,7 +75,7 @@ async function run(tab: Tab | undefined, save: Save, url?: string) {
     await badge(tabId, "✓", "#2f9e66");
     const title = result.kind === "following" ? `Following @${result.handle}`
       : result.kind === "duplicate" ? "Already in Scrollback" : "Saved to Scrollback";
-    await notify(`open|${result.openUrl}`, title, tab?.title || url);
+    await notify(`open|${result.openUrl}`, title, label || tab?.title || url);
   } catch (e) {
     const err = e instanceof ScrollbackError ? e : new ScrollbackError("server", "Something went wrong. Try again.");
     await badge(tabId, "!", "#d93b26");
@@ -94,6 +96,13 @@ async function notify(id: string, title: string, message = "") {
   await browser.notifications.create(id, {
     type: "basic", iconUrl: browser.runtime.getURL("/icon/128.png"), title, message,
   }).catch(() => {}); // notifications may be blocked at the OS level; the badge still shows
+}
+
+/** Notification line for a saved link: "PDF document · paper.pdf" for files, else the short address. */
+function linkLabel(url?: string): string | undefined {
+  if (!url) return undefined;
+  const file = fileTypeLabel(url);
+  return file ? `${file} · ${fileName(url) ?? displayUrl(url)}` : displayUrl(url);
 }
 
 const quote = (s?: string) => (s?.trim() ? `“${s.trim().slice(0, 2000)}”` : undefined);

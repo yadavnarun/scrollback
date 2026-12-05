@@ -348,6 +348,7 @@ class Settings(BaseSettings):
     frontend_dist: Path = Path(__file__).resolve().parents[2] / "frontend" / "dist"
     reddit_client_id: str | None = None
     reddit_client_secret: str | None = None
+    github_token: str | None = None  # optional: raises GitHub's API limit for saved repos/issues (60 → 5000 an hour)
     timezone: str = local_timezone()
     embed_model: str = "intfloat/multilingual-e5-large"
     rerank_model: str = "BAAI/bge-reranker-v2-m3"

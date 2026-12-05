@@ -20,7 +20,7 @@ import { parseScope, useScope, type ScopeId } from "../lib/scope";
 import { canAdd, hasShared, scopeName, vaultName } from "../lib/vaults";
 
 type Conv = { id: number; title: string; scope?: string | null; created_at: string };
-const KINDS = ["instagram", "youtube", "x", "reddit", "hn", "web", "image"];
+const KINDS = ["instagram", "youtube", "x", "reddit", "hn", "web", "document", "audio", "image"];
 
 /* Deleting a conversation is optimistic with a few seconds to undo; the DELETE goes out when the toast is gone.
  * Pending deletes live outside the component so leaving Ask doesn't cancel them, and closing the tab sends them. */

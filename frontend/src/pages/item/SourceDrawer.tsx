@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/ta
 import { langOf, sourceTabs, type ItemDetail } from "../../lib/item";
 import { cn } from "../../lib/utils";
 import { fmtTime } from "../../lib/ux";
+import { PagedText } from "./Document";
 
 /** Transcript, on-screen text, caption and body text — one collapsed drawer with tabs. */
 export function SourceDrawer({ r, onSeek }: { r: ItemDetail; onSeek?: (t: number) => void }) {
@@ -43,7 +44,7 @@ export function SourceDrawer({ r, onSeek }: { r: ItemDetail; onSeek?: (t: number
                   return onSeek
                     ? <button key={i} type="button" className={cn(cls, "transition-colors hover:bg-muted/60 active:bg-muted")} onClick={() => onSeek(s.start)} aria-label={`Play from ${fmtTime(s.start)}`}>{inner}</button>
                     : <div key={i} className={cls}>{inner}</div>;
-                }) : <div className="whitespace-pre-wrap">{t.text}</div>}
+                }) : t.k === "body" ? <PagedText text={t.text} /> : <div className="whitespace-pre-wrap">{t.text}</div>}
               </TabsContent>
             );
           })}

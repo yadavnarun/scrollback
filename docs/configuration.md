@@ -63,7 +63,7 @@ Neovim autocomplete keys and flag mistakes as you type.
 | `ai` | `provider`, `models` per task (`default`, `pipeline`, `ask`, `fast`), `timeout_s`, `api_base`, `bins` — see [providers.md](providers.md) |
 | `pipeline.long_video_s` | Videos longer than this keep only frames and a thumbnail |
 | `pipeline.steps.<name>` | `enabled` plus the step's own options (below) |
-| `pipeline.per_source.<kind>.skip` | Steps to skip for one kind of save (`instagram`, `youtube`, `x`, `reddit`, `hn`, `web`, `image`, `video`, `note`, plugin kinds) |
+| `pipeline.per_source.<kind>.skip` | Steps to skip for one kind of save (`instagram`, `youtube`, `x`, `reddit`, `hn`, `web`, `document`, `audio`, `image`, `video`, `note`, plugin kinds) |
 | `recall` | `daily_limit`, `desired_retention` (FSRS), `reminder_hour` |
 | `digest` | `enabled`, `weekday` (the day each digest week starts) |
 | `search` | `max_distance`, `related_max_distance`, `connect_max_distance`, `rerank_min_score`, `rerank_relative_gap`, `rerank_keyword_floor` |
@@ -77,12 +77,12 @@ Every save goes through these steps, in this order:
 
 | Step | Does | Options |
 |---|---|---|
-| `fetch` | Downloads the post / video / page / upload. Always on. | — |
+| `fetch` | Downloads the post / video / page / document / upload. Always on. | `render_js` (`off` \| `auto`), `render_timeout_s` (30), `max_document_mb` (50), `max_audio_mb` (300), `gitea_hosts` ([codeberg.org, gitea.com]), `gitlab_hosts` ([gitlab.com]) — [below](#links-documents-and-javascript-pages) |
 | `media` | Thumbnail, audio track, small 480p copy of videos | — |
 | `visual` | Shot detection, keyframes, on-screen text | `max_keyframes` (10), `ocr_languages` ([en, hi]), `device` (auto) |
 | `transcribe` | Speech to text with Whisper | `engine` (auto), `model` (large-v3-turbo), `language` (null = detect), `device`, `compute_type`, `beam_size`, `separate_vocals`, `api_*` — [below](#speech-to-text-engines) |
 | `craft` | Videos: how it was made | — |
-| `understand` | The AI writes title, summary, key points, Recall questions, topics, tags | `max_key_points` (8), `max_key_points_long` (12), `long_chars` (4000), `max_topics` (2) |
+| `understand` | The AI writes title, summary, key points, Recall questions, topics, tags | `max_key_points` (8), `max_key_points_long` (12), `long_chars` (4000), `max_topics` (2), `direct_chars` (60000), `max_chunks` (8), `chunk_chars` (40000) — [long documents](#long-documents) |
 | `verify` | A cheaper model fact-checks the notes | `mode`: `off` \| `check` \| `check+rewrite` (default); `rewrite_below_score` (55), `rewrite_unsupported_fraction` (0.3), `rewrite_timeout_s` (150) |
 | `index` | Embeddings for search, Ask and related saves | — |
 
@@ -96,6 +96,60 @@ pipeline:
     web: {skip: [craft]}
     reddit: {skip: [visual]}
 ```
+
+### Links, documents and JavaScript pages
+
+A shared link is routed by what the server actually sends back (its bytes first, then its `Content-Type`, then the
+file name), not by how the URL looks:
+
+| The link serves | Becomes | Read with |
+|---|---|---|
+| An HTML page | `web` item | trafilatura (title, author, date, lead image, article text) |
+| PDF, DOCX, PPTX, XLSX, EPUB, ODT/ODP/ODS, RTF, TXT, Markdown, CSV, JSON | `document` item, original kept (Open / Download on the item page) | pdfminer.six + pypdf (PDF, page by page with `[Page N]` markers; first page rendered with pypdfium2 as the thumbnail; scanned PDFs become page images for OCR), markitdown (DOCX, PPTX, XLSX, EPUB, CSV), striprtf, built-in OpenDocument reader |
+| An image | `web` item with that image | the visual step (OCR) |
+| An audio file (MP3, M4A, WAV, OGG/Opus, FLAC, AAC) | `audio` item | the media + transcribe steps (Whisper), like a video without pictures |
+| A video file | `video` item | the media, visual and transcribe steps |
+
+Uploads (`POST /api/reels/upload`, the app's *Choose a file* and the Android share sheet) accept the same documents
+(up to `max_document_mb`) and audio files (up to 95 MB), checked by their bytes. Old binary Office files (.doc, .xls,
+.ppt) and password-protected PDFs are refused with a message saying what to do instead.
+
+Some hosts are read through their public APIs instead of their pages (`backend/app/pipeline/hosts.py`): GitHub,
+GitLab (`gitlab_hosts`) and Gitea/Forgejo servers such as Codeberg (`gitea_hosts`) for repositories (description,
+topics, stars, README), single files, issues and pull/merge requests; arXiv (title, authors, abstract and categories
+from the export API, full text from the PDF); Wikipedia (summary and the full plain-text article); and public Google
+Docs, Slides and Sheets (their text/CSV exports; a file that isn't shared as "Anyone with the link" gets a message
+saying how to share it). GitHub allows 60 API calls an hour without a token; set `GITHUB_TOKEN` in `backend/.env`
+for 5,000. Different links to the same arXiv paper (abstract, PDF, HTML) or Google Doc (edit, view) are one save.
+
+**JavaScript pages.** When a page gives almost no text, Scrollback works out why: a login form or paywall gets a
+message saying so; a page that builds its text with JavaScript is rendered in headless Chromium if `render_js: auto`
+and Playwright is installed, and otherwise fails with a message explaining `render_js`. Playwright is an optional
+extra, not a requirement:
+
+```sh
+cd backend && uv sync --extra render && uv run playwright install chromium   # ~150 MB browser download
+```
+
+```yaml
+pipeline:
+  steps:
+    fetch:
+      render_js: auto          # quote "off" if you write it: unquoted YAML off/on are booleans (also accepted)
+      max_document_mb: 100
+      gitea_hosts: [codeberg.org, gitea.com, git.example.org]
+```
+
+### Long documents
+
+Text up to `direct_chars` (60,000 characters, about 25 pages) goes to the AI in one piece, as before. A longer
+document is cut along its page, slide or section boundaries into at most `max_chunks` parts of about `chunk_chars`
+characters; each part gets one AI call (prompt `understand_part.j2`) for a short summary and its key facts with their
+page/slide/section, and the notes are then written from the document's opening plus those part notes, citing pages
+where they can ("(p. 12)"). So a 300-page PDF costs at most `max_chunks` + 1 calls (when a document is longer than
+`max_chunks × chunk_chars`, each part's beginning is read). The part notes are kept with the item (shown as its
+*Outline*) and reused when only the fact check's re-write runs again. Search and Ask index **all** of the text,
+not just what the AI read.
 
 ### Speech-to-text engines
 
@@ -198,7 +252,9 @@ calls only — reprocess to rewrite existing notes.
 |---|---|---|---|
 | `understand_system.j2` | understand | System prompt (no variables). | — |
 | `understand_instructions.j2` | understand | What to write for a save (title, summary, key points, topics, tags, …). Included by understand.j2. | `max_key_points` |
-| `understand.j2` | understand | The user prompt: instructions + everything known about the save. | `max_key_points`, `owner`, `kind`, `kind_label`, `is_video`, `source_title`, `existing_topics`, `corrections`, `collections`, `existing_tags`, `frame_names`, `caption`, `body_text`, `screen_text`, `segments`, `transcript`, `transcript_en`, `craft`, `note`, `feedback`, `vault_contexts` (optional) |
+| `understand.j2` | understand | The user prompt: instructions + everything known about the save. | `max_key_points`, `owner`, `kind`, `kind_label`, `is_video`, `source_title`, `existing_topics`, `corrections`, `collections`, `existing_tags`, `frame_names`, `caption`, `body_text`, `screen_text`, `segments`, `transcript`, `transcript_en`, `craft`, `note`, `feedback`, `vault_contexts` (optional), `long_document` (optional) |
+| `understand_part_system.j2` | understand (long documents) | System prompt (no variables). | — |
+| `understand_part.j2` | understand (long documents) | Notes on one part of a long document (summarised part by part before the final write-up). | `index`, `total`, `where`, `title`, `kind_label`, `max_points`, `text` |
 | `verify_system.j2` | verify | System prompt (no variables). | — |
 | `verify_instructions.j2` | verify | How to fact-check notes. Included by verify.j2. | — |
 | `verify.j2` | verify | The user prompt for the fact check. | `sources`, `notes` |

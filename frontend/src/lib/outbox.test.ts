@@ -45,6 +45,12 @@ describe("pendingToRequest", () => {
     expect((fd.get("file") as File).name).toBe("s.png");
     expect(fd.get("note")).toBe("look");
   });
+  it("keeps a document's type (and sends a typeless one as bytes)", async () => {
+    const pdf = await pendingToRequest({ file: new Blob(["%PDF"], { type: "application/pdf" }), filename: "p.pdf" }).formData();
+    expect((pdf.get("file") as File).type).toBe("application/pdf");
+    const md = await pendingToRequest({ file: new Blob(["# hi"]), filename: "notes.md" }).formData();
+    expect((md.get("file") as File).type).toBe("application/octet-stream");
+  });
 });
 
 describe("shareQueue", () => {

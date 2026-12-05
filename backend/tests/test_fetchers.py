@@ -137,7 +137,7 @@ def test_web_article(tmp_path):
 def test_web_empty_page_fails(tmp_path):
     http = client({"https://example.com/app": httpx.Response(200, text="<html><body><div id=root></div></body></html>",
                                                              headers={"content-type": "text/html"})})
-    with pytest.raises(DownloadFailed, match="JavaScript or a login"):
+    with pytest.raises(DownloadFailed, match="builds its text with JavaScript"):
         WebFetcher(http).download("https://example.com/app", tmp_path, None)
 
 

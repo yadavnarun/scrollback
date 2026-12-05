@@ -252,4 +252,5 @@ export function plannedSteps(steps: StepInfo[], config: Config, kind: string): s
 export const KIND_LABEL: Record<string, string> = {
   instagram: "Instagram", youtube: "YouTube", x: "X", reddit: "Reddit", hn: "Hacker News", web: "Web pages",
   image: "Screenshots & images", video: "Screen recordings", note: "Saved answers", creator: "Following creators",
+  document: "Documents", audio: "Audio",
 };

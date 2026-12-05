@@ -23,6 +23,28 @@ def duration(video: Path) -> float:
     return float(probe(video)["format"].get("duration") or 0)
 
 
+def has_video(path: Path) -> bool:
+    """A real picture stream (an audio file's embedded cover art counts: it makes a thumbnail)."""
+    return any(s.get("codec_type") == "video" for s in probe(path).get("streams", []))
+
+
+def audio_tags(path: Path) -> dict:
+    """Title/artist/album/date/comment tags and duration of an audio file (ffprobe); {} if it can't be read."""
+    try:
+        info = json.loads(_run("ffprobe", "-v", "error", "-show_entries", "format=duration:format_tags", "-of", "json",
+                               str(path)))
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        return {}
+    fmt = info.get("format") or {}
+    tags = {k.lower(): str(v).strip() for k, v in (fmt.get("tags") or {}).items() if str(v).strip()}
+    out = {k: tags[k] for k in ("title", "artist", "album_artist", "album", "date", "comment", "description") if k in tags}
+    try:
+        out["duration"] = float(fmt["duration"])
+    except (KeyError, TypeError, ValueError):
+        pass
+    return out
+
+
 def has_audio(video: Path) -> bool:
     return any(s.get("codec_type") == "audio" for s in probe(video).get("streams", []))
 
@@ -78,6 +100,10 @@ def media_step(session: Session, reel: Reel, storage: Storage, long_video_s: flo
         source = d / "video.mp4"  # crashed after transcoding but before the DB commit
     if reel.duration_s is None:
         reel.duration_s = duration(source) or None
+    if reel.kind == "audio" or not has_video(source):
+        _audio_only(reel, storage, source, d)
+        session.flush()
+        return
     thumbnail(source, d / "thumb.jpg")
     extract_audio(source, d / "audio.wav")
     if source.name != "video.mp4" and (reel.duration_s or 0) <= long_video_s:
@@ -89,3 +115,17 @@ def media_step(session: Session, reel: Reel, storage: Storage, long_video_s: flo
         reel.video_path = storage.relative(d / "video.mp4")
     reel.thumb_path = storage.relative(d / "thumb.jpg")
     session.flush()
+
+
+def _audio_only(reel: Reel, storage: Storage, source: Path, d: Path) -> None:
+    """An audio file (podcast, talk, voice memo): keep it as it is, take the audio track for transcription and, when
+    it has embedded cover art, a thumbnail."""
+    extract_audio(source, d / "audio.wav")
+    if has_video(source):  # cover art
+        try:
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(source), "-an", "-frames:v", "1",
+                            "-vf", "scale='min(360,iw)':-2", str(d / "thumb.jpg")], check=True)
+            reel.thumb_path = storage.relative(d / "thumb.jpg")
+        except subprocess.CalledProcessError:
+            pass
+    reel.video_path = storage.relative(source)

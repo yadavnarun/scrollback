@@ -344,7 +344,7 @@ export function FirstRun({ onAdd }: { onAdd: () => void }) {
 
       <Button size="lg" className="mt-8 w-full" onClick={onAdd}><ClipboardPaste />Paste a link to start</Button>
       <p className="mt-3 flex items-center justify-center gap-1.5 text-meta text-muted-foreground">
-        <ImagePlus className="size-4" />Screenshots and screen recordings work too
+        <ImagePlus className="size-4" />Screenshots, PDFs and podcasts work too
       </p>
     </section>
   );

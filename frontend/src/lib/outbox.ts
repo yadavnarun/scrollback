@@ -8,6 +8,7 @@
  *
  * This module holds the logic both sides share, kept free of Workbox imports so it is easy to test.
  */
+import { fallbackType } from "./files";
 
 /** `vaults`: the vault ids picked when saving (absent: the server puts it in the personal vault). */
 export type Pending = { id?: number; text?: string; note?: string; file?: Blob; filename?: string; created_at?: number; vaults?: number[] };
@@ -24,14 +25,14 @@ export function shareKey(p: Pending): string {
 }
 
 export function shareLabel(p: Pending): string {
-  return p.file ? p.filename || "image" : (p.text || "").slice(0, 40);
+  return p.file ? p.filename || "file" : (p.text || "").slice(0, 40);
 }
 
 /** The exact request the app makes for this share (see api.share / api.upload). */
 export function pendingToRequest(p: Pending, base = (globalThis as any).location?.origin ?? "http://localhost"): Request {
   if (p.file) {
     const fd = new FormData();
-    fd.append("file", new File([p.file], p.filename || "shared.jpg", { type: p.file.type || "image/jpeg" }));
+    fd.append("file", new File([p.file], p.filename || "shared.jpg", { type: p.file.type || fallbackType(p.filename) }));
     if (p.note) fd.append("note", p.note);
     p.vaults?.forEach((v) => fd.append("vaults", String(v)));
     return new Request(new URL("/api/reels/upload", base), { method: "POST", body: fd, credentials: "include" });

@@ -1,8 +1,10 @@
 """Fetchers for non-Instagram sources. Each returns a DownloadResult (text, images, optional video)."""
 import html
+import logging
 import re
 import shutil
 import subprocess
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -19,6 +21,7 @@ HONEST_UA = "Scrollback/0.1 (+https://github.com/yadavnarun/scrollback; saving a
 MAX_IMAGES = 8
 MAX_ARTICLE_CHARS = 60_000
 MAX_PAGE_BYTES = 8 * 1024 * 1024
+log = logging.getLogger("scrollback.fetchers")
 IMG_EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}
 
 
@@ -66,59 +69,184 @@ def save_video(http: httpx.Client, url: str, dest: Path) -> Path | None:
     return dest
 
 
-class WebFetcher:
-    def __init__(self, http: httpx.Client | None = None):
-        self.http = http or default_http()
+_FILENAME = re.compile(r"filename\*\s*=\s*(?:UTF-8|utf-8)?'[^']*'([^;]+)|filename\s*=\s*\"?([^\";]+)\"?", re.I)
+MAX_IMAGE_BYTES = 25 * 1024 * 1024
+THIN_CHARS = 80
+_JS_HINTS = ("enable javascript", "requires javascript", "need javascript", "javascript is required",
+             "javascript is disabled", "turn on javascript", "javascript to run this app", "please enable js")
+_LOGIN_HINTS = ("sign in to continue", "log in to continue", "login to continue", "sign in to view", "log in to view",
+                "you must be logged in", "please log in", "please sign in", "members only")
+_PAYWALL_HINTS = ("subscribe to continue", "subscribe to read", "subscriber-only", "subscribers only", "already a subscriber",
+                  "to continue reading", "this article is for subscribers", "paywall", "unlock this article")
+_APP_ROOT = re.compile(r"<(div|main)[^>]+id=[\"']?(root|app|__next|__nuxt|svelte|main-app)[\"']?[^>]*>\s*</\1>", re.I)
 
-    def _get(self, url: str) -> httpx.Response:
-        """GET as a browser; if the site refuses that (bot walls like Anubis block unverified "browsers"), retry with an
-        honest bot identity, then as a link-preview crawler."""
+
+def filename_from(response: httpx.Response | None, url: str) -> str | None:
+    """The file's name: Content-Disposition first, else the last part of the URL path."""
+    from urllib.parse import unquote
+
+    cd = response.headers.get("content-disposition", "") if response is not None else ""
+    if (m := _FILENAME.search(cd)):
+        return unquote((m.group(1) or m.group(2) or "").strip()) or None
+    last = unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+    return last or None
+
+
+def thin_page_reason(page: str) -> str | None:
+    """Why a page gave (almost) no article text: "login", "paywall", "js" or None (unknown)."""
+    low = (page or "").lower()
+    if any(h in low for h in _PAYWALL_HINTS):
+        return "paywall"
+    if any(h in low for h in _LOGIN_HINTS) or re.search(r"<input[^>]+type=[\"']?password", low):
+        return "login"
+    scripts = low.count("<script")
+    if any(h in low for h in _JS_HINTS) or _APP_ROOT.search(page or "") or (scripts >= 3 and "<noscript" in low) \
+            or scripts >= 8:
+        return "js"
+    return None
+
+
+RENDER_HELP = "uv sync --extra render && uv run playwright install chromium"
+
+
+def playwright_available() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("playwright") is not None
+
+
+def render_page(url: str, timeout_s: int = 30) -> tuple[str, str]:
+    """(html, final_url) of a page after its JavaScript ran, in headless Chromium (the optional [render] extra).
+    Runs in its own thread: Playwright's sync API refuses to run where an asyncio loop is running."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def run() -> tuple[str, str]:
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(user_agent=UA)
+                page.goto(url, wait_until="domcontentloaded", timeout=timeout_s * 1000)
+                try:
+                    page.wait_for_load_state("networkidle", timeout=min(15, timeout_s) * 1000)
+                except Exception:  # noqa: BLE001 — busy pages never go idle; take what rendered
+                    pass
+                return page.content(), page.url
+            finally:
+                browser.close()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(run).result(timeout=timeout_s + 30)
+
+
+class WebFetcher:
+    """Any link: routes by what the server actually sends. HTML → article text (trafilatura, optionally after
+    rendering JavaScript); PDF/Office/EPUB/text… → app.pipeline.documents; images → the image path; audio/video files →
+    the media + transcription pipeline. Hosts with clean public APIs (GitHub, arXiv, Wikipedia, …) are read through
+    app.pipeline.hosts first."""
+
+    def __init__(self, http: httpx.Client | None = None, options=None):
+        self.http = http or default_http()
+        self.options = options  # pipeline.steps.fetch (app.pipeline.registry.FetchOptions); None = defaults
+
+    def configure(self, options) -> None:
+        self.options = options
+
+    def opt(self, name: str, default):
+        return getattr(self.options, name, default) if self.options is not None else default
+
+    # -- HTTP ------------------------------------------------------------------------------------------------------
+    @contextmanager
+    def _open(self, url: str, headers: dict | None = None):
+        """A streaming GET whose status is OK, as a browser; if the site refuses that (bot walls like Anubis block
+        unverified "browsers"), again with an honest bot identity, then as a link-preview crawler."""
         last: DownloadFailed | None = None
         for ua in (UA, HONEST_UA, CRAWLER_UA):
             try:
-                return self._get_as(url, ua)
+                cm = self.http.stream("GET", url, headers={"User-Agent": ua, **(headers or {})})
+                r = cm.__enter__()
+            except httpx.TimeoutException as e:
+                raise TemporaryFailure("The site took too long to respond.") from e
+            except httpx.HTTPError as e:
+                raise unreachable(e) from e
+            try:
+                self._check_status(r)
             except DownloadFailed as e:
-                if e.detail not in ("HTTP 401", "HTTP 403", "HTTP 406"):
-                    raise
-                last = e
+                cm.__exit__(None, None, None)
+                if e.detail in ("HTTP 401", "HTTP 403", "HTTP 406"):
+                    last = e
+                    continue
+                raise
+            try:
+                yield r
+            except httpx.TimeoutException as e:
+                raise TemporaryFailure("The site took too long to respond.") from e
+            except httpx.HTTPError as e:
+                raise unreachable(e) from e
+            finally:
+                cm.__exit__(None, None, None)
+            return
         assert last is not None
         raise last
 
-    def _get_as(self, url: str, ua: str) -> httpx.Response:
-        """GET with a size cap, checked before and while reading the body."""
-        try:
-            with self.http.stream("GET", url, headers={"User-Agent": ua}) as r:
-                if r.status_code in TEMPORARY_STATUS:
-                    raise TemporaryFailure("The website is busy right now.", detail=f"HTTP {r.status_code}")
-                if r.status_code >= 400:
-                    raise DownloadFailed("That page couldn't be opened — it may have moved or been taken down."
-                                         if r.status_code in (404, 410) else
-                                         "The website refused to show that page (it may need a login).",
-                                         detail=f"HTTP {r.status_code}")
-                if int(r.headers.get("content-length") or 0) > MAX_PAGE_BYTES:
-                    raise DownloadFailed("The page is too large to save.")
-                body = bytearray()
-                for chunk in r.iter_bytes():
-                    body += chunk
-                    if len(body) > MAX_PAGE_BYTES:
-                        raise DownloadFailed("The page is too large to save.")
-                headers = {k: v for k, v in r.headers.items() if k.lower() not in ("content-encoding", "content-length",
-                                                                                "transfer-encoding")}
-                resp = httpx.Response(r.status_code, headers=headers, content=bytes(body), request=r.request)
-                resp.url_final = r.url  # type: ignore[attr-defined]
-                return resp
-        except httpx.TimeoutException as e:
-            raise TemporaryFailure("The site took too long to respond.") from e
-        except httpx.HTTPError as e:
-            raise unreachable(e) from e
+    @staticmethod
+    def _check_status(r: httpx.Response) -> None:
+        if r.status_code in TEMPORARY_STATUS:
+            raise TemporaryFailure("The website is busy right now.", detail=f"HTTP {r.status_code}")
+        if r.status_code >= 400:
+            raise DownloadFailed("That page couldn't be opened — it may have moved or been taken down."
+                                 if r.status_code in (404, 410) else
+                                 "The website refused to show that page (it may need a login).",
+                                 detail=f"HTTP {r.status_code}")
 
+    @staticmethod
+    def _too_large(what: str, limit: int) -> DownloadFailed:
+        return DownloadFailed(f"{what} is too large to save (the limit is {limit // 1024 // 1024} MB).")
+
+    def _read(self, r: httpx.Response, limit: int, what: str = "The page", head: bytes = b"", chunks=None) -> bytes:
+        """The body, capped at `limit` bytes (checked against Content-Length first, then while reading)."""
+        if int(r.headers.get("content-length") or 0) > limit:
+            raise self._too_large(what, limit)
+        body = bytearray(head)
+        for chunk in (chunks if chunks is not None else r.iter_bytes()):
+            body += chunk
+            if len(body) > limit:
+                raise self._too_large(what, limit)
+        return bytes(body)
+
+    @staticmethod
+    def _as_response(r: httpx.Response, body: bytes) -> httpx.Response:
+        headers = {k: v for k, v in r.headers.items() if k.lower() not in ("content-encoding", "content-length",
+                                                                        "transfer-encoding")}
+        resp = httpx.Response(r.status_code, headers=headers, content=body, request=r.request)
+        resp.url_final = r.url  # type: ignore[attr-defined]
+        return resp
+
+    def _get(self, url: str, limit: int = MAX_PAGE_BYTES, headers: dict | None = None) -> httpx.Response:
+        """GET a whole (small) body with the identity ladder and a size cap."""
+        with self._open(url, headers) as r:
+            return self._as_response(r, self._read(r, limit))
+
+    def api(self, url: str, accept: str | None = None, headers: dict | None = None) -> httpx.Response | None:
+        """A public API call as an honest client (any status); None when the API can't be reached at all."""
+        h = {"User-Agent": HONEST_UA, **({"Accept": accept} if accept else {}), **(headers or {})}
+        try:
+            return self.http.get(url, headers=h, timeout=httpx.Timeout(20, connect=10))
+        except httpx.HTTPError:
+            return None
+
+    # -- articles --------------------------------------------------------------------------------------------------
     def extract(self, url: str) -> tuple[str | None, str, str | None, datetime | None, str | None]:
         """(title, text, author, date, lead_image_url) for an article page."""
+        r = self._get(url)
+        return self._extract_html(r.text, str(getattr(r, "url_final", r.request.url)))
+
+    @staticmethod
+    def _extract_html(page: str, final_url: str) -> tuple[str | None, str, str | None, datetime | None, str | None]:
         import trafilatura
 
-        r = self._get(url)
-        final_url = str(getattr(r, "url_final", r.request.url))
-        doc = trafilatura.bare_extraction(r.text, url=final_url, include_comments=False, include_tables=True,
+        doc = trafilatura.bare_extraction(page, url=final_url, include_comments=False, include_tables=True,
                                           with_metadata=True)
         if doc is None:
             return None, "", None, None, None
@@ -132,22 +260,249 @@ class WebFetcher:
         image = d.get("image")
         return d.get("title"), (d.get("text") or "").strip(), d.get("author"), date, (urljoin(final_url, image) if image else None)
 
-    def download(self, url: str, dest_dir: Path, cookies: Path | None) -> DownloadResult:
-        head = self._get(url)
-        ctype = head.headers.get("content-type", "").split(";")[0].strip().lower()
-        if ctype in IMG_EXT:
-            path = Path(dest_dir) / f"image_0{IMG_EXT[ctype]}"
-            path.write_bytes(head.content)
-            return DownloadResult(video_path=None, body_text="", image_paths=[path], raw={"url": url})
-        if ctype and "html" not in ctype and "xml" not in ctype and "text" not in ctype:
-            raise DownloadFailed(f"Can't read {ctype} files yet — only web pages and images.")
-        title, text, author, date, image = self.extract(url)
-        if len(text) < 80:
-            raise DownloadFailed("Couldn't read this page's text (it may need JavaScript or a login).")
+    def _article(self, url: str, page: str, final_url: str, dest_dir: Path) -> DownloadResult:
+        title, text, author, date, image = self._extract_html(page, final_url)
+        if len(text) < THIN_CHARS:
+            title, text, author, date, image = self._thin_page(url, page, (title, text, author, date, image))
         images = [p for p in [save_image(self.http, image, dest_dir, "image_0")] if p] if image else []
-        return DownloadResult(video_path=None, title=title, body_text=text[:MAX_ARTICLE_CHARS], image_paths=images,
-                              uploader_handle=urlsplit(url).hostname.removeprefix("www.") if urlsplit(url).hostname else None,
+        host = urlsplit(url).hostname
+        return DownloadResult(video_path=None, kind="web", title=title, body_text=text[:MAX_ARTICLE_CHARS],
+                              image_paths=images, uploader_handle=host.removeprefix("www.") if host else None,
                               uploader_name=author, posted_at=date, raw={"url": url, "title": title, "author": author})
+
+    def _thin_page(self, url: str, page: str, first: tuple) -> tuple:
+        """A page with (almost) no readable text: render its JavaScript if that's allowed and possible, else say why
+        it can't be read."""
+        reason = thin_page_reason(page)
+        mode = self.opt("render_js", "off")
+        if mode == "auto" and reason in ("js", None) and playwright_available():
+            try:
+                rendered, final = render_page(url, int(self.opt("render_timeout_s", 30)))
+            except Exception as e:  # noqa: BLE001 — browser missing, crashed or timed out
+                raise DownloadFailed("This page needs JavaScript, and rendering it in a browser failed. Tap Retry "
+                                     "later, or share a screenshot or PDF of it instead.",
+                                     detail=f"render_js: {type(e).__name__}: {e}"[:500]) from e
+            out = self._extract_html(rendered, final)
+            if len(out[1]) >= THIN_CHARS:
+                return out
+            reason = thin_page_reason(rendered) or reason
+            if reason in ("js", None):
+                reason = "empty"
+        if reason == "login":
+            raise DownloadFailed("This page needs a login, so Scrollback can't read it. Share a screenshot or a PDF "
+                                 "of it instead.", detail="thin page: login")
+        if reason == "paywall":
+            raise DownloadFailed("This article is behind a paywall, so its text can't be read. Share a screenshot or "
+                                 "a PDF of it instead.", detail="thin page: paywall")
+        if reason == "js":
+            if mode == "auto":
+                raise DownloadFailed("This page builds its text with JavaScript, and JavaScript rendering is on but "
+                                     f"Playwright isn't installed on the server ({RENDER_HELP}).",
+                                     detail="render_js: auto; playwright not installed")
+            raise DownloadFailed("This page builds its text with JavaScript, which Scrollback doesn't run by default. "
+                                 "Turn on pipeline.steps.fetch.render_js: auto (Settings › Pipeline; needs Playwright), "
+                                 "or share a screenshot or PDF of the page instead.", detail="thin page: needs JavaScript")
+        raise DownloadFailed("Couldn't read this page's text (it may need JavaScript or a login). Share a screenshot "
+                             "or PDF of it instead.", detail=f"thin page: {reason or 'unknown'}")
+
+    # -- routing ---------------------------------------------------------------------------------------------------
+    def download(self, url: str, dest_dir: Path, cookies: Path | None) -> DownloadResult:
+        from app.pipeline.hosts import host_strategies
+
+        for strategy in host_strategies():
+            try:
+                if not strategy.match(url, self):
+                    continue
+                result = strategy.fetch(url, self, Path(dest_dir))
+            except DownloadFailed:
+                raise
+            except Exception:  # noqa: BLE001 — a broken strategy falls back to reading the page itself
+                log.exception("host strategy %s failed for %s; reading the page instead", getattr(strategy, "name", strategy), url)
+                continue
+            if result is not None:
+                return result
+        return self.fetch_routed(url, Path(dest_dir))
+
+    def fetch_routed(self, url: str, dest_dir: Path, *, title: str | None = None,
+                     extra: dict | None = None) -> DownloadResult:
+        """GET a link and hand its body to the right reader, by its real content type."""
+        from app.pipeline import documents as docs
+
+        with self._open(url) as r:
+            ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
+            final_url = str(r.url)
+            name = filename_from(r, final_url)
+            chunks = r.iter_bytes()
+            head = bytearray()
+            for chunk in chunks:
+                head += chunk
+                if len(head) >= 8192:
+                    break
+            head = bytes(head)
+            what = docs.classify(head, ctype, name)
+            if what == "html":
+                resp = self._as_response(r, self._read(r, MAX_PAGE_BYTES, "The page", head, chunks))
+                page, final = resp.text, final_url
+            elif what == "image":
+                body = self._read(r, MAX_IMAGE_BYTES, "The image", head, chunks)
+            elif what in ("audio", "video"):
+                limit = int(self.opt("max_audio_mb", 300)) * 1024 * 1024
+                return self._media_file(r, what, head, chunks, limit, ctype, name, url, dest_dir, title)
+            elif what == "document":
+                limit = int(self.opt("max_document_mb", 50)) * 1024 * 1024
+                body = self._read(r, limit, "This document", head, chunks)
+            elif what == "old_office":
+                raise DownloadFailed("Old Word/Excel/PowerPoint files (.doc, .xls, .ppt) can't be read. Save it as "
+                                     ".docx/.xlsx/.pptx or PDF and upload that instead.", detail=f"OLE2 {ctype}")
+            else:
+                raise DownloadFailed(f"Can't read {('“' + ctype + '” files') if ctype else 'this kind of file'} — "
+                                     "Scrollback saves web pages, documents (PDF, Word, PowerPoint, Excel, EPUB, text), "
+                                     "images and audio.", detail=f"unsupported: {ctype} {name}")
+        if what == "html":
+            return self._article(url, page, final, dest_dir)
+        if what == "image":
+            ext = IMG_EXT.get(ctype) or {"image/png": ".png"}.get(ctype) or ".jpg"
+            import filetype
+
+            kind = filetype.guess(body[:8192])
+            ext = IMG_EXT.get(kind.mime, ext) if kind else ext
+            path = Path(dest_dir) / f"image_0{ext}"
+            path.write_bytes(body)
+            return DownloadResult(video_path=None, kind="web", body_text="", image_paths=[path], raw={"url": url})
+        fmt = docs.document_format(body, ctype, name)
+        if fmt is None:
+            raise DownloadFailed(f"Can't read this file{(' (' + name + ')') if name else ''} — it isn't a document "
+                                 "Scrollback understands.", detail=f"unknown document: {ctype}")
+        host = urlsplit(url).hostname
+        return document_result(body, fmt, dest_dir, filename=name, origin="link", url=url, title=title,
+                               uploader_handle=host.removeprefix("www.") if host else None, extra=extra)
+
+    def _media_file(self, r, what, head, chunks, limit, ctype, name, url, dest_dir, title) -> DownloadResult:
+        """Stream an audio/video file to disk (podcasts can be big) for the media + transcription steps."""
+        from app.pipeline import documents as docs
+
+        if int(r.headers.get("content-length") or 0) > limit:
+            raise self._too_large("This audio file" if what == "audio" else "This video", limit)
+        if what == "audio":
+            fmt, ext = docs.audio_format(ctype, name)
+            dest = Path(dest_dir) / f"source_audio{ext}"
+        else:
+            fmt, ext = "mp4", ".mp4"
+            dest = Path(dest_dir) / "original.mp4"
+        size = 0
+        with open(dest, "wb") as f:
+            f.write(head)
+            size = len(head)
+            for chunk in chunks:
+                size += len(chunk)
+                if size > limit:
+                    f.close()
+                    dest.unlink(missing_ok=True)
+                    raise self._too_large("This audio file" if what == "audio" else "This video", limit)
+                f.write(chunk)
+        host = urlsplit(url).hostname
+        handle = host.removeprefix("www.") if host else None
+        if what == "video":
+            return DownloadResult(video_path=dest, kind="video", title=title or name, uploader_handle=handle,
+                                  creator_platform="web", raw={"url": url})
+        return audio_result(dest, fmt, filename=name, size=size, origin="link", title=title, uploader_handle=handle,
+                            url=url)
+
+
+def _write(path: Path, data: bytes) -> Path:
+    path.write_bytes(data)
+    return path
+
+
+def document_result(data: bytes, fmt: str, dest_dir: Path, *, filename: str | None, origin: str,
+                    url: str | None = None, title: str | None = None, author: str | None = None,
+                    published: datetime | None = None, uploader_handle: str | None = None,
+                    stored: Path | None = None, extra: dict | None = None,
+                    prefix: str | None = None) -> DownloadResult:
+    """Read a document and describe it for the item: text (+ a lead image or scanned-page images), metadata, and the
+    original file kept next to it (`stored` = it's already on disk, e.g. an upload)."""
+    from app.pipeline import documents as docs
+
+    doc = docs.convert(data, fmt, filename)
+    dest_dir = Path(dest_dir)
+    for old in [*dest_dir.glob("document.*"), *dest_dir.glob("page_*.jpg"), dest_dir / "cover.jpg"]:
+        if stored is None or old != stored:
+            old.unlink(missing_ok=True)
+    path = stored or _write(dest_dir / f"document{doc.ext}", data)
+    thumb = _write(dest_dir / "cover.jpg", doc.lead_image) if doc.lead_image else None
+    pages = [_write(dest_dir / f"page_{i:02d}.jpg", img) for i, img in enumerate(doc.page_images)]
+    info = docs.describe(doc, size=len(data), filename=filename, path=None, origin=origin) | (extra or {})
+    body = doc.text if not prefix else f"{prefix.strip()}\n\n{doc.text}".strip()
+    return DownloadResult(video_path=None, kind="document", title=title or doc.title, body_text=body,
+                          image_paths=pages, uploader_handle=uploader_handle, creator_platform="web",
+                          uploader_name=author or doc.author, posted_at=published or doc.published,
+                          document=info, document_path=path, thumb_path=thumb,
+                          raw={"url": url, "format": doc.format, "pages": doc.pages, "filename": filename})
+
+
+def audio_result(path: Path, fmt: str, *, filename: str | None, size: int, origin: str, title: str | None = None,
+                 uploader_handle: str | None = None, url: str | None = None) -> DownloadResult:
+    """An audio file on disk (podcast episode, talk, voice memo) with whatever its tags say."""
+    from app.pipeline.media import audio_tags
+
+    tags = audio_tags(path)
+    stem = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", filename or "").replace("_", " ").strip() or None
+    return DownloadResult(video_path=path, kind="audio", title=title or tags.get("title") or stem,
+                          uploader_handle=uploader_handle, creator_platform="web",
+                          uploader_name=tags.get("artist") or tags.get("album_artist"),
+                          posted_at=_tag_date(tags.get("date")), duration_s=tags.get("duration"),
+                          caption=tags.get("comment") or tags.get("description"),
+                          audio={"format": fmt, "label": fmt.upper(), "size_bytes": size, "filename": filename,
+                                 "origin": origin, "album": tags.get("album")},
+                          raw={"url": url, "format": fmt, "filename": filename})
+
+
+def _tag_date(value) -> datetime | None:
+    s = str(value or "").strip()
+    try:
+        if re.fullmatch(r"\d{4}", s):
+            return datetime(int(s), 1, 1, tzinfo=timezone.utc)
+        return datetime.fromisoformat(s[:10]).replace(tzinfo=timezone.utc) if s else None
+    except ValueError:
+        return None
+
+
+class StoredFileFetcher:
+    """`document` and `audio` items: an uploaded file is read again from disk; a saved link is fetched again."""
+
+    def __init__(self, web: WebFetcher):
+        self.web = web
+
+    def configure(self, options) -> None:
+        self.web.configure(options)
+
+    def download(self, url: str, dest_dir: Path, cookies: Path | None) -> DownloadResult:
+        import json
+
+        from app.pipeline import documents as docs
+
+        dest_dir = Path(dest_dir)
+        upload = next((p for p in sorted(dest_dir.glob("upload.*")) if p.suffix != ".json"), None)
+        if upload is None:
+            if url:
+                return self.web.download(url, dest_dir, cookies)
+            raise DownloadFailed("The uploaded file is missing — delete this item and upload it again.")
+        try:
+            meta = json.loads((dest_dir / "upload.json").read_text())
+        except (OSError, ValueError):
+            meta = {}
+        name = meta.get("filename") or upload.name
+        with open(upload, "rb") as f:
+            head = f.read(8192)
+        what = docs.classify(head, meta.get("mime"), name)
+        if what == "audio" or (what == "video" and upload.suffix in docs.AUDIO_EXT):
+            fmt, _ = docs.audio_format(meta.get("mime"), upload.name)
+            return audio_result(upload, fmt, filename=name, size=upload.stat().st_size, origin="upload")
+        data = upload.read_bytes()
+        fmt = docs.document_format(data, meta.get("mime"), name)
+        if fmt is None:
+            raise DownloadFailed("This file isn't a document Scrollback can read.")
+        return document_result(data, fmt, dest_dir, filename=name, origin="upload", stored=upload)
 
 
 def _article_section(web: "WebFetcher | None", url: str | None) -> str:

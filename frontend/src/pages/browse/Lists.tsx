@@ -5,7 +5,7 @@ import { CalendarDays, Check, Layers, Sparkles, Users } from "lucide-react";
 import { at, Chip, ChipRow, Empty, Glyph, List, SectionLabel, useApi } from "@/components/kit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Creator } from "@/lib/api";
-import { kindLabel } from "@/lib/share";
+import { kindLabel, sourceLabel } from "@/lib/share";
 import { cn } from "@/lib/utils";
 import { FilterBox, monthInfo, ROW, RowEnd, Share, TabError } from "./parts";
 
@@ -30,7 +30,7 @@ export function Sources() {
   if (s.isPending) return <RowsSkeleton n={6} />;
   if (s.error && !s.data) return <TabError error={s.error} retry={() => s.refetch()} />;
   const all = s.data ?? [];
-  if (!all.length) return <Empty title="Nothing saved yet" icon={<Layers />}>Share a reel, a thread or a page to Scrollback and it shows up here by where it came from.</Empty>;
+  if (!all.length) return <Empty title="Nothing saved yet" icon={<Layers />}>Share a reel, a thread, a page or a PDF to Scrollback and it shows up here by where it came from.</Empty>;
   const max = Math.max(...all.map((x) => x.count), 1);
   return (
     <section aria-labelledby="br-src">
@@ -40,7 +40,7 @@ export function Sources() {
           <Link key={x.kind} to={`/list?kind=${x.kind}`} className={cn(ROW, `k-${x.kind}`)}>
             <Glyph kind={x.kind} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-display text-[17px] leading-[22px] font-semibold tracking-[-0.012em]">{kindLabel(x.kind)}</span>
+              <span className="block truncate font-display text-[17px] leading-[22px] font-semibold tracking-[-0.012em]">{sourceLabel(x.kind)}</span>
               <Share n={x.count} max={max} />
             </span>
             <RowEnd n={x.count} />

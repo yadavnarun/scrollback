@@ -31,9 +31,27 @@ def _youtube(host: str, path: str, query: dict) -> str | None:
     return m.group(1) if m else None
 
 
+_ARXIV = re.compile(r"^/(?:abs|pdf|html)/((?:\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?)(?:\.pdf)?/?$")
+_GOOGLE_FILE = re.compile(r"^/(document|presentation|spreadsheets)/d/([A-Za-z0-9_-]{20,})")
+
+
+def _same_document(host: str, parts) -> tuple[str, str] | None:
+    """One key for the different links to the same paper/file: an arXiv paper's abstract, PDF and HTML pages; a Google
+    Doc's /edit, /view and /preview links."""
+    if host.removeprefix("www.") == "arxiv.org" and (m := _ARXIV.match(parts.path)):
+        return f"web:arxiv.org/abs/{m.group(1)}", f"https://arxiv.org/abs/{m.group(1)}"
+    if host == "docs.google.com" and (m := _GOOGLE_FILE.match(parts.path)):
+        gid = dict(parse_qsl(parts.query)).get("gid") or (re.search(r"gid=(\d+)", parts.fragment or "") or [None, None])[1]
+        url = f"https://docs.google.com/{m.group(1)}/d/{m.group(2)}/edit" + (f"?gid={gid}" if gid else "")
+        return f"web:docs.google.com/{m.group(1)}/d/{m.group(2)}" + (f"?gid={gid}" if gid else ""), url
+    return None
+
+
 def _normalize_web(parts) -> tuple[str, str]:
     """Drop tracking params, fragment and trailing slash; key ignores scheme and www."""
     host = (parts.hostname or "").lower()
+    if (same := _same_document(host, parts)) is not None:
+        return same
     path = parts.path.rstrip("/")
     query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not _TRACKING.match(k)])
     netloc = host + (f":{parts.port}" if parts.port else "")

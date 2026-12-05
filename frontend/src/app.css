@@ -76,6 +76,8 @@
   --t-rose: oklch(0.64 0.17 0);
   --t-slate: oklch(0.55 0.04 250);
   --t-clay: oklch(0.56 0.09 45);
+  --t-ochre: oklch(0.6 0.11 80);   /* source hue only: documents */
+  --t-teal: oklch(0.55 0.09 188);  /* source hue only: audio */
 
   --shadow-color: 35 25% 20%;
   color-scheme: light;
@@ -121,6 +123,8 @@
     --t-rose: oklch(0.76 0.13 0);
     --t-slate: oklch(0.72 0.03 250);
     --t-clay: oklch(0.74 0.08 50);
+    --t-ochre: oklch(0.8 0.1 82);
+    --t-teal: oklch(0.76 0.09 188);
 
     --shadow-color: 30 30% 2%;
     color-scheme: dark;
@@ -189,6 +193,8 @@ body:has([data-bottom-bar="measured"]) { --toast-bottom: calc(var(--tabbar-h) + 
   --color-t-rose: var(--t-rose);
   --color-t-slate: var(--t-slate);
   --color-t-clay: var(--t-clay);
+  --color-t-ochre: var(--t-ochre);
+  --color-t-teal: var(--t-teal);
 
   --radius-sm: calc(var(--radius) - 6px);
   --radius-md: calc(var(--radius) - 3px);
@@ -273,10 +279,16 @@ body:has([data-bottom-bar="measured"]) { --toast-bottom: calc(var(--tabbar-h) + 
   @container (max-height: 30px) { .thumb.tile .spec { display: none; } .thumb.tile .glyph { grid-row: 1 / -1; place-self: center; } }
   .thumb.tile .glyph { @apply static size-3.5 bg-transparent; color: color-mix(in oklab, var(--kh, var(--t-slate)) 70%, var(--foreground)); }
   .thumb.tile .glyph svg { @apply size-3.5; }
+  /* file type of a document / audio save ("PDF", "MP3"): a hue-tinted label in the tile's foot (in place of the glyph),
+     or an ink slip in the top-right corner of a picture thumb */
+  .thumb.tile .glyph.ftype { @apply h-auto w-auto max-w-full justify-self-start truncate rounded-[4px] px-[3px] font-sans text-[11px] leading-[14px] font-bold not-italic tracking-[0.02em];
+    background: color-mix(in oklab, var(--kh, var(--t-slate)) 20%, transparent); }
+  .thumb:not(.tile) .ftype { @apply absolute top-1 right-1 max-w-[calc(100%-8px)] truncate rounded-[4px] bg-black/55 px-[3px] font-sans text-[11px] leading-[15px] font-bold tracking-[0.02em] text-white; }
   /* source hues — never coral (the brand), and no two sources share one */
   .k-instagram { --kh: var(--t-orchid); } .k-youtube { --kh: var(--t-rose); } .k-x { --kh: var(--t-slate); }
   .k-reddit { --kh: var(--t-tangerine); } .k-hn { --kh: var(--t-lime); } .k-web { --kh: var(--t-sky); }
   .k-image { --kh: var(--t-mint); } .k-video { --kh: var(--t-iris); } .k-note { --kh: var(--t-clay); } .k-answer { --kh: var(--t-cyan); }
+  .k-document { --kh: var(--t-ochre); } .k-audio { --kh: var(--t-teal); }
 
   /* ---- Markdown (Claude answers, digests, "What you know"); headings are styled by <Markdown> itself. ----
      Long paragraphs wrap normally: `pretty` + glued citation pills left lines ~30% short. */

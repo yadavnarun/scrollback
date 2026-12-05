@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ClipboardPaste, ImagePlus } from "lucide-react";
+import { ClipboardPaste, FileUp } from "lucide-react";
 import { api, ApiError, type ShareReply } from "../lib/api";
+import { UPLOAD_ACCEPT } from "../lib/files";
 import { useScope } from "../lib/scope";
 import { defaultVaults, loadLastVaults, rememberVaults, savedToMessage } from "../lib/vaults";
 import { useMe, VaultPicker } from "./vaults";
@@ -60,6 +61,7 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
       onClose(); nav(`/reels/${r.id}`);
     } catch (e: unknown) {
       if (e instanceof ApiError && !isUnreachable(e.status)) {
+        // 413 too large / 415 a type it doesn't take: the server's own words say what the limit or the choices are
         setErr(e.status === 422 ? "That doesn't look like a link Scrollback can open." : e.message);
         return;
       }
@@ -87,7 +89,7 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet onClose={onClose} label="Save something" desktop="dialog">
       <SheetHeading>Save something</SheetHeading>
-      <p className="mb-5 text-[15px] text-muted-foreground">A reel, video, post, thread or page. It'll be understood and filed for you.</p>
+      <p className="mb-5 text-[15px] text-muted-foreground">A reel, video, post, thread, page or PDF. It'll be understood and filed for you.</p>
       <form className="flex gap-2" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <Input autoFocus placeholder="Paste any link" aria-label="Link to save" aria-invalid={!!error || undefined}
           aria-describedby={error ? "add-link-error" : undefined}
@@ -99,13 +101,13 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
       {error && <p id="add-link-error" role="alert" className="mt-2 text-sm font-medium text-destructive">{error}</p>}
       <VaultPicker className="mt-4" vaults={vaults} value={into} onChange={setPicked} disabled={busy} />
       <div className="my-4 flex items-center gap-3 text-meta font-medium text-subtle-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">or</div>
-      <input ref={file} type="file" accept="image/*,video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) run(api.upload(f, undefined, sendVaults), { file: f, filename: f.name, vaults: sendVaults }, setFileError); }} />
+      <input ref={file} type="file" accept={UPLOAD_ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) run(api.upload(f, undefined, sendVaults), { file: f, filename: f.name, vaults: sendVaults }, setFileError); }} />
       <button type="button" disabled={busy} onClick={() => file.current?.click()}
         className="flex w-full items-center gap-3.5 rounded-2xl border border-dashed border-foreground/20 p-4 text-left press hover:bg-muted/60 active:bg-muted disabled:opacity-45">
-        <span className="grid size-11 flex-none place-items-center rounded-xl bg-t-mint/16 text-[color-mix(in_oklab,var(--t-mint)_58%,var(--foreground))]"><ImagePlus className="size-[22px]" /></span>
+        <span className="grid size-11 flex-none place-items-center rounded-xl bg-t-mint/16 text-[color-mix(in_oklab,var(--t-mint)_58%,var(--foreground))]"><FileUp className="size-[22px]" /></span>
         <span className="min-w-0">
-          <span className="block font-semibold">Choose a screenshot or screen recording</span>
-          <span className="block text-meta text-muted-foreground">Text on screen gets read, too</span>
+          <span className="block font-semibold">Choose a file</span>
+          <span className="block text-meta text-muted-foreground">Screenshots, screen recordings, PDFs and documents, podcasts and audio</span>
         </span>
       </button>
       {fileError && <p role="alert" className="mt-3 text-sm font-medium text-destructive">{fileError}</p>}

@@ -25,7 +25,7 @@ log = logging.getLogger("reel.pipeline")
 # (plugins, steps turned off, per-source skips): see configured_steps / item_steps.
 STEP_ORDER = [s.name for s in BUILTIN_STEPS]
 _SITE = {"instagram": "Instagram", "youtube": "YouTube", "x": "X", "reddit": "Reddit", "hn": "Hacker News",
-         "web": "The website"}
+         "web": "The website", "document": "The website", "audio": "The website"}
 
 
 def blocked_message(kind: str, cookies_uploaded: bool = True) -> str:
@@ -171,7 +171,11 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
     start = _start_index(plan, reel.current_step)
     reel.status, reel.error, reel.error_code, reel.error_detail = "processing", None, None, None
     session.commit()
-    for st in plan[start:]:
+    planned_kind = reel.kind
+    i = start
+    while i < len(plan):
+        st = plan[i]
+        i += 1
         step = st.name
         fresh = session.get(Reel, reel_id, populate_existing=True)  # pick up edits made meanwhile (e.g. a note)
         if fresh is None:  # deleted while processing — stop quietly and tidy its files
@@ -190,6 +194,11 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
                                settings=settings))
             session.commit()
             log.info("reel %s %s %.1fs", reel_id, step, time.monotonic() - t0)
+            if reel.kind != planned_kind:  # a link turned out to be a document/audio file: follow that kind's plan
+                planned_kind = reel.kind
+                plan = configured_steps(reel.kind, settings)
+                order = [s.name for s in all_steps()]
+                i = next((n for n, s in enumerate(plan) if order.index(s.name) > order.index(step)), len(plan))
         except Exception as e:  # noqa: BLE001 — recorded on the reel for the owner to see and retry
             session.rollback()
             reel = session.get(Reel, reel_id)

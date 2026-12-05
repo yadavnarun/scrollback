@@ -166,6 +166,76 @@
       "title": "DigestConfig",
       "type": "object"
     },
+    "FetchOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Run this step for new saves. Reprocess to apply a change to older ones.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "render_js": {
+          "default": "off",
+          "description": "Pages that build their text with JavaScript: off = explain that the page needs JavaScript; auto = render them in headless Chromium when too little text comes back (needs the optional Playwright extra: uv sync --extra render && uv run playwright install chromium).",
+          "enum": [
+            "off",
+            "auto"
+          ],
+          "title": "Render Js",
+          "type": "string"
+        },
+        "render_timeout_s": {
+          "default": 30,
+          "description": "render_js: auto — seconds to wait for a page to load in the browser.",
+          "maximum": 300,
+          "minimum": 5,
+          "title": "Render Timeout S",
+          "type": "integer"
+        },
+        "max_document_mb": {
+          "default": 50,
+          "description": "Largest document (PDF, Word, EPUB, …) read from a link or an upload, in MB.",
+          "maximum": 2000,
+          "minimum": 1,
+          "title": "Max Document Mb",
+          "type": "integer"
+        },
+        "max_audio_mb": {
+          "default": 300,
+          "description": "Largest audio/video file read from a link (podcast episodes), in MB. Uploads are capped at 95 MB (Cloudflare's free plan limit).",
+          "maximum": 5000,
+          "minimum": 1,
+          "title": "Max Audio Mb",
+          "type": "integer"
+        },
+        "gitea_hosts": {
+          "default": [
+            "codeberg.org",
+            "gitea.com"
+          ],
+          "description": "Gitea/Forgejo servers whose repositories, files and issues are read through their public API (add your self-hosted one, e.g. git.example.org).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Gitea Hosts",
+          "type": "array"
+        },
+        "gitlab_hosts": {
+          "default": [
+            "gitlab.com"
+          ],
+          "description": "GitLab servers read through their public API (add self-hosted ones).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Gitlab Hosts",
+          "type": "array"
+        }
+      },
+      "title": "FetchOptions",
+      "type": "object"
+    },
     "MembersConfig": {
       "additionalProperties": false,
       "properties": {
@@ -266,6 +336,28 @@
           ],
           "default": null
         },
+        "document": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "audio": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "image": {
           "anyOf": [
             {
@@ -340,8 +432,8 @@
       "additionalProperties": false,
       "properties": {
         "fetch": {
-          "$ref": "#/$defs/StepOptions",
-          "description": "Download the post, video, page or upload.",
+          "$ref": "#/$defs/FetchOptions",
+          "description": "Download the post, video, page, document or upload.",
           "title": "Downloading"
         },
         "media": {
@@ -544,6 +636,12 @@
         "web": {
           "$ref": "#/$defs/SourceConfig"
         },
+        "document": {
+          "$ref": "#/$defs/SourceConfig"
+        },
+        "audio": {
+          "$ref": "#/$defs/SourceConfig"
+        },
         "image": {
           "$ref": "#/$defs/SourceConfig"
         },
@@ -715,6 +813,30 @@
           "maximum": 5,
           "minimum": 1,
           "title": "Max Topics",
+          "type": "integer"
+        },
+        "direct_chars": {
+          "default": 60000,
+          "description": "Text up to this many characters goes to the AI in one piece; longer documents are summarised part by part first.",
+          "maximum": 400000,
+          "minimum": 4000,
+          "title": "Direct Chars",
+          "type": "integer"
+        },
+        "max_chunks": {
+          "default": 8,
+          "description": "Long documents: most parts summarised separately (one AI call each, plus one for the notes), so a 300-page PDF costs at most this + 1 calls.",
+          "maximum": 40,
+          "minimum": 2,
+          "title": "Max Chunks",
+          "type": "integer"
+        },
+        "chunk_chars": {
+          "default": 40000,
+          "description": "Long documents: target size of a part, and the most of each part the AI reads (very long documents: each part's beginning).",
+          "maximum": 200000,
+          "minimum": 4000,
+          "title": "Chunk Chars",
           "type": "integer"
         }
       },

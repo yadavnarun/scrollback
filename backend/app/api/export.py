@@ -82,8 +82,11 @@ def item_note(r: Reel, names: dict[int, str], media: list[str] | None = None, us
 def _media_files(r: Reel, storage: Storage) -> list[Path]:
     """The item's own media worth keeping: uploads (the only copy) and saved images; else its thumbnail."""
     rels: list[str] = list(r.images or [])
-    if r.kind == "video" and r.video_path:  # an uploaded screen recording: the only copy
-        rels.append(r.video_path)
+    if r.kind in ("video", "audio") and r.video_path and r.source_key.startswith(("vid:", "aud:")):
+        rels.append(r.video_path)  # an uploaded screen recording / audio file: the only copy
+    doc = (r.features or {}).get("document") or {}
+    if r.kind == "document" and doc.get("path") and doc.get("origin") == "upload":
+        rels.append(doc["path"])  # an uploaded document: the only copy
     if not rels and r.thumb_path:
         rels.append(r.thumb_path)
     return [p for p in (storage.absolute(x) for x in rels) if p.is_file()]

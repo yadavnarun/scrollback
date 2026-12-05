@@ -14,7 +14,7 @@ import { clearRun, runPending, startRun } from "@/lib/browse";
 import { collectionsApi } from "@/lib/collections";
 import { itemApi } from "@/lib/item-api";
 import { langOf, savedCount, topTopics } from "@/lib/item";
-import { kindLabel } from "@/lib/share";
+import { kindLabel, sourceLabel } from "@/lib/share";
 import { timeAgo } from "@/lib/util";
 import { cn } from "@/lib/utils";
 import { SuggestedDot } from "./browse/parts";
@@ -60,7 +60,7 @@ export default function ItemList() {
     : query.technique ? { over: "Editing technique", icon: <Scissors />, title: query.technique, desc: "Every saved video where this move shows up." }
     : query.collection_id ? { over: "Your collection", icon: <FolderOpen />, title: collection?.name ?? params.get("title") ?? "Collection", desc: collection?.description }
     : query.status === "failed" ? { over: "Library", icon: <TriangleAlert />, title: "Needs attention", desc: "Saves that couldn't be understood. Most need one tap to fix." }
-    : query.kind ? { over: "Source", icon: <Glyph kind={query.kind} className="size-5 rounded-md bg-transparent [&_svg]:size-4" />, title: kindLabel(query.kind) }
+    : query.kind ? { over: "Source", icon: <Glyph kind={query.kind} className="size-5 rounded-md bg-transparent [&_svg]:size-4" />, title: sourceLabel(query.kind) }
     : query.from ? { over: "Month", icon: <CalendarDays />, title: params.get("title") ?? query.from }
     : { over: "Library", title: params.get("title") ?? "Saved" };
   const mostlyIn = query.tag ? topTopics(feed.items, 3) : [];

@@ -2,6 +2,7 @@
 import { Queue } from "workbox-background-sync";
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
+import { commonKind } from "./lib/files";
 import { SHARE_CACHE, shareRedirect } from "./lib/share";
 import { dropMessage, legacyIdbOutbox, migrateLegacy, shareQueue, StillOffline, type OutboxEvent, type OutboxRequest } from "./lib/outbox";
 
@@ -93,7 +94,7 @@ self.addEventListener("message", (event: ExtendableMessageEvent) => {
 });
 
 // --- Android share sheet -------------------------------------------------------------------------
-// POST /share-target (multipart). Stash files, then hand off to the /share page, which uploads them
+// POST /share-target (multipart): images, videos, documents and audio (accept list: lib/files.ts). Stash files, then hand off to the /share page, which uploads them
 // with the signed-in session (and queues them above if the Mac can't be reached).
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
@@ -106,7 +107,7 @@ self.addEventListener("fetch", (event) => {
     await Promise.all(files.map((f, i) =>
       cache.put(`/share-inbox/${i}`, new Response(f, { headers: { "content-type": f.type, "x-filename": encodeURIComponent(f.name) } }))));
     const field = (k: string) => (form.get(k) as string | null) ?? undefined;
-    return Response.redirect(shareRedirect({ title: field("title"), text: field("text"), url: field("url") }, files.length), 303);
+    return Response.redirect(shareRedirect({ title: field("title"), text: field("text"), url: field("url") }, files.length, commonKind(files) ?? "mixed"), 303);
   })());
 });
 

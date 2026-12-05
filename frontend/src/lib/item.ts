@@ -1,5 +1,5 @@
 /** Pure helpers for the item (detail) page and the list/topic/tag page. */
-import type { InsightT, ReelCard, ReelDetail } from "./api";
+import type { DocumentInfo, InsightT, ReelCard, ReelDetail } from "./api";
 
 /** The detail response also carries the creator's id (so @handle can link to the creator page). */
 export type ItemDetail = ReelDetail & { creator_id?: number | null };
@@ -36,13 +36,15 @@ export function updatePoint(points: InsightT[], id: number, patch: Partial<Insig
 
 const LANG: Record<string, string> = { hi: "Hindi", en: "English", ur: "Urdu", ta: "Tamil", te: "Telugu", mr: "Marathi", bn: "Bengali" };
 
+const BODY_LABEL: Record<string, string> = { web: "Article", hn: "Post & comments", reddit: "Post & comments", document: "Full text" };
+
 export type SourceTab = { k: "body" | "tr" | "en" | "scr" | "cap"; label: string; text: string };
 
 type SourceFields = Pick<ReelDetail, "kind" | "body_text" | "transcript_original" | "transcript_lang" | "transcript_en" | "screen_text" | "caption">;
 
 export function sourceTabs(r: SourceFields): SourceTab[] {
   const tabs: (SourceTab | null)[] = [
-    r.body_text ? { k: "body", label: r.kind === "web" ? "Article" : r.kind === "hn" || r.kind === "reddit" ? "Post & comments" : "Text", text: r.body_text } : null,
+    r.body_text ? { k: "body", label: BODY_LABEL[r.kind] ?? "Text", text: r.body_text } : null,
     r.transcript_original ? { k: "tr", label: `Transcript${r.transcript_lang && r.transcript_lang !== "en" ? ` · ${LANG[r.transcript_lang] || r.transcript_lang}` : ""}`, text: r.transcript_original } : null,
     r.transcript_en && r.transcript_lang !== "en" ? { k: "en", label: "English", text: r.transcript_en } : null,
     r.screen_text ? { k: "scr", label: "On screen", text: r.screen_text } : null,
@@ -117,4 +119,66 @@ export function failedBody(code: string | null | undefined): string {
 export function rawError(e: string | null | undefined): string | null {
   const s = (e || "").replace(/^\s*[a-z_ ]+ failed:\s*/i, "").trim();
   return s || null;
+}
+
+/* ---- Documents & audio --------------------------------------------------------------------- */
+
+/** A document's text cut at its `[Page N]` marker lines (PDFs). Text before the first marker has page null; text
+ *  without markers comes back as one part. Blank-only parts are dropped. */
+export function splitPages(text: string): { page: number | null; text: string }[] {
+  const out: { page: number | null; text: string }[] = [];
+  let page: number | null = null;
+  let buf: string[] = [];
+  const flush = () => {
+    const t = buf.join("\n").replace(/^\n+|\s+$/g, "");
+    if (t.trim()) out.push({ page, text: t });
+    buf = [];
+  };
+  for (const line of text.split("\n")) {
+    const m = /^\s*\[Page (\d+)\]\s*$/i.exec(line);
+    if (m) { flush(); page = Number(m[1]); } else buf.push(line);
+  }
+  flush();
+  return out;
+}
+
+/** "840 KB", "2.4 MB" (null for missing/zero). */
+export function fmtBytes(n: number | null | undefined): string | null {
+  if (!n || n < 1) return null;
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB"];
+  let v = n / 1024, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+}
+
+/** A document's published date as precise as it is: "2021", "Mar 2021", "4 Mar 2021" (null when unreadable). */
+export function fmtPublished(iso: string | null | undefined): string | null {
+  const s = (iso || "").trim();
+  if (!s) return null;
+  if (/^\d{4}$/.test(s)) return s;
+  const opts: Intl.DateTimeFormatOptions = /^\d{4}-\d{2}$/.test(s)
+    ? { month: "short", year: "numeric", timeZone: "UTC" } : { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" };
+  const d = new Date(/^\d{4}-\d{2}$/.test(s) ? `${s}-01` : s);
+  return isNaN(d.getTime()) ? null : new Intl.DateTimeFormat("en-GB", opts).format(d);
+}
+
+/** The facts worth a line on a document's page, in reading order; missing ones are left out. */
+export function documentFacts(d: DocumentInfo): { label: string; value: string }[] {
+  const n = (x: number | null) => (x == null || x < 1 ? null : Intl.NumberFormat("en").format(x));
+  const facts: [string, string | null][] = [
+    ["Type", d.label || d.format?.toUpperCase() || null],
+    ["Pages", n(d.pages)],
+    ["Words", n(d.words)],
+    ["Author", d.author?.trim() || null],
+    ["Published", fmtPublished(d.published)],
+    ["Size", fmtBytes(d.size_bytes)],
+  ];
+  return facts.filter((f): f is [string, string] => !!f[1]).map(([label, value]) => ({ label, value }));
+}
+
+/** Where "Open the original" points, in words: the site for documents and audio ("arxiv.org"), else the source. */
+export function originName(card: Pick<ReelCard, "kind" | "url">, kindName: string): string {
+  if (card.kind === "document" || card.kind === "audio") return hostOf(card.url) || "the web";
+  return kindName;
 }

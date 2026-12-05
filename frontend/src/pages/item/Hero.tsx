@@ -45,6 +45,8 @@ export function Hero({ card, r, seek }: { card: ReelCard; r: ItemDetail | null; 
   const aspect = card.thumb_aspect || "portrait";
   const shape = aspect === "landscape" ? "aspect-video max-h-[min(58svh,500px)] xl:max-h-none" : CAP;
   const dur = fmtDuration(r?.duration_s);
+  // a document's first page / an episode's cover: say what file it is ("PDF", "MP3 · 42:10")
+  const label = [card.file_type, dur].filter(Boolean).join(" · ") || null;
 
   if (r?.video_url) {
     if (playing) {
@@ -77,11 +79,15 @@ export function Hero({ card, r, seek }: { card: ReelCard; r: ItemDetail | null; 
 
   // Still loading (or no media of its own): the list's thumbnail, so the page appears instantly.
   if (card.thumb_url) {
+    // a document's first page is shown whole, like a sheet of paper on the blurred backdrop (never cropped)
+    const page = card.kind === "document";
     return (
-      <div id="item-media" className={cn(FRAME, shape)}>
+      <div id="item-media" className={cn(FRAME, page ? CAP : shape)}>
         <Backdrop src={card.thumb_url} />
-        <img src={card.thumb_url} alt="" className={cn("h-full object-cover", aspect === "landscape" ? "w-full" : "aspect-[9/16]")} />
-        <Badge kind={card.kind}>{dur}</Badge>
+        {page
+          ? <div className="grid size-full place-items-center p-5"><img src={card.thumb_url} alt="" className="max-h-full max-w-full rounded-md object-contain shadow-float" /></div>
+          : <img src={card.thumb_url} alt="" className={cn("h-full object-cover", aspect === "landscape" ? "w-full" : "aspect-[9/16]")} />}
+        <Badge kind={card.kind}>{label}</Badge>
       </div>
     );
   }
@@ -143,6 +149,7 @@ export function Masthead({ card, children }: { card: ReelCard; children: ReactNo
       </span>
       <div className="relative mb-3 flex items-center gap-2 text-meta font-semibold text-[color-mix(in_oklab,var(--kh,var(--t-slate))_62%,var(--foreground))] [&_svg]:size-4">
         <Icon name={card.kind} /><span>{kindLabel(card.kind)}</span>
+        {card.file_type && <><span aria-hidden className="text-subtle-foreground">·</span><span>{card.file_type}</span></>}
         {host && <><span aria-hidden className="text-subtle-foreground">·</span><span className="truncate font-medium">{host}</span></>}
       </div>
       <div className="relative">{children}</div>

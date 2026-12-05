@@ -7,13 +7,14 @@ import {
 } from "../components/kit";
 import { Skeleton } from "../components/ui/skeleton";
 import { api, type InsightT, type ReelDetail } from "../lib/api";
-import { entitiesOf, fmtDuration, langOf, placeholderTitle, seedCard, updatePoint, type ItemDetail } from "../lib/item";
+import { entitiesOf, fmtDuration, langOf, originName, placeholderTitle, seedCard, updatePoint, type ItemDetail } from "../lib/item";
 import { kindLabel } from "../lib/share";
 import { timeAgo } from "../lib/util";
 import { cn } from "../lib/utils";
 import { buzz, smooth } from "../lib/ux";
 import { CollectionPicker } from "../components/CollectionPicker";
 import { Connected } from "./item/Connected";
+import { AudioPlayer, DocumentFacts, Outline } from "./item/Document";
 import { Hero, hasMedia, Masthead, sourceHost, type Seek } from "./item/Hero";
 import { HowMade, type Craft } from "./item/HowMade";
 import { KeyPoints } from "./item/KeyPoints";
@@ -62,7 +63,7 @@ export default function ReelPage() {
   const card = r ?? seed;
   // "Watch the moment" links (e.g. from Recall) open the item at ?t=<seconds>.
   const startAt = Number(useSearchParams()[0].get("t"));
-  const hasVideo = Boolean(r?.video_url);
+  const hasVideo = Boolean(r?.video_url || r?.audio_url); // audio saves seek their player the same way
   useEffect(() => {
     if (hasVideo && startAt > 0) setSeek({ t: startAt, n: Date.now() });
   }, [hasVideo, startAt]);
@@ -145,13 +146,19 @@ export default function ReelPage() {
   const openSource = () => track({ kind: "source_open", reel_id: id });
 
   // Seek the video; on phones bring it back into view first (on desktop it's sticky beside the text).
+  // Audio saves seek their player instead, scrolling it back into view when it's gone off screen.
   const jump = r?.video_url ? (t: number) => {
     setSeek((p) => ({ t, n: (p?.n ?? 0) + 1 }));
     const el = document.getElementById("item-media");
     if (el && el.getBoundingClientRect().bottom < 120) scrollTo({ top: 0, behavior: smooth() });
+  } : r?.audio_url ? (t: number) => {
+    setSeek((p) => ({ t, n: (p?.n ?? 0) + 1 }));
+    const el = document.getElementById("item-audio");
+    if (el && (el.getBoundingClientRect().bottom < 120 || el.getBoundingClientRect().top > innerHeight)) el.scrollIntoView({ block: "center", behavior: smooth() });
   } : undefined;
 
   const title = card.title || card.source_title || placeholderTitle(card, kindLabel(card.kind));
+  const origin = originName(card, kindLabel(card.kind)); // "Open the original on arxiv.org" for documents and audio
   const stats = r ? [fmt(r.metrics?.views) && `${fmt(r.metrics?.views)} views`, fmt(r.metrics?.likes) && `${fmt(r.metrics?.likes)} likes`].filter(Boolean) as string[] : [];
   const dur = fmtDuration(r?.duration_s);
   const entities = entitiesOf(r?.features);
@@ -207,6 +214,7 @@ export default function ReelPage() {
       {card.status === "failed" && <Failed r={r ?? card} onRetry={() => retry("Retrying")} onDelete={remove} />}
       {(card.status === "queued" || card.status === "processing") && <Processing r={r ?? card} />}
       {r?.partial && r.status === "ready" && <Partial onRetry={() => retry("Trying the full download")} />}
+      {r?.audio_url && <AudioPlayer src={r.audio_url} seek={seek} />}
 
       {card.summary && (
         <p lang={langOf(card.summary)} className="mt-5 font-serif text-[18px] leading-[30px] text-foreground text-pretty [&:lang(hi)]:leading-[34px]">
@@ -214,9 +222,11 @@ export default function ReelPage() {
         </p>
       )}
       {lowQuality(r?.features) && <p className="mt-2 text-meta text-muted-foreground">Some details may be off — the source was hard to read.</p>}
+      {r?.document && <DocumentFacts doc={r.document} />}
 
       {!r ? <BodySkeleton /> : <>
         {r.insights.length > 0 && <KeyPoints points={r.insights} onStar={star} onPractice={practice} onSeek={jump} onPatch={patchPoint} canEdit={canEdit} />}
+        {r.outline && r.outline.length > 0 && <Outline parts={r.outline} />}
         {craft && <HowMade craft={craft} onSeek={jump} />}
         <Connected items={related.data?.items ?? []} />
 
@@ -252,7 +262,7 @@ export default function ReelPage() {
         {card.url && (
           <a href={card.url} target="_blank" rel="noreferrer" onClick={openSource}
             className="group mt-6 flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground">
-            <Icon name={card.kind} className="size-4" />Open the original on {kindLabel(card.kind)}
+            <Icon name={card.kind} className="size-4" />Open the original on {origin}
             <ArrowUpRight className="size-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </a>
         )}
@@ -262,7 +272,7 @@ export default function ReelPage() {
 
   const bar = (
     <TopBar back>
-      {card.url && <IconButton label={`Open on ${kindLabel(card.kind)}`} className="text-foreground/80" asChild>
+      {card.url && <IconButton label={`Open on ${origin}`} className="text-foreground/80" asChild>
         <a href={card.url} target="_blank" rel="noreferrer" onClick={openSource}><ArrowUpRight /></a>
       </IconButton>}
       <ItemMenu actions={menu} />

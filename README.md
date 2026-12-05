@@ -20,7 +20,8 @@
 ![Scrollback on a phone: Today, a save with its key points, Ask, Recall and Search](docs/screenshots/hero.png)
 
 Share anything from your phone or browser (an **Instagram reel, YouTube video, X post, Reddit thread, Hacker News post,
-web page, screenshot or screen recording**) and a pipeline on your own machine watches it, listens to it, reads it and
+web page, PDF or other document (Word, PowerPoint, Excel, EPUB, OpenDocument, text), podcast or other audio file, GitHub /
+GitLab / Codeberg repo, arXiv paper, Wikipedia article, public Google Doc, screenshot or screen recording**) and a pipeline on your own machine watches it, listens to it, reads it and
 files it. Then Scrollback helps you *use* what you saved instead of hoarding it.
 
 <sub>All screenshots use a fictional demo library (`backend/scripts/seed_demo.py`): made-up creators, generated artwork.</sub>
@@ -38,6 +39,8 @@ files it. Then Scrollback helps you *use* what you saved instead of hoarding it.
 | **Learns you** | Stars, skips and searches build a profile that steers future summaries and files new saves into your collections. |
 | **Finds anything** | Hybrid search (Postgres full-text + multilingual embeddings, reranked) over what was said, shown on screen or noted. |
 | **Shared vaults** | Invite family or teammates to your server. Everyone keeps a private library, groups share vaults with a context that steers Ask, topic summaries and digests, and a save can go to several vaults at once (processed once). Recall, notes and profiles stay personal. |
+| **Reads documents too** | PDFs (page by page, with a first-page preview; scanned PDFs are OCR'd), Word, PowerPoint, Excel, EPUB, OpenDocument, RTF, Markdown, CSV and JSON, from a link or an upload, with the original kept to open or download. Long documents are summarised part by part, with key points citing pages, and every page is searchable. Podcasts and other audio files are transcribed. |
+| **Knows the big sites** | GitHub, GitLab and Codeberg/Gitea repos (README, topics, stars), issues and files; arXiv papers (abstract plus full text); Wikipedia articles; public Google Docs, Slides and Sheets, all through their public APIs. Pages that need JavaScript can optionally be rendered with Playwright. |
 | **Saves from anywhere** | Android share sheet (installable PWA), an iOS Shortcut, and a browser extension for Chrome, Edge and Firefox. Offline shares wait on the phone and sync later. |
 
 <table>
@@ -92,12 +95,12 @@ flowchart LR
 
 | Step | What happens |
 |---|---|
-| **fetch** | yt-dlp for Instagram/YouTube, fxtwitter for X, the Reddit and HN APIs, trafilatura for pages, or the uploaded file (type checked from its bytes) |
+| **fetch** | yt-dlp for Instagram/YouTube, fxtwitter for X, the Reddit and HN APIs, trafilatura for pages (optionally rendered with Playwright), public APIs for GitHub/GitLab/Gitea, arXiv, Wikipedia and Google Docs, markitdown / pdfminer.six / pypdf for documents, or the uploaded file (type checked from its bytes). Links are routed by what the server really sends: a page, a document, an image or an audio file |
 | **media** | ffmpeg normalises the video; long videos keep only frames |
 | **visual** | TransNetV2 shot detection (Apple or NVIDIA GPU, or CPU), perceptual-hash de-duplication, OCR where on-screen text changes (RapidOCR; EasyOCR for Devanagari) |
 | **transcribe** | Demucs separates voice from music, Silero VAD finds speech, Whisper large-v3-turbo transcribes (MLX on a Mac, faster-whisper on Linux / Docker / NVIDIA, or a service); Hindi is kept and translated |
 | **craft** | OpenCV optical flow, cut rate and librosa onsets, plus contact sheets read by the model, become named techniques with evidence |
-| **understand** | The model writes the summary, key points, Recall questions, topics and tags as schema-validated JSON, steered by your learned profile |
+| **understand** | The model writes the summary, key points, Recall questions, topics and tags as schema-validated JSON, steered by your learned profile. Long documents are first summarised in a bounded number of parts |
 | **verify** | A fast model checks each point against the source; unsupported points and wrong tags are removed, and only misleading notes are rewritten |
 | **index** | Chunks embedded with multilingual-e5 into pgvector, alongside Postgres full-text |
 
@@ -112,6 +115,7 @@ flowchart LR
 | Jobs | [Procrastinate](https://procrastinate.readthedocs.io) (Postgres-native queue, locks, retries, periodic tasks, stalled-job recovery) |
 | Spaced repetition | [FSRS](https://github.com/open-spaced-repetition/py-fsrs) |
 | AI | Official CLIs · LiteLLM · Instructor · jsonschema |
+| Documents | [markitdown](https://github.com/microsoft/markitdown) (DOCX, PPTX, XLSX, EPUB) · pdfminer.six · pypdf · pypdfium2 · striprtf · trafilatura · optional Playwright |
 | Media & ML | yt-dlp · ffmpeg · TransNetV2 · OpenCV · librosa · RapidOCR/EasyOCR · Demucs · Silero VAD · MLX Whisper · faster-whisper · fastembed |
 | Quality | [Inspect AI](https://inspect.aisi.org.uk) evals (`backend/evals/`) · pytest (500+ tests against real Postgres) · Vitest · axe-core |
 
@@ -256,7 +260,8 @@ providers, sources, pipeline steps): [docs/extending.md](docs/extending.md).
 
 - Every saved item makes a few calls to your AI provider (`AI_PROVIDER`, see [docs/providers.md](docs/providers.md)): one to write its notes, a quick check of them with the fast model, one to link it to related saves, and for videos one on how it was made. The notes are re-written (one more call) only when the check finds them misleading. Each Ask question makes two calls (plan the search, then answer), and topic summaries and the weekly digest one each. With a CLI provider these count against that plan's limits (Claude, ChatGPT, Google); with `api` they are billed per token by that service.
 - X posts are read through the public fxtwitter API, because X itself requires a login. That service sees which post IDs you save.
-- Pages that need JavaScript or a login can't be read; they fail with a clear message.
+- Pages behind a login or paywall can't be read; they fail with a clear message. Pages that build their text with JavaScript need `pipeline.steps.fetch.render_js: auto` and the optional Playwright extra (`cd backend && uv sync --extra render && uv run playwright install chromium`); otherwise they fail with a message saying so.
+- A long document (over `pipeline.steps.understand.direct_chars`, 60,000 characters by default) costs up to `max_chunks` + 1 calls (8 + 1 by default) to write its notes; the whole text is indexed for search and Ask either way. Old binary Office files (.doc, .xls, .ppt) aren't supported: save them as .docx/.xlsx/.pptx or PDF. GitHub allows 60 unauthenticated API calls an hour; set `GITHUB_TOKEN` in `backend/.env` for more.
 - Changed a prompt or model? **Settings → Reprocess all** re-runs understanding on everything.
 
 ## Backups

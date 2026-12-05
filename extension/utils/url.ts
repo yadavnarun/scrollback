@@ -51,3 +51,52 @@ export function displayUrl(url: string): string {
     return url;
   }
 }
+
+/**
+ * The address to save for the tab you're on. PDF viewers that live inside an extension
+ * (`chrome-extension://…/viewer.html?file=https://…/paper.pdf`, `moz-extension://…`) are unwrapped to the file itself;
+ * everything else (including Chrome's and Firefox's built-in PDF viewers, whose tab URL is already the PDF) is unchanged.
+ */
+export function saveTarget(url: string | undefined | null): string | undefined {
+  if (!url) return undefined;
+  const m = /^(chrome|moz|edge|safari-web)-extension:\/\/[^/]+\/[^?#]*\?(.*)$/i.exec(url);
+  if (m) {
+    const params = new URLSearchParams(m[2]!.split("#")[0]);
+    for (const k of ["file", "src", "url"]) {
+      const v = params.get(k);
+      if (v && isSaveable(v)) return v;
+    }
+  }
+  return url;
+}
+
+/** File extensions the server fetches and reads as a document or audio, with their short labels. */
+const FILE_TYPES: Record<string, string> = {
+  pdf: "PDF", docx: "DOCX", doc: "DOC", pptx: "PPTX", xlsx: "XLSX", epub: "EPUB", odt: "ODT", odp: "ODP", ods: "ODS",
+  rtf: "RTF", txt: "TXT", md: "MD", markdown: "MD", csv: "CSV", json: "JSON",
+  mp3: "MP3", m4a: "M4A", wav: "WAV", ogg: "OGG", opus: "OPUS", flac: "FLAC", aac: "AAC",
+};
+const AUDIO = new Set(["MP3", "M4A", "WAV", "OGG", "OPUS", "FLAC", "AAC"]);
+
+/** "PDF" for https://x.org/paper.pdf (by the path's extension), null for ordinary pages. */
+export function fileTypeOf(url: string | undefined | null): string | null {
+  if (!url) return null;
+  let path: string;
+  try { path = new URL(url).pathname; } catch { return null; }
+  const ext = /\.([a-z\d]{2,8})$/i.exec(path)?.[1]?.toLowerCase();
+  return (ext && FILE_TYPES[ext]) || null;
+}
+
+/** "PDF document" / "MP3 audio" for a file link, null for ordinary pages. */
+export function fileTypeLabel(url: string | undefined | null): string | null {
+  const t = fileTypeOf(url);
+  return t ? `${t} ${AUDIO.has(t) ? "audio" : "document"}` : null;
+}
+
+/** Last path segment of a file link, decoded ("Annual%20Report.pdf" → "Annual Report.pdf"). */
+export function fileName(url: string): string | null {
+  try {
+    const seg = new URL(url).pathname.split("/").filter(Boolean).pop();
+    return seg ? decodeURIComponent(seg) : null;
+  } catch { return null; }
+}

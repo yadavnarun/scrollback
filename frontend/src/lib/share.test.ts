@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kindLabel, shareRedirect } from "./share";
+import { kindLabel, shareRedirect, sourceLabel } from "./share";
 
 describe("shareRedirect", () => {
   it("sends shared files to the upload flow", () => {
@@ -7,6 +7,10 @@ describe("shareRedirect", () => {
   });
   it("passes links through", () => {
     expect(shareRedirect({ url: "https://youtu.be/x", title: "T" }, 0)).toBe("/share?title=T&url=https%3A%2F%2Fyoutu.be%2Fx");
+  });
+  it("says what the shared files are", () => {
+    expect(shareRedirect({}, 1, "document")).toBe("/share?files=1&fk=document");
+    expect(shareRedirect({ url: "https://x" }, 0, "document")).toBe("/share?url=https%3A%2F%2Fx");
   });
   it("drops empty fields", () => {
     expect(shareRedirect({ text: "", title: undefined }, 0)).toBe("/share");
@@ -21,6 +25,13 @@ describe("kindLabel", () => {
     expect(kindLabel("video")).toBe("Screen recording");
     expect(kindLabel("note")).toBe("Saved answer");
     expect(kindLabel("weird")).toBe("weird");
+    expect(kindLabel("document")).toBe("Document");
+    expect(kindLabel("audio")).toBe("Audio");
+  });
+  it("names sources as groups", () => {
+    expect(sourceLabel("document")).toBe("Documents");
+    expect(sourceLabel("audio")).toBe("Audio");
+    expect(sourceLabel("youtube")).toBe("YouTube");
   });
 });
 
@@ -49,6 +60,17 @@ describe("takeAndUpload", () => {
     const { cache, store } = fakeCache(2);
     await expect(takeAndUpload(cache, 2, async () => { throw new Error("Failed to fetch"); })).rejects.toThrow("Failed to fetch");
     expect(store.size).toBe(2);
+  });
+});
+
+describe("takeAndUpload with documents", () => {
+  it("sends a typeless document as bytes, not as a JPEG", async () => {
+    const store = new Map<string, Response>([["/share-inbox/0", new Response("%PDF", { headers: { "x-filename": "paper.pdf" } })]]);
+    store.get("/share-inbox/0")!.headers.delete("content-type");
+    const cache = { match: async (k: string) => store.get(k), delete: async (k: string) => store.delete(k) };
+    const types: string[] = [];
+    await takeAndUpload(cache, 1, async (f) => { types.push(f.type); return 1; });
+    expect(types).toEqual(["application/octet-stream"]);
   });
 });
 

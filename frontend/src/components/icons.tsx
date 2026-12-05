@@ -1,5 +1,5 @@
 import {
-  ArrowUp, ArrowUpRight, Bookmark, Calendar, Check, ChevronLeft, ChevronRight, Ellipsis, Globe, History, House, Image,
+  ArrowUp, ArrowUpRight, AudioLines, Bookmark, Calendar, Check, ChevronLeft, ChevronRight, Ellipsis, FileText, Globe, History, House, Image,
   LayoutGrid, MessageCircle, Play, Plus, RotateCw, Search, Settings, Sparkles, Star, StickyNote, Tag, Trash2,
   TriangleAlert, User, Video, X, type LucideIcon, type LucideProps,
 } from "lucide-react";
@@ -15,6 +15,7 @@ const LUCIDE: Record<string, LucideIcon> = {
   close: X, more: Ellipsis, plus: Plus, send: ArrowUp, play: Play, star: Star, check: Check, external: ArrowUpRight,
   trash: Trash2, retry: RotateCw, alert: TriangleAlert, history: History, spark: Sparkles, calendar: Calendar, user: User,
   tag: Tag, bookmark: Bookmark, web: Globe, image: Image, video: Video, note: StickyNote,
+  document: FileText, audio: AudioLines,
 };
 
 /** Brand / source glyphs (24px grid, 1.75 stroke to sit with lucide). */

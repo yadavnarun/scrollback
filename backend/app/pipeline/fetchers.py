@@ -15,6 +15,7 @@ TEMPORARY_STATUS = {408, 425, 429, 500, 502, 503, 504}
 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 API_UA = "scrollback/0.1 (personal knowledge app)"
+HONEST_UA = "Scrollback/0.1 (+https://github.com/yadavnarun/scrollback; saving a link for its owner)"
 MAX_IMAGES = 8
 MAX_ARTICLE_CHARS = 60_000
 MAX_PAGE_BYTES = 8 * 1024 * 1024
@@ -70,9 +71,23 @@ class WebFetcher:
         self.http = http or default_http()
 
     def _get(self, url: str) -> httpx.Response:
+        """GET as a browser; if the site refuses that (bot walls like Anubis block unverified "browsers"), retry with an
+        honest bot identity, then as a link-preview crawler."""
+        last: DownloadFailed | None = None
+        for ua in (UA, HONEST_UA, CRAWLER_UA):
+            try:
+                return self._get_as(url, ua)
+            except DownloadFailed as e:
+                if e.detail not in ("HTTP 401", "HTTP 403", "HTTP 406"):
+                    raise
+                last = e
+        assert last is not None
+        raise last
+
+    def _get_as(self, url: str, ua: str) -> httpx.Response:
         """GET with a size cap, checked before and while reading the body."""
         try:
-            with self.http.stream("GET", url) as r:
+            with self.http.stream("GET", url, headers={"User-Agent": ua}) as r:
                 if r.status_code in TEMPORARY_STATUS:
                     raise TemporaryFailure("The website is busy right now.", detail=f"HTTP {r.status_code}")
                 if r.status_code >= 400:

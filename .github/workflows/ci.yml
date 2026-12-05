@@ -3,10 +3,41 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "**/*.md", "LICENSE", ".release-please-manifest.json", "version.txt"]
   pull_request:
+    paths-ignore: ["docs/**", "**/*.md", "LICENSE"]
+
+# A newer push to the same branch/PR cancels the run still in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  changes:
+    # Run only the jobs whose code changed.
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.f.outputs.frontend }}
+      extension: ${{ steps.f.outputs.extension }}
+      backend: ${{ steps.f.outputs.backend }}
+      docker: ${{ steps.f.outputs.docker }}
+      ci: ${{ steps.f.outputs.ci }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: f
+        with:
+          filters: |
+            frontend: ["frontend/**"]
+            extension: ["extension/**"]
+            backend: ["backend/**", "deploy/run.sh"]
+            docker: ["Dockerfile", ".dockerignore", "deploy/docker/**", "docker-compose*.yml",
+                     "backend/pyproject.toml", "backend/uv.lock", "frontend/package*.json"]
+            ci: [".github/workflows/ci.yml"]
+
   frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -23,6 +54,8 @@ jobs:
       - run: npm run build
 
   extension:
+    needs: changes
+    if: needs.changes.outputs.extension == 'true' || needs.changes.outputs.ci == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -39,6 +72,8 @@ jobs:
       - run: npm run build && npm run build:firefox
 
   backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.ci == 'true'
     # Apple Silicon runner: the native Mac setup (MLX Whisper, MPS). backend-linux covers Linux / Docker.
     runs-on: macos-latest
     steps:
@@ -67,6 +102,8 @@ jobs:
         run: uv run pytest -q -m "not slow" --ignore=tests/test_migrations.py
 
   backend-linux:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.ci == 'true'
     # Linux, CPU: faster-whisper instead of MLX (MLX-only tests are skipped), CPU-only PyTorch (`--extra cpu`), and
     # Postgres + pgvector as a service container on :5433 like the dev database.
     runs-on: ubuntu-latest
@@ -102,12 +139,15 @@ jobs:
         run: uv run --frozen --extra cpu pytest -q -m "not slow" --ignore=tests/test_migrations.py
 
   docker:
-    # Both images build (not pushed; release.yml publishes them). amd64 only here, to keep PRs quick.
+    # The CPU image builds only when Docker-relevant files change (not pushed). The ~25-min CUDA image is built
+    # and published by release.yml only.
+    needs: changes
+    if: needs.changes.outputs.docker == 'true' || needs.changes.outputs.ci == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        target: [cpu, cuda]
+        target: [cpu]
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space for the CUDA image

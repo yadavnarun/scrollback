@@ -58,3 +58,5 @@ export const GearIcon = () => icon(<>
 export const ArrowIcon = () => icon(<><path d="M7 17 17 7" /><path d="M7 7h10v10" /></>, "size-4");
 export const AlertIcon = () => icon(<><circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" /></>, "size-[18px] shrink-0");
 export const CheckIcon = () => icon(<path d="M20 6 9 17l-5-5" />, "size-4");
+export const ClockIcon = () => icon(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>, "size-8");
+export const XIcon = () => icon(<><path d="M18 6 6 18" /><path d="m6 6 12 12" /></>, "size-4");

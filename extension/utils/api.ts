@@ -13,7 +13,12 @@ export type Settings = { server: string; token: string };
 export type ErrorCode = "not_configured" | "no_permission" | "unreachable" | "unauthorized" | "rejected" | "server";
 
 export class ScrollbackError extends Error {
-  constructor(public code: ErrorCode, message: string, public status?: number) {
+  /**
+   * `status`: the HTTP status, when there was a response. `fromServer`: the error body was Scrollback's own JSON
+   * (`{detail}`), as opposed to a proxy/tunnel error page — e.g. a 403 from Scrollback is about the item (a vault you
+   * can only view), a bare 403 from a proxy in front of it is about access.
+   */
+  constructor(public code: ErrorCode, message: string, public status?: number, public fromServer = false) {
     super(message);
     this.name = "ScrollbackError";
   }
@@ -56,7 +61,12 @@ export function uploadForm(blob: Blob, filename: string, { note, vaults }: SaveO
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/heic", "image/heif"];
 
-export function createClient(settings: Settings, fetchImpl: typeof fetch = (...a) => fetch(...a)) {
+export type ClientOptions = {
+  /** Give up after this long (no response = "unreachable"; a sleeping tunnel can hang instead of failing). */
+  timeoutMs?: number;
+};
+
+export function createClient(settings: Settings, fetchImpl: typeof fetch = (...a) => fetch(...a), opts: ClientOptions = {}) {
   const server = settings.server?.replace(/\/+$/, "");
   const token = normalizeToken(settings.token ?? "");
   if (!server || !token) throw new ScrollbackError("not_configured", "Connect Scrollback first.");
@@ -67,10 +77,13 @@ export function createClient(settings: Settings, fetchImpl: typeof fetch = (...a
     headers.set("Accept", "application/json");
     if (typeof init.body === "string") headers.set("Content-Type", "application/json");
     let r: Response;
+    const signal = opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined;
     try {
-      r = await fetchImpl(`${server}${path}`, { ...init, headers, credentials: "omit" });
+      r = await fetchImpl(`${server}${path}`, { ...init, headers, credentials: "omit", signal });
     } catch {
-      throw new ScrollbackError("unreachable", `Can't reach ${new URL(server).host}. Is Scrollback running?`);
+      const host = new URL(server).host;
+      throw new ScrollbackError("unreachable", signal?.aborted
+        ? `${host} didn't answer in time. Is Scrollback running?` : `Can't reach ${host}. Is Scrollback running?`);
     }
     if (r.status === 401) throw new ScrollbackError("unauthorized", "Scrollback didn't accept the access token.", 401);
     if (!r.ok) {
@@ -79,9 +92,12 @@ export function createClient(settings: Settings, fetchImpl: typeof fetch = (...a
         const b = await r.json();
         detail = typeof b.detail === "string" ? b.detail : "";
       } catch { /* not JSON — e.g. a proxy error page */ }
-      if (r.status === 422 || r.status === 413 || r.status === 403) throw new ScrollbackError("rejected", detail || "Scrollback can't save this.", r.status);
-      if (r.status === 404) throw new ScrollbackError("server", "That address doesn't look like Scrollback.", 404);
-      throw new ScrollbackError("server", detail || `Scrollback had a problem (${r.status}). Try again.`, r.status);
+      const ours = !!detail;
+      if (r.status === 422 || r.status === 413 || r.status === 403 || r.status === 415) {
+        throw new ScrollbackError("rejected", detail || "Scrollback can't save this.", r.status, ours);
+      }
+      if (r.status === 404) throw new ScrollbackError("server", "That address doesn't look like Scrollback.", 404, ours);
+      throw new ScrollbackError("server", detail || `Scrollback had a problem (${r.status}). Try again.`, r.status, ours);
     }
     return (r.status === 204 ? undefined : await r.json()) as T;
   }

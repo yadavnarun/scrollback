@@ -14,7 +14,7 @@
     "compile": "tsc --noEmit",
     "test": "vitest run",
     "postinstall": "wxt prepare",
-    "test:e2e": "SCROLLBACK_E2E_SERVER=${SCROLLBACK_E2E_SERVER:-http://localhost:47699} SCROLLBACK_E2E_TOKEN=${SCROLLBACK_E2E_TOKEN:-demo-token-not-secret} vitest run utils/api.e2e.test.ts"
+    "test:e2e": "SCROLLBACK_E2E_SERVER=${SCROLLBACK_E2E_SERVER:-http://localhost:47699} SCROLLBACK_E2E_TOKEN=${SCROLLBACK_E2E_TOKEN:-demo-token-not-secret} vitest run utils/api.e2e.test.ts utils/queue.e2e.test.ts"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

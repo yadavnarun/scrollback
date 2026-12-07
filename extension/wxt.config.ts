@@ -10,7 +10,7 @@ export default defineConfig({
   manifest: ({ browser }) => ({
     name: "Scrollback",
     description: "Save the page you're on to your Scrollback library — then actually remember it.",
-    permissions: ["storage", "activeTab", "contextMenus", "notifications"],
+    permissions: ["storage", "activeTab", "contextMenus", "notifications", "alarms"],
     // Only the Scrollback server's origin is requested, at runtime, from the options page.
     optional_host_permissions: ["http://*/*", "https://*/*"],
     action: { default_title: "Save to Scrollback" },

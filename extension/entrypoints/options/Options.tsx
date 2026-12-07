@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { browser } from "wxt/browser";
 import { createClient, ScrollbackError } from "@/utils/api";
+import type { QueueItem } from "@/utils/queue";
+import { flushQueue, queueItem } from "@/utils/queue-browser";
 import { settingsItem } from "@/utils/settings";
 import { normalizeToken, tokenKind } from "@/utils/token";
 import { normalizeServer, originPattern } from "@/utils/url";
@@ -18,6 +20,12 @@ export function Options() {
   const [saved, setSaved] = useState({ server: "", token: "" });
   const [status, setStatus] = useState<Status>({ state: "idle" });
   const [shortcut, setShortcut] = useState<string>();
+  const [waiting, setWaiting] = useState<QueueItem[]>([]);
+
+  useEffect(() => {
+    queueItem.getValue().then(setWaiting);
+    return queueItem.watch((items) => setWaiting(items ?? []));
+  }, []);
 
   useEffect(() => {
     settingsItem.getValue().then((s) => { setSaved(s); setServer(s.server); setToken(s.token); });
@@ -56,7 +64,13 @@ export function Options() {
       try {
         const me = await createClient({ server: origin, token: code }).me();
         const who = me.user?.name ? ` as ${me.user.name}` : "";
-        setStatus({ state: "ok", message: persist ? `Connected${who} — you're ready to save.` : `Connection works${who}.` });
+        let sent = "";
+        if (persist && (await queueItem.getValue()).length) {
+          // Saves that waited for this (not connected / token refused) go now.
+          const r = await flushQueue().catch(() => null);
+          if (r?.sent) sent = ` Uploaded ${r.sent} waiting save${r.sent === 1 ? "" : "s"}.`;
+        }
+        setStatus({ state: "ok", message: persist ? `Connected${who} — you're ready to save.${sent}` : `Connection works${who}.` });
       } catch (err) {
         const msg = err instanceof ScrollbackError ? err.message : "Something went wrong.";
         setStatus({ state: "error", message: persist ? `Saved, but: ${msg}` : msg });
@@ -100,6 +114,19 @@ export function Options() {
           </span>
         </label>
 
+        {waiting.length > 0 && status.state !== "ok" && (
+          <p role="status" className="flex items-start gap-2 rounded-xl bg-marker-soft px-3 py-2.5 text-[14px] leading-5">
+            <AlertIcon />
+            <span>
+              {waiting.length} save{waiting.length === 1 ? " is" : "s are"} waiting on this device.{" "}
+              {waiting.some((i) => i.blocked === "auth")
+                ? "Scrollback didn't accept the access token — paste a new one and press Save & connect; they'll upload then."
+                : waiting.some((i) => i.blocked === "setup")
+                  ? "Press Save & connect and they'll upload."
+                  : "They'll upload when Scrollback is reachable."}
+            </span>
+          </p>
+        )}
         {status.state === "ok" && (
           <p role="status" className="flex items-center gap-2 rounded-xl bg-success/12 px-3 py-2.5 text-[14px] font-medium text-success">
             <CheckIcon /> {status.message}

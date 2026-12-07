@@ -132,7 +132,7 @@ function IosSetup({ platform, standalone }: { platform: Platform; standalone: bo
         art={standalone ? undefined : <div className="flex flex-wrap gap-3"><IosShareArt browser={safari ? "safari" : "other"} /><IosAddArt /></div>}>
         {standalone ? <InstalledNote /> : safari
           ? <p>Tap <b>Share</b> in Safari's toolbar (on newer iPhones it's inside the <Kbd>⋯</Kbd> button), scroll down, tap <b>Add to Home Screen</b>, then <b>Add</b>.</p>
-          : <p>In {BROWSER_NAME[platform.browser]}, tap <b>Share</b> next to the address bar, then <b>Add to Home Screen</b>. If you don't see it, open this page in Safari and do it there.</p>}
+          : <p>In {BROWSER_NAME[platform.browser]}, tap <b>Share</b> (<Kbd>⎙</Kbd> in the address bar, or inside the <Kbd>⋯</Kbd> menu). In the sheet that opens, <b>scroll down the list of actions</b> to <b>Add to Home Screen</b>, then tap <b>Add</b>. Not in the list? Tap <b>Edit Actions…</b> at the very bottom and add it, or open this page in Safari and do it there.</p>}
       </Move>
 
       <Move n={2} title="Share from other apps with a Shortcut" art={<ShortcutArt endpoint={`${origin}/api/reels`} />}>

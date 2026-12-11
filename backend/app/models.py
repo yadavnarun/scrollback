@@ -432,6 +432,44 @@ class ReelLink(Base):
     created_at: Mapped[datetime] = _now()
 
 
+class Node(Base):
+    """One researched thing a save mentions (a paper, book, person, tool, concept, claim…), shared by every save that
+    mentions it. `body` is a cited explainer: [n] refers to sources[n-1]. See app/research.py."""
+    __tablename__ = "nodes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(300), unique=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    body: Mapped[str | None] = mapped_column(Text)
+    facts: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)
+    sources: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)
+    leads: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)
+    meta: Mapped[dict] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"), default=dict)
+    status: Mapped[str] = mapped_column(String(20), server_default="pending", default="pending")
+    error: Mapped[str | None] = mapped_column(Text)
+    researched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now(), nullable=False)
+    mentions: Mapped[list["ReelNode"]] = relationship(back_populates="node", cascade="all, delete-orphan",
+                                                      foreign_keys="ReelNode.node_id")
+
+
+class ReelNode(Base):
+    """A node hanging off a save: what the save says about it, and how the sources compare (`check`)."""
+    __tablename__ = "reel_nodes"
+    reel_id: Mapped[int] = mapped_column(ForeignKey("reels.id", ondelete="CASCADE"), primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"), primary_key=True, index=True)
+    position: Mapped[int] = mapped_column(server_default="0", default=0)
+    mention: Mapped[str | None] = mapped_column(Text)
+    check: Mapped[dict | None] = mapped_column(JSONB)
+    via_node_id: Mapped[int | None] = mapped_column(ForeignKey("nodes.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _now()
+    node: Mapped[Node] = relationship(back_populates="mentions", foreign_keys=[node_id])
+    reel: Mapped["Reel"] = relationship()
+
+
 class Event(Base):
     """A behaviour signal (star, recall grade, dwell, search click…) the app learns a user from."""
     __tablename__ = "events"

@@ -70,6 +70,7 @@ class Spec:
     kwargs: dict
     lock: str
     queueing_lock: str
+    priority: int = 0  # higher runs first; research waits behind saves
 
 
 def _at(arg: str) -> tuple[str, int | None]:
@@ -106,6 +107,10 @@ def spec_for(kind: str, reel_id: int | None) -> Spec:
                         f"topic:{tid}:{vid}" if vid else f"topic:{tid}", qlock)
         case "suggest_merges":
             return Spec("suggest_merges", {}, "suggest_merges", qlock)
+        case "research":  # Deeper for one save; `item_id`, not `reel_id`, so it never counts as the item's processing
+            return Spec("research_item", {"item_id": int(arg)}, f"research:{arg}", qlock, priority=-10)
+        case "research_node":
+            return Spec("research_node", {"node_id": int(arg)}, f"research_node:{arg}", qlock, priority=-10)
     raise ValueError(f"unknown job kind {kind!r}")
 
 
@@ -118,6 +123,8 @@ def kind_of(task: str, kwargs: dict) -> tuple[str, int | None]:
         case "build_digest": return f"digest:{kwargs['week_start']}{at('vault_id')}", None
         case "analyse_creator": return f"creator_analysis:{kwargs['creator_id']}", None
         case "synthesize_topic": return f"synthesize_topic:{kwargs['topic_id']}{at('vault_id')}", None
+        case "research_item": return f"research:{kwargs['item_id']}", None
+        case "research_node": return f"research_node:{kwargs['node_id']}", None
         case "build_profile":
             return ("build_profile:condense" if kwargs.get("condense") else "build_profile") + at("user_id"), None
     return task, None
@@ -135,7 +142,7 @@ def enqueue(session: Session, reel_id: int | None, kind: str = "process_reel", r
             raw = session.connection().connection.driver_connection  # this transaction's psycopg connection
             job_id = queue.configure_task(
                 name=spec.task, queue=DEFAULT_QUEUE, lock=spec.lock, queueing_lock=spec.queueing_lock,
-                schedule_at=run_after, connection=raw,
+                schedule_at=run_after, priority=spec.priority, connection=raw,
             ).defer(**spec.kwargs)
     except pexc.AlreadyEnqueued:
         job_id = session.scalar(text("SELECT id FROM procrastinate_jobs WHERE queueing_lock = :q AND status = 'todo'"),

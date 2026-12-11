@@ -1,0 +1,20 @@
+<item>
+{{ item }}
+</item>
+{% if parent %}
+
+This item was reached from "{{ parent.name }}" ({{ parent.kind }}). Pick things that take the owner further from it, not back to the item it came from.
+{% endif %}
+
+List up to {{ max_nodes }} specific things this item mentions or relies on that a curious owner would want to know more about, most valuable first. Good picks: a paper or study it cites, a book, a named person or organisation, a tool, library, model or product, a named technique or concept, an event, or a factual claim the item makes that is worth checking. Skip generic words ("AI", "productivity"), the platform it was posted on, and the creator themself unless the item is about them.
+
+For each:
+- name: the thing's proper name (for a claim: the claim in under 15 words)
+- kind: paper | book | person | organization | tool | concept | claim | event | place | media
+- mention: what the item says about it, in one sentence (quote numbers exactly)
+- query: a web search query that finds the best primary source about it (for a paper: its title or authors + topic)
+- identifier: a DOI, arXiv id or URL the item gives for it, else ""
+
+One entry per subject: don't list a claim and a study about the same thing — if the item points to a study behind a claim, list the study (kind paper) only when it is identifiable (title, authors, journal or year); otherwise list the claim. Use kind paper only for a specific publication.
+
+Return fewer, or none, if nothing specific is worth looking up.

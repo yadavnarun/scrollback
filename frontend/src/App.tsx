@@ -21,6 +21,7 @@ import { OutboxProvider } from "./state/outbox";
 import { FirstRunGate } from "./pages/onboarding/FirstRunGate";
 
 const Creator = lazy(() => import("./pages/Creator"));
+const NodePage = lazy(() => import("./pages/Node"));
 const Digest = lazy(() => import("./pages/Digest"));
 const Login = lazy(() => import("./pages/Login"));
 const Recall = lazy(() => import("./pages/Recall"));
@@ -98,6 +99,7 @@ export default function App() {
           <Route path="/browse" element={<Browse />} />
           <Route path="/digest" element={<Digest />} />
           <Route path="/creators/:id" element={<Creator />} />
+          <Route path="/nodes/:id" element={<NodePage />} />
           <Route path="/list" element={<ItemList />} />
           <Route path="/topics/:id" element={<ItemList />} />
           <Route path="/reels/:id" element={<ReelPage />} />

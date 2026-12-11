@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ChevronDown, FileCode2, Info, Lock, RotateCcw, UserRound } from "lucide-react";
-import { Aside, BottomBar, Chip, ErrorState, Glyph, SectionLabel, toast, TopBar, useApi } from "@/components/kit";
+import { Aside, BottomBar, Chip, ErrorState, errorText, Glyph, SectionLabel, toast, TopBar, useApi } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -374,10 +374,17 @@ export default function PipelineSettings() {
         {bins && <div className="animate-rise">{Object.keys(p.config.ai.bins).map((b) => <Field key={b} {...fieldProps} path={["ai", "bins", b]} label={`${b} binary`} />)}</div>}
       </div>
 
-      {(["recall", "digest", "search"] as const).map((section) => (
+      {(["recall", "digest", "search", "research"] as const).filter((section) => p.config[section]).map((section) => (
         <div key={section}>
-          <SectionLabel>{{ recall: "Recall", digest: "Weekly digest", search: "Search" }[section]}</SectionLabel>
+          <SectionLabel>{{ recall: "Recall", digest: "Weekly digest", search: "Search", research: "Deeper" }[section]}</SectionLabel>
           {section === "search" && <p className="-mt-1 mb-1 text-sm text-muted-foreground">Tuned for the default embedding model; change with care.</p>}
+          {section === "research" && <>
+            <p className="-mt-1 mb-1 text-sm text-muted-foreground text-pretty">
+              Looks up what each save mentions — papers, people, tools, ideas, claims — on the web and writes a cited note for each.
+              Searches send short queries about your saves to the search engine.
+            </p>
+            <BackfillResearch />
+          </>}
           {Object.keys(p.config[section]).map((k) => <Field key={k} {...fieldProps} path={[section, k]} />)}
         </div>
       ))}
@@ -428,5 +435,20 @@ export default function PipelineSettings() {
         </BottomBar>
       )}
     </>
+  );
+}
+
+/** Queue Deeper for saves made before it existed (owner only; each save is a few AI calls). */
+function BackfillResearch() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button variant="secondary" size="sm" className="my-2" disabled={busy} onClick={async () => {
+      setBusy(true);
+      try {
+        const r = await api.researchBackfill(25);
+        toast(r.queued ? `Researching ${r.queued} earlier save${r.queued === 1 ? "" : "s"}${r.more ? " — tap again for more" : ""}` : "Every save has been researched");
+      } catch (e) { toast(errorText(e) ?? "Couldn't start that"); }
+      finally { setBusy(false); }
+    }}>Research earlier saves</Button>
   );
 }

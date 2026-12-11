@@ -129,6 +129,7 @@ class Deps:
     analyst: object | None = None
     craft: object | None = None
     verifier: object | None = None
+    researcher: object | None = None
 
 
 def item_steps(kind: str, settings=None) -> list[str]:
@@ -248,6 +249,17 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
             log.exception("connections failed for reel %s", reel.id)
             session.rollback()
             reel = session.get(Reel, reel_id)
+    if getattr(deps, "researcher", None) is not None and reel.insights:
+        from app.research import auto_research_due, queue_item
+
+        try:
+            if auto_research_due(session, reel):
+                queue_item(session, reel)
+                session.commit()
+        except Exception:  # noqa: BLE001 — Deeper is a bonus; never fail the item for it
+            log.exception("couldn't queue research for reel %s", reel.id)
+            session.rollback()
+            reel = session.get(Reel, reel_id)
     from app.synthesis import maybe_enqueue_synthesis
 
     for topic in reel.topics:
@@ -317,6 +329,16 @@ def handle_job(session: Session, job: Job, deps: Deps) -> None:
         from app.tidy import suggest_merges
 
         suggest_merges(session, deps.suggester)
+        session.commit()
+    elif job.kind.startswith("research:") and getattr(deps, "researcher", None) is not None:
+        from app.research import research_item
+
+        research_item(session, int(job.kind.split(":", 1)[1]), deps.researcher, deps.embedder)
+        session.commit()
+    elif job.kind.startswith("research_node:") and getattr(deps, "researcher", None) is not None:
+        from app.research import research_node
+
+        research_node(session, int(job.kind.split(":", 1)[1]), deps.researcher, deps.embedder)
         session.commit()
     elif job.kind.startswith("synthesize_topic:") and deps.synthesizer is not None:
         from app.synthesis import synthesize_topic

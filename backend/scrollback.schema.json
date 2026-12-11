@@ -527,6 +527,79 @@
       "title": "RecallConfig",
       "type": "object"
     },
+    "ResearchConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "default": "auto",
+          "description": "Deeper: look up what a save mentions (papers, people, tools, ideas…) on the web and write a cited note for each. auto = every new save; manual = only when you tap Go deeper; off = never. Searches send short queries about your saves to the search engine below.",
+          "enum": [
+            "auto",
+            "manual",
+            "off"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "max_nodes": {
+          "default": 5,
+          "description": "Most things researched per save.",
+          "maximum": 12,
+          "minimum": 1,
+          "title": "Max Nodes",
+          "type": "integer"
+        },
+        "sources_per_node": {
+          "default": 3,
+          "description": "Web pages read for each thing researched.",
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Sources Per Node",
+          "type": "integer"
+        },
+        "daily_limit": {
+          "default": 40,
+          "description": "Most saves researched automatically per day (Go deeper is never limited). 0 = no automatic research.",
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Daily Limit",
+          "type": "integer"
+        },
+        "refresh_days": {
+          "default": 90,
+          "description": "A thing researched for an earlier save is reused for this many days before it is looked up again.",
+          "maximum": 3650,
+          "minimum": 1,
+          "title": "Refresh Days",
+          "type": "integer"
+        },
+        "engine": {
+          "default": "ddgs",
+          "description": "Web search: ddgs (no key; rotates across public engines) or your own SearXNG.",
+          "enum": [
+            "ddgs",
+            "searxng"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "searxng_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Your SearXNG address, e.g. http://localhost:8888 (engine: searxng; JSON output must be enabled).",
+          "title": "Searxng Url"
+        }
+      },
+      "title": "ResearchConfig",
+      "type": "object"
+    },
     "SearchConfig": {
       "additionalProperties": false,
       "properties": {
@@ -959,6 +1032,10 @@
     "search": {
       "$ref": "#/$defs/SearchConfig",
       "description": "Search and related-save thresholds."
+    },
+    "research": {
+      "$ref": "#/$defs/ResearchConfig",
+      "description": "Deeper: research what each save mentions on the web."
     },
     "members": {
       "$ref": "#/$defs/MembersConfig",

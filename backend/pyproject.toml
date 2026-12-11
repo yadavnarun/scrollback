@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
+    "ddgs>=9.16.1",
     "defusedxml>=0.7.1",
     "demucs>=4.0.1",
     "easyocr>=1.7.2",

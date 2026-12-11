@@ -122,6 +122,17 @@ search:
   rerank_relative_gap: 3.0   # … and no more than this below the best meaning-only match …
   rerank_keyword_floor: -3.0 # … and at least this when the query also matched saves by keyword
 
+# Deeper: look up what each save mentions (papers, people, tools, ideas, claims…) on the web and write a cited
+# note for each — see docs/research.md. Searches send short queries about your saves to the search engine.
+research:
+  mode: auto                 # auto = every new save; manual = only when you tap Go deeper; off = never
+  max_nodes: 5               # most things researched per save
+  sources_per_node: 3        # web pages read for each thing
+  daily_limit: 40            # most saves researched automatically per day (0 = none; Go deeper is never limited)
+  refresh_days: 90           # reuse a thing researched for an earlier save for this long
+  engine: ddgs               # ddgs (no key; rotates across public engines) or searxng (your own instance)
+  searxng_url: null          # e.g. http://localhost:8888 (engine: searxng; enable JSON output there)
+
 # Members (people you invite to this server) — see docs/design/vaults.md.
 members:
   invite_expiry_hours: 72    # how long an invite link works; each link works once

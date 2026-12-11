@@ -28,6 +28,7 @@ from app.synthesis import LLMSynthesizer
 from app.connect import LLMLinker
 from app.creators import LLMCreatorAnalyst
 from app.notify import WebPushNotifier
+from app.research import Researcher
 from app.tidy import LLMSuggester
 
 
@@ -49,6 +50,7 @@ def build_deps() -> Deps:
         analyst=LLMCreatorAnalyst(),
         craft=LLMCraftAnalyst(),
         verifier=LLMChecker(),
+        researcher=Researcher(),
     )
 
 

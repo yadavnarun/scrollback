@@ -11,6 +11,7 @@ app and worker.
 | `scrollback.sources` | A new kind of link Scrollback can save (and how to download it) | below |
 | `scrollback.steps` | A processing step every save goes through (configurable in scrollback.yaml and the app) | [below](#step-plugins) |
 | `scrollback.transcribers` | A speech-to-text engine, selected with `pipeline.steps.transcribe.engine` | [below](#transcription-engine-plugins) |
+| `scrollback.searchers` | A web search backend for Deeper: `search(query, n) -> list[app.research.search.Hit]`; select it with `research.engine: <name>` | [research.md](research.md#extend) |
 | `scrollback.hosts` | A website read through its own API instead of its page (saved links stay `web` / `document` items) | [below](#host-strategies) |
 
 ## Source plugins

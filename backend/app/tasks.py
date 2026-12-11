@@ -103,6 +103,16 @@ async def build_profile(condense: bool = False, user_id: int | None = None) -> N
     await _run("build_profile", condense=condense, user_id=user_id)
 
 
+@queue.task(name="research_item", queue=DEFAULT_QUEUE, retry=TRANSIENT)
+async def research_item(item_id: int) -> None:
+    await _run("research_item", item_id=item_id)
+
+
+@queue.task(name="research_node", queue=DEFAULT_QUEUE, retry=TRANSIENT)
+async def research_node(node_id: int) -> None:
+    await _run("research_node", node_id=node_id)
+
+
 @queue.task(name="suggest_merges", queue=DEFAULT_QUEUE, retry=TRANSIENT)
 async def suggest_merges() -> None:
     await _run("suggest_merges")

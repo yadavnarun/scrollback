@@ -65,6 +65,12 @@ def _in_recall(i, user_id) -> bool:
     return bool(c and not c.suspended)
 
 
+def _deeper(session: Session, r: Reel) -> dict:
+    from app.api.research import deeper_for
+
+    return deeper_for(session, r)
+
+
 def reel_detail(session: Session, r: Reel, user_id: int | None = None) -> dict:
     """The item page, as `user_id` sees it: their note, Recall stars, practices and collections; the vaults (of
     theirs) that hold it, with each vault's note; and their role (`can_edit`: editor/owner of one of those vaults)."""
@@ -91,6 +97,7 @@ def reel_detail(session: Session, r: Reel, user_id: int | None = None) -> dict:
         "outline": [{"where": p.get("where"), "summary": p.get("summary")}
                     for p in ((r.features or {}).get("long_doc") or {}).get("parts") or []] or None,
         "features": r.features or {}, "duration_s": r.duration_s,
+        "deeper": _deeper(session, r),
         "posted_at": r.posted_at.isoformat() if r.posted_at else None,
         "metrics": {"views": snap.views, "likes": snap.likes, "comments": snap.comments,
                     "captured_at": snap.captured_at.isoformat()} if snap else None,

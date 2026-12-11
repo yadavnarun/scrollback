@@ -14,6 +14,7 @@ import { cn } from "../lib/utils";
 import { buzz, smooth } from "../lib/ux";
 import { CollectionPicker } from "../components/CollectionPicker";
 import { Connected } from "./item/Connected";
+import { Deeper } from "./item/Deeper";
 import { AudioPlayer, DocumentFacts, Outline } from "./item/Document";
 import { Hero, hasMedia, Masthead, sourceHost, type Seek } from "./item/Hero";
 import { HowMade, type Craft } from "./item/HowMade";
@@ -228,6 +229,7 @@ export default function ReelPage() {
         {r.insights.length > 0 && <KeyPoints points={r.insights} onStar={star} onPractice={practice} onSeek={jump} onPatch={patchPoint} canEdit={canEdit} />}
         {r.outline && r.outline.length > 0 && <Outline parts={r.outline} />}
         {craft && <HowMade craft={craft} onSeek={jump} />}
+        {r.status === "ready" && <Deeper reelId={r.id} initial={r.deeper} canEdit={canEdit} />}
         <Connected items={related.data?.items ?? []} />
 
         <section aria-label="Topics and tags">

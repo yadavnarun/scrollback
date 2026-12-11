@@ -138,6 +138,10 @@ def index_step(session: Session, reel: Reel, embedder: Embedder) -> None:
     for kind, text in (("caption", reel.caption), ("screen", reel.screen_text), ("body", reel.body_text)):
         items += [(kind, c) for c in chunk_text(text or "")]
     items += [("transcript", c) for c in chunk_text(reel.transcript_original or "")]
+    from app.research import research_chunks  # Deeper: what the web says about the things this save mentions
+
+    for text in research_chunks(reel):
+        items += [("research", c) for c in chunk_text(text)]
     if reel.transcript_en and reel.transcript_en.strip() != (reel.transcript_original or "").strip():
         items += [("transcript", c) for c in chunk_text(reel.transcript_en)]
     owners: list[dict] = [{}] * len(items)  # shared chunks

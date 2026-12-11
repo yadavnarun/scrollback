@@ -41,6 +41,22 @@ export type ReelDetail = ReelCard & {
   audio_url?: string | null;
   /** long documents summarised in parts */
   outline?: OutlinePart[] | null;
+  /** Deeper: what the save mentions, researched on the web (absent on older servers) */
+  deeper?: Deeper;
+};
+export type NodeKind = "paper" | "book" | "person" | "organization" | "tool" | "concept" | "claim" | "event" | "place" | "media";
+export type Verdict = "supports" | "nuances" | "contradicts" | "unclear";
+export type NodeCard = { id: number; name: string; kind: NodeKind; summary: string | null; status: string; year: number | null; sources: number };
+export type DeeperNode = NodeCard & { mention: string | null; check: { verdict: Verdict; note: string } | null; via_node_id: number | null };
+export type Deeper = { status: "queued" | "running" | "done" | "failed" | null; error?: string | null; mode: "auto" | "manual" | "off"; nodes: DeeperNode[] };
+export type NodeSource = { n: number; title: string; url: string; site: string };
+export type NodeDetail = NodeCard & {
+  body: string | null; facts: { text: string; source: number | null }[]; source_list: NodeSource[];
+  leads: { name: string; kind: NodeKind; why: string }[];
+  paper: { title: string; doi: string | null; year: number | null; authors: string[]; venue: string | null; cited_by: number | null; url: string | null } | null;
+  researched_at: string | null; expanding: boolean; expanded_at: string | null; can_edit: boolean;
+  saves: (ReelCard & { mention: string | null; check: { verdict: Verdict; note: string } | null })[];
+  children: NodeCard[]; parents: NodeCard[];
 };
 export type Topic = { id: number; name: string; description: string | null; count: number };
 export type Stats = { total: number; ready: number; processing: number; failed: number; worker_alive: boolean };
@@ -135,6 +151,11 @@ export const api = {
   timeline: () => req<{ month: string; count: number }[]>("/api/timeline"),
   resurface: () => req<{ item: ReelCard | null }>("/api/resurface"),
   reel: (id: number) => req<ReelDetail>(`/api/reels/${id}`),
+  deeper: (id: number) => req<Deeper>(`/api/reels/${id}/deeper`),
+  researchReel: (id: number) => req<Deeper>(`/api/reels/${id}/research`, { method: "POST" }),
+  node: (id: number) => req<NodeDetail>(`/api/nodes/${id}`),
+  expandNode: (id: number) => req<{ expanding: boolean }>(`/api/nodes/${id}/research`, { method: "POST" }),
+  researchBackfill: (limit: number) => req<{ queued: number; more: boolean }>("/api/research/backfill", { method: "POST", body: json({ limit }) }),
   patchReel: (id: number, body: { note?: string; tags?: string[]; topic_ids?: number[] }) =>
     req<ReelDetail>(`/api/reels/${id}`, { method: "PATCH", body: json(body) }),
   retry: (id: number) => req<ReelCard>(`/api/reels/${id}/retry`, { method: "POST" }),

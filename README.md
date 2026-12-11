@@ -32,6 +32,7 @@ files it. Then Scrollback helps you *use* what you saved instead of hoarding it.
 |---|---|
 | **Understands every save** | A summary, 3–6 grounded key points with timestamps, topics, tags and the people and tools mentioned, in English, Hindi or Hinglish. |
 | **Explains how a video was made** | Shot cuts, camera motion and audio beats feed a craft pass that names the techniques (speed ramps, J-cuts, whip pans…) and how to recreate each one. |
+| **Goes deeper than the save** | Every save is a seed: the papers, people, tools, ideas and claims it mentions are looked up on the web (OpenAlex, Wikipedia, web search) and written up as cited notes that check what the save said ("checks out", "more to it", "sources disagree"). Notes are shared between saves and can be expanded again and again. [More](docs/research.md) |
 | **Checks its own work** | A second model verifies each key point against the source and drops what it can't support. |
 | **Makes it stick** | A one-minute daily Recall with swipeable cards scheduled by [FSRS](https://github.com/open-spaced-repetition/py-fsrs), a weekly digest, and "try this week" tactics. |
 | **Answers from your library only** | Ask in plain language; every claim cites the save it came from. |
@@ -103,6 +104,7 @@ flowchart LR
 | **understand** | The model writes the summary, key points, Recall questions, topics and tags as schema-validated JSON, steered by your learned profile. Long documents are first summarised in a bounded number of parts |
 | **verify** | A fast model checks each point against the source; unsupported points and wrong tags are removed, and only misleading notes are rewritten |
 | **index** | Chunks embedded with multilingual-e5 into pgvector, alongside Postgres full-text |
+| **deeper** | After a save is ready, a background job researches what it mentions: OpenAlex for papers, [ddgs](https://github.com/deedy5/ddgs) or SearXNG for web search, Wikipedia as the fallback, then a cited note per thing ([docs/research.md](docs/research.md)) |
 
 ### Built from battle-tested parts
 
@@ -114,6 +116,7 @@ flowchart LR
 | API & data | FastAPI · SQLAlchemy 2 · Alembic · Postgres 17 + pgvector |
 | Jobs | [Procrastinate](https://procrastinate.readthedocs.io) (Postgres-native queue, locks, retries, periodic tasks, stalled-job recovery) |
 | Spaced repetition | [FSRS](https://github.com/open-spaced-repetition/py-fsrs) |
+| Research | [OpenAlex](https://openalex.org) · [ddgs](https://github.com/deedy5/ddgs) / [SearXNG](https://github.com/searxng/searxng) · Wikipedia API |
 | AI | Official CLIs · LiteLLM · Instructor · jsonschema |
 | Documents | [markitdown](https://github.com/microsoft/markitdown) (DOCX, PPTX, XLSX, EPUB) · pdfminer.six · pypdf · pypdfium2 · striprtf · trafilatura · optional Playwright |
 | Media & ML | yt-dlp · ffmpeg · TransNetV2 · OpenCV · librosa · RapidOCR/EasyOCR · Demucs · Silero VAD · MLX Whisper · faster-whisper · fastembed |

@@ -1,0 +1,21 @@
+Thing: {{ seed.name }} ({{ seed.kind }})
+What the saved item says about it: {{ seed.mention or "—" }}
+
+<sources>
+{% for s in sources %}
+<source n="{{ loop.index }}" title="{{ s.title }}" url="{{ s.url }}">
+{{ s.text }}
+</source>
+{% endfor %}
+</sources>
+
+Some sources may be about something else: ignore those and cite only the ones about this thing.
+
+Write:
+- name: its proper name as the sources give it (keep the item's name if the sources agree)
+- summary: one sentence saying what it is, with a citation
+- body: Markdown, 120-300 words: what it is, the key details (who, when, how it works, results with numbers), and why it matters. Short paragraphs or bullets. [n] citations.
+- facts: 3-6 crisp, memorable facts from the sources, each {text, source: n}
+- check: compare what the item says (above) with the sources: verdict = supports | nuances | contradicts | unclear, and note = one sentence saying how (e.g. the real number, the missing caveat). Use unclear when the sources don't speak to it.
+- leads: up to 5 related things the sources mention that would be worth looking up next, each {name, kind, why (under 12 words)}
+- found: false if none of the sources is actually about this thing (then the rest may be empty)

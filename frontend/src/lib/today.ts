@@ -2,7 +2,7 @@
 import { req, type PracticeT, type ReelCard } from "./api";
 
 export type CardWithInsight = ReelCard & { core_insight: string | null };
-export type PastCard = CardWithInsight & { on_this_day: boolean };
+export type PastCard = CardWithInsight & { on_this_day: boolean; unopened?: boolean };
 export type TodayData = {
   recall: { due: number; next_due_at: string | null; total: number };
   just_understood: CardWithInsight[];
@@ -51,7 +51,8 @@ export function pastLabel(createdAt: string | null, onThisDay: boolean, now = ne
     return months === 1 ? "A month ago today" : `${months} months ago today`;
   }
   const days = Math.round((startOfDay(now) - startOfDay(c)) / DAY);
-  if (days < 60) return `${Math.max(1, Math.round(days / 7))} weeks ago`;
+  if (days < 7) return days <= 1 ? "Yesterday" : `${days} days ago`;
+  if (days < 60) { const w = Math.round(days / 7); return w === 1 ? "A week ago" : `${w} weeks ago`; }
   if (months < 24) return `${months} months ago`;
   return `${Math.floor(months / 12)} years ago`;
 }

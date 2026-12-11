@@ -84,3 +84,21 @@ def test_practice_digest_and_failed_are_included(authed, db_session):
     assert body["practice"][0]["try_it"] == "Show the result first." and body["practice"][0]["status"] == "planned"
     assert body["digest"]["item_count"] == 7
     assert body["failed"] == 1
+
+
+def test_past_surfaces_never_opened_items_from_a_young_library(authed, db_session):
+    """A two-week-old library still gets something back, and what you never opened comes first."""
+    from app.models import Event
+    from app.vaults import instance_owner_id
+
+    opened = [_reel(db_session, f"O{n}", created=datetime.now(timezone.utc) - timedelta(days=5)) for n in range(3)]
+    never = _reel(db_session, "N0", created=datetime.now(timezone.utc) - timedelta(days=4))
+    _reel(db_session, "Ntoo_new", created=datetime.now(timezone.utc) - timedelta(days=1))
+    uid = instance_owner_id(db_session)
+    for r in opened:
+        db_session.add(Event(kind="item_open", reel_id=r.id, user_id=uid))
+    db_session.flush()
+    past = authed.get("/api/today").json()["past"]
+    assert past[0]["id"] == never.id and past[0]["unopened"] is True
+    assert {p["id"] for p in past[1:]} <= {r.id for r in opened} and len(past) == 3
+    assert all(p["unopened"] is False for p in past[1:])

@@ -13,7 +13,7 @@ from app.api.schemas import reel_card
 from app.auth import current_user, require_auth
 from app.config import get_settings
 from app.db import get_session
-from app.models import Digest, Insight, Reel, ReelLink, ReviewCard, User
+from app.models import Digest, Event, Insight, Reel, ReelLink, ReviewCard, User
 from app.review import _local_midnight, daily_limit, due_today
 from app.vaults import Scope, personal_vault_id, resolve_scope, visible
 
@@ -22,7 +22,8 @@ router = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
 JUST_HOURS = 48
 JUST_LIMIT = 8
 PAST_LIMIT = 3
-PAST_MIN_AGE_DAYS = 14
+PAST_MIN_AGE_DAYS = 3        # young libraries still get something back after a few days
+ON_THIS_DAY_MIN_AGE_DAYS = 14
 
 
 def core_insight(r: Reel) -> str | None:
@@ -70,21 +71,32 @@ def _connection(session: Session, sc: Scope) -> dict | None:
 
 
 def _past(session: Session, sc: Scope) -> list[dict]:
-    """Items saved on this calendar day in an earlier month or year first, then a daily-stable random pick."""
+    """Items saved on this calendar day in an earlier month or year first, then things you saved but never opened,
+    then anything older — each a daily-stable random pick, so the section changes once a day, not on every refresh."""
     tz = get_settings().timezone
     local = func.timezone(tz, Reel.created_at)
     today_local = func.timezone(tz, func.now())
+    daily = func.md5(func.concat(Reel.id, func.current_date()))
     older = (Reel.status == "ready", Reel.created_at < func.now() - timedelta(days=PAST_MIN_AGE_DAYS), visible(sc))
     on_day = session.scalars(
-        select(Reel).where(*older, extract("day", local) == extract("day", today_local))
-        .order_by(func.md5(func.concat(Reel.id, func.current_date()))).limit(PAST_LIMIT)).all()
-    picked = [_with_insight(r, sc.user_id) | {"on_this_day": True} for r in on_day]
+        select(Reel).where(*older, Reel.created_at < func.now() - timedelta(days=ON_THIS_DAY_MIN_AGE_DAYS),
+                           extract("day", local) == extract("day", today_local))
+        .order_by(daily).limit(PAST_LIMIT)).all()
+    picked = [_with_insight(r, sc.user_id) | {"on_this_day": True, "unopened": False} for r in on_day]
+    seen = [r.id for r in on_day]
     if len(picked) < PAST_LIMIT:
-        seen = [r.id for r in on_day] or [-1]
+        opened = select(Event.reel_id).where(Event.kind == "item_open", Event.user_id == sc.user_id,
+                                             Event.reel_id.is_not(None))
+        never = session.scalars(
+            select(Reel).where(*older, Reel.id.not_in(seen or [-1]), Reel.id.not_in(opened))
+            .order_by(daily).limit(PAST_LIMIT - len(picked))).all()
+        picked += [_with_insight(r, sc.user_id) | {"on_this_day": False, "unopened": True} for r in never]
+        seen += [r.id for r in never]
+    if len(picked) < PAST_LIMIT:
         rest = session.scalars(
-            select(Reel).where(*older, Reel.id.not_in(seen))
-            .order_by(func.md5(func.concat(Reel.id, func.current_date()))).limit(PAST_LIMIT - len(picked))).all()
-        picked += [_with_insight(r, sc.user_id) | {"on_this_day": False} for r in rest]
+            select(Reel).where(*older, Reel.id.not_in(seen or [-1]))
+            .order_by(daily).limit(PAST_LIMIT - len(picked))).all()
+        picked += [_with_insight(r, sc.user_id) | {"on_this_day": False, "unopened": False} for r in rest]
     return picked
 
 

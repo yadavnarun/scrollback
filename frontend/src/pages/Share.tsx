@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertTriangle, Check, ClipboardPaste, Smartphone, UserRoundCheck } from "lucide-react";
+import { AlertTriangle, BellRing, Brain, Check, ChevronRight, ClipboardPaste, Smartphone, UserRoundCheck } from "lucide-react";
 import { AddSheet, pickLink } from "../components/AddSheet";
 import { CollectionPicker } from "../components/CollectionPicker";
 import { BottomBar, canGoBack, errorText, Icon, Logo, toast, TopicTag } from "../components/kit";
 import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/textarea";
-import { api, ApiError, type ReelDetail } from "../lib/api";
+import { api, ApiError, req, type ReelDetail } from "../lib/api";
+import { currentSubscription, enablePush, pushSupported } from "../lib/push";
 import { fileKind, filesNoun } from "../lib/files";
 import { isUnreachable } from "../lib/outbox";
 import { kindLabel, SHARE_CACHE, takeAndUpload } from "../lib/share";
@@ -276,6 +277,8 @@ export default function Share() {
                     : "Usually about a minute. You can leave — it keeps going."} />
               )}
 
+            {item?.status !== "failed" && <ComeBack />}
+
             {item && editableVaults(me.data?.vaults).length > 1 && (() => {
               const mine = new Set(editableVaults(me.data?.vaults).map((v) => v.id));
               const value = (item.vaults ?? []).filter((v) => mine.has(v.id)).map((v) => v.id);
@@ -391,6 +394,66 @@ function Progress({ status, step, steps, hint }: { status: string; step: string 
       </ol>
       <p className="mt-3 text-meta font-medium text-subtle-foreground">{hint}</p>
     </div>
+  );
+}
+
+/* Most saves are never opened again, and the share screen is the one screen every save passes through. So it carries
+ * the single most useful way back: turn on the daily question (once, until dismissed), else today's Recall. */
+const PUSH_ASK_KEY = "sb:push-ask-dismissed";
+const PUSH_ASK_SNOOZE_MS = 30 * 24 * 3600 * 1000;
+
+function pushAskSnoozed(): boolean {
+  try { return Date.now() - Number(localStorage.getItem(PUSH_ASK_KEY) || 0) < PUSH_ASK_SNOOZE_MS; } catch { return true; }
+}
+
+function ComeBack() {
+  const [ask, setAsk] = useState(false);
+  const [due, setDue] = useState(0);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (pushSupported() && !pushAskSnoozed()) currentSubscription().then((x) => live && setAsk(!x)).catch(() => {});
+    req<{ cards: unknown[] }>("/api/review/today", {}, { authRedirect: false })
+      .then((r) => live && setDue(r.cards.length)).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const snooze = () => { try { localStorage.setItem(PUSH_ASK_KEY, String(Date.now())); } catch { /* private mode */ } setAsk(false); };
+
+  if (ask) {
+    return (
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE }}
+        className="mt-6 rounded-2xl bg-muted px-4 py-3.5">
+        <div className="flex gap-3">
+          <BellRing className="mt-0.5 size-5 flex-none text-primary" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">Want this back when it counts?</p>
+            <p className="mt-0.5 text-sm text-muted-foreground text-pretty">Once a day, Scrollback asks you one question from what you've saved. It takes a minute and it's how saves turn into things you remember.</p>
+          </div>
+        </div>
+        <div className="mt-3 flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={snooze}>Not now</Button>
+          <Button size="sm" disabled={busy} onClick={async () => {
+            setBusy(true);
+            try { await enablePush(); toast("You'll get one question a day"); setAsk(false); }
+            catch (e) { toast(errorText(e) ?? "Couldn't turn on notifications"); snooze(); }
+            finally { setBusy(false); }
+          }}>Turn on</Button>
+        </div>
+      </motion.div>
+    );
+  }
+  if (!due) return null;
+  return (
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE }}>
+      <Link to="/recall" className="mt-6 flex min-h-14 items-center gap-3 rounded-2xl bg-muted px-4 py-3 press">
+        <Brain className="size-5 flex-none text-primary" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{due === 1 ? "1 question waiting" : `${due} questions waiting`}</span>
+          <span className="block text-sm text-muted-foreground">From things you saved before · about a minute</span>
+        </span>
+        <ChevronRight className="size-5 flex-none text-muted-foreground" aria-hidden />
+      </Link>
+    </motion.div>
   );
 }
 

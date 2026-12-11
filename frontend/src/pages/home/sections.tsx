@@ -233,7 +233,7 @@ export function FromPast({ items }: { items: TodayData["past"] }) {
           <Link key={r.id} to={`/reels/${r.id}`} state={{ card: r }} viewTransition
             className={cn(RULED, "flex gap-3.5 px-(--gutter) py-3.5 transition-colors active:bg-muted/70 hover:bg-muted/40")}>
             <div className="min-w-0 flex-1">
-              <div className={cn("eyebrow tabular", r.on_this_day && "text-foreground")}>{pastLabel(r.created_at, r.on_this_day)}</div>
+              <div className={cn("eyebrow tabular", r.on_this_day && "text-foreground")}>{pastLabel(r.created_at, r.on_this_day)}{r.unopened && " · not opened yet"}</div>
               <div className="mt-1 line-clamp-2 font-display text-[17px] leading-[22px] font-semibold tracking-[-0.014em] [&:lang(hi)]:font-sans" lang={lang(titleOf(r))}>{titleOf(r)}</div>
               {r.core_insight && (
                 <p className="mt-1.5 line-clamp-3 font-serif text-[15px] leading-[22px] text-muted-foreground italic" lang={lang(r.core_insight)}>

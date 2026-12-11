@@ -108,6 +108,19 @@ def recall_reminder_due(session: Session, now: datetime | None = None, last_sent
     return bool(due_today(session, user_id, 1))
 
 
+def recall_teaser(session: Session, user_id: int) -> tuple[str, str]:
+    """The reminder leads with today's first question: a real question earns the tap a generic nudge doesn't."""
+    from app.review import daily_limit, due_today
+
+    cards = due_today(session, user_id, daily_limit())
+    q = next((c.insight.question for c in cards if c.insight.question), None)
+    if not q:
+        return "Today's recall is ready", "A minute of recall keeps what you saved."
+    more = len(cards) - 1
+    tail = f" (+{more} more, about a minute)" if more > 0 else ""
+    return "Do you remember?", (q if len(q) <= 140 else q[:139].rstrip() + "…") + tail
+
+
 def _state_path() -> Path:
     return Path(get_settings().data_dir).resolve() / "state.json"
 
@@ -132,8 +145,8 @@ def maybe_send_recall_reminder(session: Session, notifier: Notifier | None) -> N
         last = date.fromisoformat(state[key]) if state.get(key) else None
         if not recall_reminder_due(session, last_sent=last, user_id=uid):
             continue
-        if not safe_notify(notifier, session, "Today's recall is ready", "A minute of recall keeps what you saved.",
-                           "/recall", user_ids=[uid]):
+        title, body = recall_teaser(session, uid)
+        if not safe_notify(notifier, session, title, body, "/recall", user_ids=[uid]):
             continue  # nothing delivered — try again at the next check
         state[key] = datetime.now().astimezone().date().isoformat()
         changed = True

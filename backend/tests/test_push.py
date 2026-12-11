@@ -107,3 +107,19 @@ def test_push_test_says_why_it_failed(authed, db_session, monkeypatch):
     monkeypatch.setattr(pywebpush, "webpush", refuse)
     r = authed.post("/api/push/test").json()
     assert r["ok"] is False and r["devices"] == 1 and "HTTP 400" in r["error"]
+
+
+def test_recall_reminder_leads_with_a_real_question(db_session):
+    from app.notify import recall_teaser
+    from app.vaults import instance_owner_id
+
+    uid = instance_owner_id(db_session)
+    assert recall_teaser(db_session, uid)[0] == "Today's recall is ready"  # nothing due: the generic nudge
+    r = Reel(source_key="RT", url="u", status="ready"); db_session.add(r); db_session.flush()
+    for n, q in enumerate(["Why does compound interest beat timing the market?", "second?"]):
+        i = Insight(reel_id=r.id, position=n, text="t", question=q, answer="a"); db_session.add(i); db_session.flush()
+        db_session.add(ReviewCard(insight_id=i.id, user_id=uid, due_at=datetime.now(timezone.utc) - timedelta(hours=2 - n)))
+    db_session.flush()
+    title, body = recall_teaser(db_session, uid)
+    assert title == "Do you remember?"
+    assert body == "Why does compound interest beat timing the market? (+1 more, about a minute)"

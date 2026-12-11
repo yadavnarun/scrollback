@@ -30,6 +30,8 @@ describe("today helpers", () => {
     expect(pastLabel("2026-09-02T10:00:00", true, now)).toBe("3 months ago today");
     expect(pastLabel("2026-10-28T10:00:00", false, now)).toBe("5 weeks ago");
     expect(pastLabel("2026-01-10T10:00:00", false, now)).toBe("11 months ago");
+    expect(pastLabel("2026-11-28T10:00:00", false, now)).toBe("4 days ago");
+    expect(pastLabel("2026-11-24T10:00:00", false, now)).toBe("A week ago");
   });
 
   it("summarises practice", () => {

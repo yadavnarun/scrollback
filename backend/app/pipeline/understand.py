@@ -498,7 +498,9 @@ def understand_step(session: Session, reel: Reel, storage: Storage, analyzer: An
     reel.title, reel.summary = a.title.strip(), a.summary.strip()
     _suggest_collections(session, reel, a.collections, primary)
     concepts, names = split_names(a.tags)
-    reel.tags = normalize_tags(concepts, [t for t, _ in vocabulary])
+    from app.tag_tidy import apply_aliases  # merged near-duplicates keep one spelling
+
+    reel.tags = apply_aliases(session, normalize_tags(concepts, [t for t, _ in vocabulary]))
     reel.screen_text = a.screen_text.strip() or reel.screen_text
     if a.transcript_en.strip() and reel.transcript_original and reel.transcript_lang != "en":
         reel.transcript_en = a.transcript_en.strip()

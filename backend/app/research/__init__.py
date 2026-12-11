@@ -34,6 +34,14 @@ SKIP_HOSTS = ("instagram.com", "tiktok.com", "facebook.com", "x.com", "twitter.c
               "youtube.com", "youtu.be", "reddit.com", "quora.com")  # feeds and walls: rarely a primary source
 
 
+ENCYCLOPEDIC = ("person", "organization", "tool", "place", "event", "book", "media")
+
+
+def _title_matches(name: str, title: str) -> bool:
+    a, b = re.sub(r"[^a-z0-9]+", " ", name.lower()).split(), re.sub(r"[^a-z0-9]+", " ", title.lower()).split()
+    return bool(a) and (set(a) <= set(b) or set(b) <= set(a))
+
+
 @dataclass
 class Seed:
     name: str
@@ -151,6 +159,10 @@ class Researcher:
                     self._read(f"https://arxiv.org/abs/{work['arxiv']}", out, seen)
         if seed.identifier.startswith("http"):
             self._read(seed.identifier, out, seen)
+        if seed.kind in ENCYCLOPEDIC:  # a named thing: its encyclopedia article is the best first source
+            for h in self.wiki(seed.name)[:1]:
+                if _title_matches(seed.name, h.title):
+                    self._read(h.url, out, seen)
         try:
             hits = self.searcher.search(seed.query or seed.name, n + 4)
         except Exception:  # noqa: BLE001 — search engines come and go; research what we have

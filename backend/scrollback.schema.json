@@ -166,6 +166,27 @@
       "title": "DigestConfig",
       "type": "object"
     },
+    "ExportConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "obsidian_dir": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Keep this folder in sync with your library as Obsidian notes (saves, Deeper notes, themes, topics, names, all [[linked]]). Point it inside your Obsidian vault, e.g. ~/Obsidian/Vault/Scrollback. Synced hourly and from Settings; notes you edit there are left alone. null = off.",
+          "title": "Obsidian Dir"
+        }
+      },
+      "title": "ExportConfig",
+      "type": "object"
+    },
     "FetchOptions": {
       "additionalProperties": false,
       "properties": {
@@ -1036,6 +1057,10 @@
     "research": {
       "$ref": "#/$defs/ResearchConfig",
       "description": "Deeper: research what each save mentions on the web."
+    },
+    "export": {
+      "$ref": "#/$defs/ExportConfig",
+      "description": "Keep an Obsidian vault folder in sync."
     },
     "members": {
       "$ref": "#/$defs/MembersConfig",

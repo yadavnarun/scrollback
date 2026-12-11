@@ -29,6 +29,8 @@ from app.connect import LLMLinker
 from app.creators import LLMCreatorAnalyst
 from app.notify import WebPushNotifier
 from app.research import Researcher
+from app.tag_tidy import LLMMerger
+from app.themes import LLMNamer
 from app.tidy import LLMSuggester
 
 
@@ -51,6 +53,8 @@ def build_deps() -> Deps:
         craft=LLMCraftAnalyst(),
         verifier=LLMChecker(),
         researcher=Researcher(),
+        namer=LLMNamer(),
+        tag_merger=LLMMerger(),
     )
 
 

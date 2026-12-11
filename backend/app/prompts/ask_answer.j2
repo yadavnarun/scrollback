@@ -7,7 +7,7 @@
 {% endif %}
 <sources>
 {% for s in sources %}
-<source n="{{ s.n }}" title="{{ s.title }}" creator="{{ s.creator_handle or "unknown" }}">
+<source n="{{ s.n }}" type="{{ s.role or 'save' }}" title="{{ s.title }}" creator="{{ s.creator_handle or "unknown" }}">
 {{ s.text }}
 </source>
 {% if not loop.last %}

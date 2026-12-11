@@ -22,6 +22,8 @@ import { FirstRunGate } from "./pages/onboarding/FirstRunGate";
 
 const Creator = lazy(() => import("./pages/Creator"));
 const NodePage = lazy(() => import("./pages/Node"));
+const GraphPage = lazy(() => import("./pages/Graph"));
+const ThemePage = lazy(() => import("./pages/Theme"));
 const Digest = lazy(() => import("./pages/Digest"));
 const Login = lazy(() => import("./pages/Login"));
 const Recall = lazy(() => import("./pages/Recall"));
@@ -100,6 +102,8 @@ export default function App() {
           <Route path="/digest" element={<Digest />} />
           <Route path="/creators/:id" element={<Creator />} />
           <Route path="/nodes/:id" element={<NodePage />} />
+          <Route path="/graph" element={<GraphPage />} />
+          <Route path="/themes/:id" element={<ThemePage />} />
           <Route path="/list" element={<ItemList />} />
           <Route path="/topics/:id" element={<ItemList />} />
           <Route path="/reels/:id" element={<ReelPage />} />

@@ -130,6 +130,8 @@ class Deps:
     craft: object | None = None
     verifier: object | None = None
     researcher: object | None = None
+    namer: object | None = None
+    tag_merger: object | None = None
 
 
 def item_steps(kind: str, settings=None) -> list[str]:
@@ -329,6 +331,12 @@ def handle_job(session: Session, job: Job, deps: Deps) -> None:
         from app.tidy import suggest_merges
 
         suggest_merges(session, deps.suggester)
+        session.commit()
+    elif job.kind.startswith("build_themes"):
+        from app.jobs import _at as _uid
+        from app.themes import build_themes
+
+        build_themes(session, _uid(job.kind)[1], deps)
         session.commit()
     elif job.kind.startswith("research:") and getattr(deps, "researcher", None) is not None:
         from app.research import research_item

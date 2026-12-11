@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Telescope } from "lucide-react";
@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Citation, type NodeDetail } from "@/lib/api";
 import { timeAgo } from "@/lib/util";
+
+const MiniGraph = lazy(() => import("@/components/MiniGraph"));
 
 const fmt = (n: number) => Intl.NumberFormat("en", { notation: "compact" }).format(n);
 
@@ -81,7 +83,8 @@ export default function NodePage() {
           </ol>
         </>}
 
-        <SectionLabel count={d.saves.length}>In your saves</SectionLabel>
+        <SectionLabel count={d.saves.length} more={{ to: `/graph?focus=node:${id}`, label: "Graph" }}>In your saves</SectionLabel>
+        <Suspense fallback={null}><MiniGraph focus={`node:${id}`} /></Suspense>
         <List className="-mt-1">
           {d.saves.map((s) => (
             <div key={s.id}>

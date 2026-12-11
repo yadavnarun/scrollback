@@ -56,6 +56,8 @@ export const SCOPED_PATHS: RegExp[] = [
   /^\/api\/reels$/, /^\/api\/reels\/\d+\/related$/, /^\/api\/search$/, /^\/api\/today$/, /^\/api\/topics$/,
   /^\/api\/topics\/\d+$/, /^\/api\/tags$/, /^\/api\/sources$/, /^\/api\/creators$/, /^\/api\/techniques$/,
   /^\/api\/timeline$/, /^\/api\/resurface$/, /^\/api\/stats$/, /^\/api\/digests$/, /^\/api\/export\.zip$/,
+  /^\/api\/graph$/, /^\/api\/themes$/, /^\/api\/themes\/\d+$/,
+  /^\/api\/graph$/, /^\/api\/themes$/, /^\/api\/themes\/\d+$/,
 ];
 
 export function isScopedPath(pathname: string): boolean {
@@ -82,7 +84,7 @@ export function withScope(path: string, scope: ScopeId, method = "GET"): string 
 
 /** Query-key roots whose data depends on the scope. */
 export const SCOPED_ROOTS = new Set(["today", "paged", "stats", "topics", "topic", "tags", "techniques", "sources", "creators",
-  "timeline", "resurface", "related", "search", "digests", "ask"]);
+  "timeline", "resurface", "related", "search", "digests", "ask", "graph", "themes", "theme"]);
 
 export type ScopeTag = { scope: ScopeId };
 const isTag = (x: unknown): x is ScopeTag => !!x && typeof x === "object" && typeof (x as ScopeTag).scope === "string";

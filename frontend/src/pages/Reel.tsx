@@ -230,7 +230,7 @@ export default function ReelPage() {
         {r.outline && r.outline.length > 0 && <Outline parts={r.outline} />}
         {craft && <HowMade craft={craft} onSeek={jump} />}
         {r.status === "ready" && <Deeper reelId={r.id} initial={r.deeper} canEdit={canEdit} />}
-        <Connected items={related.data?.items ?? []} />
+        <Connected items={related.data?.items ?? []} reelId={id} />
 
         <section aria-label="Topics and tags">
           <SectionLabel>Filed under</SectionLabel>

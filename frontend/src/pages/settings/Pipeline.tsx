@@ -374,9 +374,9 @@ export default function PipelineSettings() {
         {bins && <div className="animate-rise">{Object.keys(p.config.ai.bins).map((b) => <Field key={b} {...fieldProps} path={["ai", "bins", b]} label={`${b} binary`} />)}</div>}
       </div>
 
-      {(["recall", "digest", "search", "research"] as const).filter((section) => p.config[section]).map((section) => (
+      {(["recall", "digest", "search", "research", "export"] as const).filter((section) => p.config[section]).map((section) => (
         <div key={section}>
-          <SectionLabel>{{ recall: "Recall", digest: "Weekly digest", search: "Search", research: "Deeper" }[section]}</SectionLabel>
+          <SectionLabel>{{ recall: "Recall", digest: "Weekly digest", search: "Search", research: "Deeper", export: "Obsidian" }[section]}</SectionLabel>
           {section === "search" && <p className="-mt-1 mb-1 text-sm text-muted-foreground">Tuned for the default embedding model; change with care.</p>}
           {section === "research" && <>
             <p className="-mt-1 mb-1 text-sm text-muted-foreground text-pretty">
@@ -384,6 +384,13 @@ export default function PipelineSettings() {
               Searches send short queries about your saves to the search engine.
             </p>
             <BackfillResearch />
+          </>}
+          {section === "export" && <>
+            <p className="-mt-1 mb-1 text-sm text-muted-foreground text-pretty">
+              Keeps a folder of linked Markdown notes — saves, research, themes, topics and names — so Obsidian's graph view and
+              backlinks work on your library. Notes you edit in Obsidian are never overwritten.
+            </p>
+            {p.config.export?.obsidian_dir && <SyncObsidian />}
           </>}
           {Object.keys(p.config[section]).map((k) => <Field key={k} {...fieldProps} path={[section, k]} />)}
         </div>
@@ -435,6 +442,21 @@ export default function PipelineSettings() {
         </BottomBar>
       )}
     </>
+  );
+}
+
+/** Write the Obsidian folder now (otherwise hourly). */
+function SyncObsidian() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button variant="secondary" size="sm" className="my-2" disabled={busy} onClick={async () => {
+      setBusy(true);
+      try {
+        const r = await api.obsidianSync();
+        toast(`Synced ${r.total} notes — ${r.written} updated${r.kept_yours ? `, ${r.kept_yours} of your edits kept` : ""}${r.removed ? `, ${r.removed} removed` : ""}`);
+      } catch (e) { toast(errorText(e) ?? "Couldn't sync"); }
+      finally { setBusy(false); }
+    }}>{busy ? "Syncing…" : "Sync now"}</Button>
   );
 }
 

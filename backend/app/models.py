@@ -429,6 +429,8 @@ class ReelLink(Base):
     other_id: Mapped[int] = mapped_column(ForeignKey("reels.id", ondelete="CASCADE"), index=True)
     reason: Mapped[str] = mapped_column(Text)
     score: Mapped[float | None] = mapped_column(Float)
+    # same_idea | example_of | builds_on | contradicts | same_subject | related (NULL: made before kinds existed)
+    kind: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = _now()
 
 
@@ -468,6 +470,39 @@ class ReelNode(Base):
     created_at: Mapped[datetime] = _now()
     node: Mapped[Node] = relationship(back_populates="mentions", foreign_keys=[node_id])
     reel: Mapped["Reel"] = relationship()
+
+
+theme_items = Table(
+    "theme_items",
+    Base.metadata,
+    Column("theme_id", ForeignKey("themes.id", ondelete="CASCADE"), primary_key=True),
+    Column("reel_id", ForeignKey("reels.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
+
+class Theme(Base):
+    """An emergent cluster of a user's saves (app/themes.py). Level 1 = broad; level 2 = a sub-theme (parent_id)."""
+    __tablename__ = "themes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("themes.id", ondelete="CASCADE"))
+    level: Mapped[int] = mapped_column(SmallInteger, server_default=sql_text("1"), default=1)
+    name: Mapped[str] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    terms: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)
+    size: Mapped[int] = mapped_column(server_default="0", default=0)
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now(), nullable=False)
+    reels: Mapped[list["Reel"]] = relationship(secondary=theme_items)
+
+
+class TagAlias(Base):
+    """A near-duplicate tag and the one spelling it was merged into (app/tag_tidy.py)."""
+    __tablename__ = "tag_aliases"
+    alias: Mapped[str] = mapped_column(String(100), primary_key=True)
+    canonical: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = _now()
 
 
 class Event(Base):

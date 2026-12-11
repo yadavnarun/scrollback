@@ -679,7 +679,15 @@ export function CitationSheet({ c, onClose, noun = "Source" }: { c: Citation; on
           <div className="mt-1 line-clamp-3 font-display text-heading font-semibold" lang={langOf(c.title)}>{c.title}</div>
         </div>
       </div>
-      <Button asChild size="lg" className="w-full"><Link to={`/reels/${c.reel_id}`}>Open</Link></Button>
+      {c.node_id ? (
+        <div className="grid gap-2">
+          <p className="text-meta text-muted-foreground">Web research about something one of your saves mentions.</p>
+          <Button asChild size="lg" className="w-full"><Link to={`/nodes/${c.node_id}`}>Open research</Link></Button>
+          <Button asChild size="lg" variant="outline" className="w-full"><Link to={`/reels/${c.reel_id}`}>Open the save</Link></Button>
+        </div>
+      ) : (
+        <Button asChild size="lg" className="w-full"><Link to={`/reels/${c.reel_id}`}>Open</Link></Button>
+      )}
     </Sheet>
   );
 }

@@ -17,6 +17,9 @@ log = logging.getLogger("reel.ask")
 
 EMPTY_ANSWER = "I couldn't find anything about that in your library."
 MAX_SOURCES = 8
+MAX_DEEPER = 4      # Deeper notes added around the best matches
+MAX_CONNECTED = 2   # explained connections of the best matches added when not found directly
+EXPAND_FROM = 4     # how many of the best matches the graph is walked from
 MAX_CHARS_PER_SOURCE = 2500
 HISTORY_MESSAGES = 6
 
@@ -30,6 +33,8 @@ class Source:
     text: str
     thumb_url: str | None = None
     kind: str = "web"
+    node_id: int | None = None  # a Deeper note (web research about something the save `reel_id` mentions)
+    role: str = "save"          # save | connected | deeper
 
 
 class QueryPlanner(Protocol):
@@ -105,7 +110,7 @@ def _source_text(reel: Reel, matched: list[str], user_id: int | None = None,
 
 
 def gather_sources(session: Session, embedder: Embedder, queries: list[str],
-                   filters: Filters | None = None, reranker=None) -> list[Source]:
+                   filters: Filters | None = None, reranker=None, expand: bool = True) -> list[Source]:
     """Retrieve sources for the queries. With a scoped `filters` (Filters.for_scope) only items the asker can see in
     that scope are used, with the asker's own note and the vault-wide notes of their vaults."""
     merged: dict[int, tuple[float, list[str]]] = {}
@@ -127,7 +132,81 @@ def gather_sources(session: Session, embedder: Embedder, queries: list[str],
                               creator_handle=r.creator.handle if r.creator else None,
                               text=_source_text(r, chunks, user_id, vnotes),
                               thumb_url=f"/media/{r.id}/thumb" if r.thumb_path else None, kind=r.kind))
+    if sources and expand:
+        try:
+            sources += graph_sources(session, embedder, queries[0], sources, filters)
+        except Exception:  # noqa: BLE001 — the graph adds depth; the answer works without it
+            log.exception("graph expansion failed")
     return sources
+
+
+def graph_sources(session: Session, embedder: Embedder, question: str, found: list[Source],
+                  filters: Filters | None) -> list[Source]:
+    """Walk the knowledge graph from the best matches: their explained connections the search didn't surface, and
+    the Deeper notes (web research) about what they mention that bear on the question."""
+    import numpy as np
+
+    from app.connect import link_kind
+    from app.models import Node, ReelLink, ReelNode, VaultItem
+
+    seeds = [s.reel_id for s in found[:EXPAND_FROM]]
+    have = {s.reel_id for s in found}
+    vault_ids = list(filters.vault_ids or []) if filters and filters.vault_ids is not None else None
+    out: list[Source] = []
+    n = len(found)
+
+    def visible_ids(ids):
+        if vault_ids is None:
+            return set(ids)
+        return set(session.scalars(select(VaultItem.reel_id).where(VaultItem.reel_id.in_(ids), VaultItem.vault_id.in_(vault_ids or [-1]))))
+
+    links = session.scalars(select(ReelLink).where(ReelLink.reel_id.in_(seeds) | ReelLink.other_id.in_(seeds))
+                            .order_by(ReelLink.score.desc().nulls_last())).all()
+    cand = []
+    for l in links:
+        other, via = (l.other_id, l.reel_id) if l.reel_id in seeds else (l.reel_id, l.other_id)
+        if other not in have and other not in [c[0] for c in cand]:
+            cand.append((other, via, l))
+    ok = visible_ids([c[0] for c in cand])
+    titles = {s.reel_id: s.title for s in found}
+    for other, via, l in [c for c in cand if c[0] in ok][:MAX_CONNECTED]:
+        r = session.get(Reel, other)
+        if r is None or r.status != "ready":
+            continue
+        n += 1
+        text = f"Connected to “{titles.get(via, '')}” ({link_kind(l).replace('_', ' ')}: {l.reason})\n" + _source_text(r, [], filters.user_id if filters else None)
+        out.append(Source(n=n, reel_id=r.id, title=r.title or "Untitled", creator_handle=r.creator.handle if r.creator else None,
+                          text=text[:MAX_CHARS_PER_SOURCE], thumb_url=f"/media/{r.id}/thumb" if r.thumb_path else None,
+                          kind=r.kind, role="connected"))
+        have.add(r.id)
+
+    mentions = session.execute(select(ReelNode, Node).join(Node, Node.id == ReelNode.node_id)
+                               .where(ReelNode.reel_id.in_(seeds), Node.status == "ready")).all()
+    seen_nodes: dict[int, tuple] = {}
+    for rn, node in mentions:
+        seen_nodes.setdefault(node.id, (rn, node))
+    if not seen_nodes:
+        return out
+    items = list(seen_nodes.values())
+    qv = np.array(embedder.embed([question], kind="query")[0])
+    nv = np.array(embedder.embed([f"{node.name}. {node.summary or ''}" for _, node in items], kind="passage"))
+    sims = nv @ qv / (np.linalg.norm(nv, axis=1) * np.linalg.norm(qv) + 1e-9)
+    order = np.argsort(-sims)
+    best = float(sims[order[0]])
+    for i in order[:MAX_DEEPER]:
+        if sims[i] < best - 0.08:  # only notes about as relevant as the best one
+            break
+        rn, node = items[i]
+        n += 1
+        body = re.sub(r"\s*\[\d+\]", "", node.body or "")
+        facts = "\n".join(f"- {f['text']}" for f in node.facts or [])
+        srcs = "; ".join(x["title"] for x in (node.sources or [])[:4])
+        check = f"\nHow it compares with the save: {rn.check['verdict']} — {rn.check.get('note', '')}" if rn.check else ""
+        text = (f"Web research on “{node.name}” ({node.kind}), mentioned in the save “{titles.get(rn.reel_id, '')}”.\n"
+                f"{node.summary or ''}\n{body}\nFacts:\n{facts}{check}\nFrom: {srcs}")
+        out.append(Source(n=n, reel_id=rn.reel_id, title=node.name, creator_handle=None, text=text[:MAX_CHARS_PER_SOURCE],
+                          kind="deeper", node_id=node.id, role="deeper"))
+    return out
 
 
 def ask_events(session: Session, deps: AskDeps, conversation_id: int | None, question: str,
@@ -160,7 +239,8 @@ def ask_events(session: Session, deps: AskDeps, conversation_id: int | None, que
     filters = Filters.for_scope(vscope, kinds=scope.get("kinds") or None, topic_ids=scope.get("topic_ids") or None)
     sources = gather_sources(session, deps.embedder, queries, filters, deps.reranker)
     citations = [{"n": s.n, "reel_id": s.reel_id, "title": s.title, "creator_handle": s.creator_handle,
-                  "thumb_url": s.thumb_url, "kind": s.kind} for s in sources]
+                  "thumb_url": s.thumb_url, "kind": s.kind, **({"node_id": s.node_id} if s.node_id else {})}
+                 for s in sources]
     yield "meta", {"conversation_id": convo.id, "sources": citations, "scope": vscope.name}
 
     answer = ""

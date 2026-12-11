@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { PageHeader, useApi } from "@/components/kit";
+import { Link, useSearchParams } from "react-router-dom";
+import { Network } from "lucide-react";
+import { IconButton, PageHeader, useApi } from "@/components/kit";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -8,6 +9,7 @@ import { Creators, Months, Sources } from "./browse/Lists";
 import { Tags, Techniques } from "./browse/Tags";
 import { Collections, Topics } from "./browse/Topics";
 import { VaultsSection } from "./browse/Vaults";
+import { Themes } from "./browse/Themes";
 import { ScopeEmpty, ScopeSwitcher, useScopeLabel } from "@/components/vaults";
 
 const TABS = ["Topics", "Tags", "Sources", "Creators", "Months"] as const;
@@ -37,6 +39,7 @@ export default function Browse() {
   return (
     <>
       <PageHeader eyebrow={total ? `${total} saves${scope === "all" ? "" : ` in ${label}`}, sorted five ways` : scope === "all" ? "Your library" : label} title="Browse">
+        <IconButton asChild label="Graph"><Link to="/graph"><Network className="size-[22px]" /></Link></IconButton>
         <ScopeSwitcher />
       </PageHeader>
       {emptyScope && <ScopeEmpty className="pb-4" />}
@@ -59,7 +62,7 @@ export default function Browse() {
           </TabsList>
         </div>
         {/* -mt-4: every tab's first section sits the same 20px under the tabs (sections themselves keep mt-9). */}
-        <TabsContent value="topics" className="-mt-4"><VaultsSection /><Collections /><Topics /></TabsContent>
+        <TabsContent value="topics" className="-mt-4"><VaultsSection /><Collections /><Themes /><Topics /></TabsContent>
         <TabsContent value="tags" className="-mt-4"><Techniques /><Tags /></TabsContent>
         <TabsContent value="sources" className="-mt-4"><Sources /></TabsContent>
         <TabsContent value="creators" className="-mt-4"><Creators /></TabsContent>

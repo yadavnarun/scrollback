@@ -406,9 +406,30 @@ def list_reels(topic_id: int | None = None, status: str | None = None, kind: str
 @router.get("/{reel_id}/related")
 def related(reel_id: int, limit: int = 5, scope: str = "all", user: User = Depends(current_user),
             session: Session = Depends(get_session)):
-    """Nearest other items (that the user can see, in `scope`) by their summary embedding (no AI call)."""
+    """Other saves (that the user can see, in `scope`) connected to this one, strongest first: explained connections
+    (either direction, with their kind), saves that mention the same Deeper nodes, then nearest by meaning."""
+    from app.connect import link_kind
+    from app.models import Node, ReelNode
+
     sc = resolve_scope(session, user, scope)
     get_visible_reel(session, resolve_scope(session, user), reel_id)
+    limit = max(1, min(limit, 20))
+    found: dict[int, dict] = {}
+    for link in session.scalars(select(ReelLink).where((ReelLink.reel_id == reel_id) | (ReelLink.other_id == reel_id))
+                                .order_by(ReelLink.score.desc().nulls_last())):
+        other = link.other_id if link.reel_id == reel_id else link.reel_id
+        found.setdefault(other, {"link_reason": link.reason, "link_kind": link_kind(link)})
+    shared = session.execute(select(ReelNode.reel_id, Node.name).join(Node, Node.id == ReelNode.node_id)
+                             .where(ReelNode.node_id.in_(select(ReelNode.node_id).where(ReelNode.reel_id == reel_id)),
+                                    ReelNode.reel_id != reel_id, Node.status == "ready")).all()
+    by_other: dict[int, list[str]] = {}
+    for other, name in shared:
+        by_other.setdefault(other, []).append(name)
+    for other, names in sorted(by_other.items(), key=lambda x: -len(x[1])):
+        entry = found.setdefault(other, {"link_reason": None, "link_kind": "same_subject"})
+        entry["shared_nodes"] = names[:3]
+        if not entry["link_reason"]:
+            entry["link_reason"] = "Both mention " + ", ".join(names[:2])
     rows = session.execute(text("""
         WITH me AS (SELECT embedding FROM chunks WHERE reel_id = :id AND kind = 'summary' LIMIT 1)
         SELECT c.reel_id, min(c.embedding <=> (SELECT embedding FROM me)) AS d
@@ -416,15 +437,14 @@ def related(reel_id: int, limit: int = 5, scope: str = "all", user: User = Depen
         WHERE c.reel_id <> :id AND c.kind IN ('summary', 'insight') AND (SELECT embedding FROM me) IS NOT NULL
           AND """ + visible_sql("r") + """
         GROUP BY c.reel_id ORDER BY d LIMIT :lim"""),
-        {"id": reel_id, "lim": max(1, min(limit, 20)), **visible_params(sc)}).all()
-    rows = [r for r in rows if r.d <= get_settings().related_max_distance]
-    ids = [x.reel_id for x in rows]
-    reels = {r.id: r for r in session.scalars(select(Reel).where(Reel.id.in_(ids)))}
-    reasons: dict[int, str] = {}
-    for link in session.scalars(select(ReelLink).where(
-            ((ReelLink.reel_id == reel_id) & ReelLink.other_id.in_(ids)) | ((ReelLink.other_id == reel_id) & ReelLink.reel_id.in_(ids)))):
-        reasons[link.other_id if link.reel_id == reel_id else link.reel_id] = link.reason
-    return {"items": [reel_card(reels[i], user.id) | {"link_reason": reasons.get(i)} for i in ids if i in reels]}
+        {"id": reel_id, "lim": limit, **visible_params(sc)}).all()
+    for r in rows:
+        if r.d <= get_settings().related_max_distance:
+            found.setdefault(r.reel_id, {"link_reason": None, "link_kind": None})
+    ids = list(found)
+    reels = {r.id: r for r in session.scalars(select(Reel).where(Reel.id.in_(ids), Reel.status == "ready", visible(sc)))}
+    items = [reel_card(reels[i], user.id) | found[i] for i in ids if i in reels]
+    return {"items": items[:max(limit, sum(1 for x in items if x["link_reason"]))][:20]}
 
 
 @router.post("/reprocess-all")

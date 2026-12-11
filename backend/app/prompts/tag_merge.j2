@@ -1,0 +1,7 @@
+Below are groups of tags that might mean the same thing (with how many items use each).
+
+{% for g in groups %}
+{{ loop.index }}. {% for t in g %}{{ t.tag }} ({{ t.n }}){{ ", " if not loop.last else "" }}{% endfor %}
+{% endfor %}
+
+For each group, list the merges that are safe: tags that name the SAME idea (spelling, plural, word order, a needless qualifier: "ai agent" = "ai agents", "hook" = "hooks", "diy project" = "diy projects"). Do NOT merge a broader tag with a narrower one ("ai agents" vs "ai coding agents", "startups" vs "startup funding") or merely related ones. For each merge give canonical (the clearest spelling, usually the most used) and aliases (the others). Skip groups with nothing to merge.

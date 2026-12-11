@@ -1,0 +1,14 @@
+Each group below is a cluster of saved items (most typical first), found from what they're about and how they connect.
+
+{% for c in clusters %}
+<group n="{{ c.n }}">
+Items: {{ c.titles | join(" | ") }}
+Tags: {{ c.tags | join(", ") }}{% if c.names %}
+Names: {{ c.names | join(", ") }}{% endif %}
+</group>
+{% endfor %}
+
+For every group give:
+- n: its number
+- name: 2-4 words naming what ties it together, specific to this library (e.g. "Hardware side projects", "Hooks and persuasion", "Open-weight AI models"), not a generic category like "Technology" or "Misc". Title case only for the first word.
+- description: one sentence on what the owner keeps saving here.

@@ -103,6 +103,11 @@ async def build_profile(condense: bool = False, user_id: int | None = None) -> N
     await _run("build_profile", condense=condense, user_id=user_id)
 
 
+@queue.task(name="build_themes", queue=DEFAULT_QUEUE, retry=TRANSIENT)
+async def build_themes(user_id: int | None = None) -> None:
+    await _run("build_themes", user_id=user_id)
+
+
 @queue.task(name="research_item", queue=DEFAULT_QUEUE, retry=TRANSIENT)
 async def research_item(item_id: int) -> None:
     await _run("research_item", item_id=item_id)
@@ -140,6 +145,14 @@ def run_maintenance() -> None:
         enqueue_due_digest(session)
         session.commit()
         try:
+            from app.themes import enqueue_due_themes
+
+            enqueue_due_themes(session)
+            session.commit()
+        except Exception:  # noqa: BLE001
+            session.rollback()
+            log.exception("queueing themes failed")
+        try:
             poll_due_creators(session, WebPushNotifier())
             refresh_instagram_metrics(session)
         except Exception:  # noqa: BLE001
@@ -147,6 +160,12 @@ def run_maintenance() -> None:
             log.exception("creator polling failed")
         maybe_send_recall_reminder(session, WebPushNotifier())
         session.commit()
+        try:
+            from app.obsidian import sync_obsidian
+
+            sync_obsidian(session)
+        except Exception:  # noqa: BLE001 — a missing/unwritable folder must not stop the other chores
+            log.exception("obsidian sync failed")
 
 
 @queue.periodic(cron="5 * * * *", periodic_id="hourly", queueing_lock="maintenance")

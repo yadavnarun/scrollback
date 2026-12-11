@@ -133,6 +133,10 @@ research:
   engine: ddgs               # ddgs (no key; rotates across public engines) or searxng (your own instance)
   searxng_url: null          # e.g. http://localhost:8888 (engine: searxng; enable JSON output there)
 
+# Your library as Obsidian notes, kept in sync (docs/graph.md). Notes you edit there are left alone.
+export:
+  obsidian_dir: null         # e.g. ~/Obsidian/Vault/Scrollback; null = off (the zip export works either way)
+
 # Members (people you invite to this server) — see docs/design/vaults.md.
 members:
   invite_expiry_hours: 72    # how long an invite link works; each link works once

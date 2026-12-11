@@ -6,10 +6,28 @@ export type ReelCard = {
   id: number; kind: string; source_key: string; url: string | null; source_title: string | null; status: "queued" | "processing" | "ready" | "failed";
   error: string | null; error_code: string | null; current_step: string | null; title: string | null; summary: string | null;
   thumb_aspect: "portrait" | "landscape"; partial?: boolean; link_reason?: string | null;
+  /** Connected list only: how it connects (same_idea, builds_on, …) and the researched things both mention */
+  link_kind?: string | null; shared_nodes?: string[];
   thumb_url: string | null; creator_handle: string | null; topics: TopicRef[]; note: string | null;
   created_at: string | null; snippet?: string; match?: string;
   /** "PDF", "DOCX", "MP3"… for documents and audio (null otherwise; absent on older servers) */
   file_type?: string | null;
+};
+/** The knowledge graph (GET /api/graph): saves (r<id>), Deeper research (n<id>) and names shared by saves (e:<name>). */
+export type GraphNode = {
+  id: string; type: "save" | "node" | "name"; ref?: number; label: string; kind?: string;
+  theme?: number | null; subtheme?: number | null; topic?: string | null; thumb?: string | null;
+};
+export type GraphEdge = { source: string; target: string; type: "link" | "mention" | "via" | "name" | "similar"; kind?: string; score?: number; label?: string; verdict?: string | null };
+export type ThemeRef = { id: number; name: string; description: string | null; level: number; parent_id: number | null; size: number };
+export type GraphData = { nodes: GraphNode[]; edges: GraphEdge[]; themes: ThemeRef[] };
+export type ThemeT = {
+  id: number; name: string; description: string | null; terms: string[]; count: number; level: number; items: ReelCard[];
+  subthemes?: ThemeT[];
+};
+export type ThemeDetail = {
+  id: number; name: string; description: string | null; terms: string[]; level: number; parent: { id: number; name: string } | null;
+  subthemes: { id: number; name: string; count: number }[]; items: ReelCard[];
 };
 /** The original file behind a `document` save (detail only). `url` opens/downloads it; null when it wasn't kept. */
 export type DocumentInfo = {
@@ -71,7 +89,7 @@ export type CreatorDetail = { id: number; handle: string; name: string | null; p
 export type ListQuery = { topic_id?: number; status?: string; kind?: string; creator_id?: number; tag?: string; technique?: string; collection_id?: number; from?: string; to?: string; cursor?: string | null; limit?: number };
 export type Page = { items: ReelCard[]; total: number; next_cursor: string | null };
 export type Scope = { topic_ids?: number[]; kinds?: string[] };
-export type Citation = { n: number; reel_id: number; title: string; creator_handle: string | null; thumb_url: string | null; kind?: string };
+export type Citation = { n: number; reel_id: number; title: string; creator_handle: string | null; thumb_url: string | null; kind?: string; node_id?: number };
 export type ChatMessage = { id?: number; role: "user" | "assistant"; content: string; citations: Citation[] };
 /** The active AI provider as `/api/settings` describes it (provider-neutral; see backend/app/ai). */
 export type AiStatus = {
@@ -155,6 +173,11 @@ export const api = {
   researchReel: (id: number) => req<Deeper>(`/api/reels/${id}/research`, { method: "POST" }),
   node: (id: number) => req<NodeDetail>(`/api/nodes/${id}`),
   expandNode: (id: number) => req<{ expanding: boolean }>(`/api/nodes/${id}/research`, { method: "POST" }),
+  graph: (focus?: string, depth = 1) => req<GraphData>(`/api/graph${focus ? `?focus=${encodeURIComponent(focus)}&depth=${depth}` : ""}`),
+  themes: () => req<{ themes: ThemeT[]; updated_at: string | null; building: boolean }>("/api/themes"),
+  theme: (id: number) => req<ThemeDetail>(`/api/themes/${id}`),
+  rebuildThemes: () => req<{ queued: boolean }>("/api/themes/rebuild", { method: "POST" }),
+  obsidianSync: () => req<{ written: number; kept_yours: number; removed: number; total: number }>("/api/export/obsidian-sync", { method: "POST" }),
   researchBackfill: (limit: number) => req<{ queued: number; more: boolean }>("/api/research/backfill", { method: "POST", body: json({ limit }) }),
   patchReel: (id: number, body: { note?: string; tags?: string[]; topic_ids?: number[] }) =>
     req<ReelDetail>(`/api/reels/${id}`, { method: "PATCH", body: json(body) }),

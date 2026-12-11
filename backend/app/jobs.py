@@ -94,6 +94,9 @@ def spec_for(kind: str, reel_id: int | None) -> Spec:
         condense = name == "build_profile:condense"
         kwargs = {"condense": condense} | ({"user_id": int(uid)} if uid else {})
         return Spec("build_profile", kwargs, f"profile:{uid}" if uid else "profile", qlock)
+    if name.startswith("build_themes"):  # build_themes@3: tidy tags, then recompute that user's themes
+        _, _, uid = kind.partition("@")
+        return Spec("build_themes", {"user_id": int(uid)} if uid else {}, f"themes:{uid}", qlock, priority=-5)
     match name:
         case "digest":
             week, vid = _at(arg)
@@ -123,6 +126,7 @@ def kind_of(task: str, kwargs: dict) -> tuple[str, int | None]:
         case "build_digest": return f"digest:{kwargs['week_start']}{at('vault_id')}", None
         case "analyse_creator": return f"creator_analysis:{kwargs['creator_id']}", None
         case "synthesize_topic": return f"synthesize_topic:{kwargs['topic_id']}{at('vault_id')}", None
+        case "build_themes": return "build_themes" + at("user_id"), None
         case "research_item": return f"research:{kwargs['item_id']}", None
         case "research_node": return f"research_node:{kwargs['node_id']}", None
         case "build_profile":

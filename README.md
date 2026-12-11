@@ -35,8 +35,9 @@ files it. Then Scrollback helps you *use* what you saved instead of hoarding it.
 | **Goes deeper than the save** | Every save is a seed: the papers, people, tools, ideas and claims it mentions are looked up on the web (OpenAlex, Wikipedia, web search) and written up as cited notes that check what the save said ("checks out", "more to it", "sources disagree"). Notes are shared between saves and can be expanded again and again. [More](docs/research.md) |
 | **Checks its own work** | A second model verifies each key point against the source and drops what it can't support. |
 | **Makes it stick** | A one-minute daily Recall with swipeable cards scheduled by [FSRS](https://github.com/open-spaced-repetition/py-fsrs), a weekly digest, and "try this week" tactics. |
-| **Answers from your library only** | Ask in plain language; every claim cites the save it came from. |
-| **Connects the dots** | Surfaces non-obvious links between saves and keeps a cited "what you know" summary per topic. |
+| **Answers from your library only** | Ask in plain language; every claim cites the save it came from, or the research note about something a save mentions. Answers follow the graph: explained connections and Deeper notes around the best matches are read too. |
+| **Connects the dots** | Explained, typed connections between saves (same idea, builds on, an example of, disagrees), themes found by clustering the whole library graph, near-duplicate tags merged, and a cited "what you know" summary per topic. [More](docs/graph.md) |
+| **A graph you can see — in the app or in Obsidian** | An interactive graph of saves, research and shared names, coloured by theme, with a small neighbourhood graph on every item. Or keep a folder of `[[linked]]` notes in your Obsidian vault in sync. [More](docs/graph.md) |
 | **Learns you** | Stars, skips and searches build a profile that steers future summaries and files new saves into your collections. |
 | **Finds anything** | Hybrid search (Postgres full-text + multilingual embeddings, reranked) over what was said, shown on screen or noted. |
 | **Shared vaults** | Invite family or teammates to your server. Everyone keeps a private library, groups share vaults with a context that steers Ask, topic summaries and digests, and a save can go to several vaults at once (processed once). Recall, notes and profiles stay personal. |
@@ -105,6 +106,7 @@ flowchart LR
 | **verify** | A fast model checks each point against the source; unsupported points and wrong tags are removed, and only misleading notes are rewritten |
 | **index** | Chunks embedded with multilingual-e5 into pgvector, alongside Postgres full-text |
 | **deeper** | After a save is ready, a background job researches what it mentions: OpenAlex for papers, [ddgs](https://github.com/deedy5/ddgs) or SearXNG for web search, Wikipedia as the fallback, then a cited note per thing ([docs/research.md](docs/research.md)) |
+| **themes** | After every few new saves: near-duplicate tags merged (embeddings propose, the model confirms), then Louvain clustering over a weighted graph of meaning, explained links, shared research and shared names; the model names each theme ([docs/graph.md](docs/graph.md)) |
 
 ### Built from battle-tested parts
 

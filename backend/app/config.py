@@ -199,6 +199,18 @@ class ResearchConfig(Section):
     searxng_url: str | None = Field(None, description="Your SearXNG address, e.g. http://localhost:8888 (engine: searxng; JSON output must be enabled).")
 
 
+class ExportConfig(Section):
+    obsidian_dir: Path | None = Field(None, description="Keep this folder in sync with your library as Obsidian notes (saves, Deeper notes, themes, "
+                                                          "topics, names, all [[linked]]). Point it inside your Obsidian vault, e.g. ~/Obsidian/Vault/Scrollback. "
+                                                          "Synced hourly and from Settings; notes you edit there are left alone. null = off.")
+
+    def resolved_obsidian_dir(self) -> Path | None:
+        if self.obsidian_dir is None:
+            return None
+        d = Path(self.obsidian_dir).expanduser()
+        return d if d.is_absolute() else (config_path().parent / d)
+
+
 class MembersConfig(Section):
     invite_expiry_hours: int = Field(72, ge=1, le=24 * 30, description="How long an invite link works (hours). Each link works once.")
     device_link_minutes: int = Field(15, ge=1, le=24 * 60, description="How long a 'Sign in another device' link works (minutes).")
@@ -220,7 +232,7 @@ class PromptsConfig(Section):
         return d if d.is_absolute() else (config_path().parent / d)
 
 
-SECTIONS = ("ai", "pipeline", "recall", "digest", "search", "research", "members", "sources", "prompts")
+SECTIONS = ("ai", "pipeline", "recall", "digest", "search", "research", "export", "members", "sources", "prompts")
 
 
 def known_source_kinds() -> list[str]:
@@ -378,6 +390,7 @@ class Settings(BaseSettings):
     digest: DigestConfig = Field(default_factory=DigestConfig)
     search: SearchConfig = Field(default_factory=SearchConfig)
     research: ResearchConfig = Field(default_factory=ResearchConfig)
+    export: ExportConfig = Field(default_factory=ExportConfig)
     members: MembersConfig = Field(default_factory=MembersConfig)
     sources: dict[str, SourceConfig] = Field(default_factory=dict, validate_default=True)
     prompts: PromptsConfig = Field(default_factory=PromptsConfig)
@@ -596,6 +609,7 @@ def _schema_model_cached(step_key: tuple, kinds: tuple) -> type[BaseModel]:
         digest=(DigestConfig, Field(default_factory=DigestConfig, description="The weekly digest.")),
         search=(SearchConfig, Field(default_factory=SearchConfig, description="Search and related-save thresholds.")),
         research=(ResearchConfig, Field(default_factory=ResearchConfig, description="Deeper: research what each save mentions on the web.")),
+        export=(ExportConfig, Field(default_factory=ExportConfig, description="Keep an Obsidian vault folder in sync.")),
         members=(MembersConfig, Field(default_factory=MembersConfig, description="Members: invite links and sign-in limits.")),
         sources=(Sources, Field(default_factory=Sources, description="Kinds of saves Scrollback accepts.")),
         prompts=(PromptsConfig, Field(default_factory=PromptsConfig, description="Your own prompt templates.")),

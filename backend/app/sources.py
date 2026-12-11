@@ -76,7 +76,7 @@ def parse_source(text: str) -> ParsedSource:
     query = dict(parse_qsl(parts.query))
 
     if "instagram.com" in host or "instagr.am" in host:
-        if (mm := re.match(r"^/share/(?:reel|p)/([A-Za-z0-9_-]+)", path)):
+        if (mm := re.match(r"^/share/(?:(?:reels?|p|tv)/)?([A-Za-z0-9_-]+)", path)):
             # newer app share links carry a share id, not the reel's code; resolved during fetch
             return ParsedSource("instagram", f"ig-share:{mm.group(1)}", f"https://www.instagram.com{mm.group(0)}/")
         p = parse_instagram_url(raw)

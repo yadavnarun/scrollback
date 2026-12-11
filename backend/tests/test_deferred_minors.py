@@ -55,6 +55,13 @@ def test_instagram_share_link_parsed_as_share_key():
     assert (p.kind, p.key) == ("instagram", "ig-share:BAabc123")
 
 
+def test_instagram_bare_share_link_parsed_as_share_key():
+    """Newer app share links drop the /reel/ segment: instagram.com/share/<id>."""
+    from app.sources import parse_source
+    p = parse_source("https://www.instagram.com/share/BAUsSWyvv9?igsh=x")
+    assert (p.kind, p.key, p.url) == ("instagram", "ig-share:BAUsSWyvv9", "https://www.instagram.com/share/BAUsSWyvv9/")
+
+
 def test_instagram_share_link_resolved_and_rekeyed(db_session, tmp_path):
     import httpx
 

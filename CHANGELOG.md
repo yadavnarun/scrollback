@@ -1,0 +1,25 @@
+# Changelog
+
+## [0.2.0](https://github.com/yadavnarun/scrollback/compare/v0.1.0...v0.2.0) (2026-12-11)
+
+
+### Features
+
+* bring saves back — never-opened items resurface on Today, the share screen offers the daily question or today's Recall, reminders lead with a real question ([e8da84d](https://github.com/yadavnarun/scrollback/commit/e8da84d4f026c5d14b743f36e5da299d3ae79d2c))
+* **config:** scrollback.yaml + Settings › Pipeline & AI — step registry with plugins, per-source skips, Jinja prompt templates with overrides, JSON Schema, hot reload ([4451438](https://github.com/yadavnarun/scrollback/commit/4451438bb8f8527a79f1b4248561fd111d69da35))
+* **deeper:** every save is a seed — research what it mentions on the web into cited, shared, expandable nodes ([acad07c](https://github.com/yadavnarun/scrollback/commit/acad07c417ee10fc9f230780f35f316056eb864a))
+* **deploy:** run anywhere — faster-whisper/API transcription engines, device selection, Docker images (cpu/cuda) and compose stack, Linux CI, GHCR release ([7b6d60b](https://github.com/yadavnarun/scrollback/commit/7b6d60b93810b007a09f58b6923e233b9d2b9250))
+* **documents:** PDFs, Office, EPUB, text and audio via markitdown/pdfminer/pypdf; GitHub/GitLab/Gitea, arXiv, Wikipedia and Google Docs host strategies; long-document map-reduce with page citations; optional Playwright rendering; document/audio kinds in app and extension ([ba35ed0](https://github.com/yadavnarun/scrollback/commit/ba35ed0c289220cff3980af331c4fc092d956266))
+* **extension:** offline queue — saves land locally first and upload when Scrollback is reachable (alarms + backoff, popup list, auth/permanent error handling) ([e7270d8](https://github.com/yadavnarun/scrollback/commit/e7270d87a48e88c25cb1a1adb8c945940de8fc96))
+* **graph:** knowledge graph — themes, typed connections, tag tidy-up, graph view, graph-aware Ask, Obsidian sync ([09f5c83](https://github.com/yadavnarun/scrollback/commit/09f5c83076afb60af8be5f925574f3cf8c31ced4))
+* **vaults:** add new migration, routers and tests ([322dcd1](https://github.com/yadavnarun/scrollback/commit/322dcd1a3c9f87412cb90e919e96d7fd9d35f382))
+* **vaults:** library switcher, multi-vault save, vault pages, invites/join, account devices + tokens, vault-scoped Ask; extension tokens + vault picker ([50ba632](https://github.com/yadavnarun/scrollback/commit/50ba632906adec53064d8973c0e1a6ea22468264))
+* **vaults:** members and shared vaults — invites, device sessions, personal tokens, vault roles, visibility on every route, vault-scoped Ask/search/digests/syntheses, per-user recall/notes/profile, migration 0021 ([917cb6a](https://github.com/yadavnarun/scrollback/commit/917cb6a48d16413f442164b000fb0b5cd71e4395))
+
+
+### Bug Fixes
+
+* deterministic newest-first ordering (id tiebreak) for topic syntheses, profile and creator analysis; de-flake test ([5a62afe](https://github.com/yadavnarun/scrollback/commit/5a62afeec2634ad5afd8db2bf6c2c0efa884fce8))
+* **fetch:** retry with an honest bot identity when a site refuses browser-like fetchers (Anubis-style bot walls, e.g. Codeberg) ([63f4a56](https://github.com/yadavnarun/scrollback/commit/63f4a56799bdfd5cd85bd1b629750692ac2d6095))
+* **instagram:** accept newer instagram.com/share/&lt;id&gt; links (no /reel/ segment) ([9b6c5f3](https://github.com/yadavnarun/scrollback/commit/9b6c5f378b724c8e2731d1c840b6c743b6a847a3))
+* **onboarding:** clearer Add to Home Screen steps for Chrome/Edge/Firefox on iOS (scroll the actions list, Edit Actions…) ([7b12a3d](https://github.com/yadavnarun/scrollback/commit/7b12a3dc42d3db6c876f6ba6511e839fbc1fb7bc))

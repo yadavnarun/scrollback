@@ -17,18 +17,20 @@
   <img src="https://img.shields.io/badge/self--hosted-Mac%20%C2%B7%20Linux%20%C2%B7%20Docker-1d1512" alt="Self-hosted on a Mac, Linux or Docker">
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/demo.gif" width="320" alt="A 20-second tour on a phone: Today, a saved reel's key points and how it was made, a Recall card, and an Ask answer citing two saves">
-</p>
-
 ## What you get from a save
 
-| You save | You get back |
-|---|---|
-| A reel with an edit you admire | **How it was made:** the cuts, camera moves, hook and beat sync, named and timestamped, so you can copy it |
-| A 40-minute podcast or YouTube talk | **The key points worth keeping**, each linked to the moment it was said |
-| Hundreds of saves over months | **Answers with sources:** ask "how do I get my first users?" and get a reply that cites the exact saves |
-| Anything you want to remember | **A one-minute daily Recall** of questions from your own saves, spaced so they stick |
+<table>
+<tr>
+<td width="25%" valign="top"><img src="docs/screenshots/steal.gif" width="200" alt="A saved slow-motion reel: the edit broken into techniques, each with what to do to recreate it"><br>
+<b>Steal the edit.</b> Save a reel you admire; get the cuts, camera moves and grading, named and timestamped, with how to recreate each.</td>
+<td width="25%" valign="top"><img src="docs/screenshots/podcast.gif" width="200" alt="A 42-minute podcast reduced to 12 key points, each with the minute it was said"><br>
+<b>Skip the 40 minutes.</b> A long podcast or talk becomes the dozen points worth keeping, each with the moment it was said.</td>
+<td width="25%" valign="top"><img src="docs/screenshots/ask.gif" width="200" alt="Asking 'what's the fastest way to get my first users?' and getting an answer that cites three saves"><br>
+<b>Ask your saves.</b> "How do I get my first users?" gets an answer built from what you saved, citing each one.</td>
+<td width="25%" valign="top"><img src="docs/screenshots/recall.gif" width="200" alt="A Recall card: question, answer, then 'Got it' schedules it again in 8 days"><br>
+<b>Actually remember it.</b> One minute a day of questions from your own saves, spaced so they stick.</td>
+</tr>
+</table>
 
 - **Brings in what you already saved:** your Instagram saved posts, YouTube playlists, browser bookmarks, Pocket,
   Raindrop and Readwise, hundreds at a time. [More](docs/importing.md)
@@ -42,16 +44,7 @@
 Reads Instagram, YouTube, X, Reddit, Hacker News, web pages, PDFs and Office files, podcasts, GitHub, arXiv,
 Wikipedia, Google Docs and screenshots ([full list](docs/how-it-works.md#what-you-can-save)).
 
-<table>
-<tr>
-<td><img src="docs/screenshots/today.png" width="200" alt="Today"></td>
-<td><img src="docs/screenshots/item.png" width="200" alt="A save with key points"></td>
-<td><img src="docs/screenshots/ask.png" width="200" alt="Ask, with citations"></td>
-<td><img src="docs/screenshots/recall.png" width="200" alt="Recall"></td>
-</tr>
-</table>
-
-<sub>Screenshots use a fictional demo library: made-up creators, free stock photos (credited in <code>backend/app/sample_assets/CREDITS.md</code>).</sub>
+<sub>Recorded on the built-in sample library: made-up creators and free stock photos (credited in <code>backend/app/sample_assets/CREDITS.md</code>).</sub>
 
 ## Quick start (Docker)
 

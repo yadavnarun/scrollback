@@ -35,6 +35,8 @@ type State =
 
 function guessKind(url: string): string {
   const u = url.toLowerCase();
+  // first: a Bluesky handle is a domain name, and could be one the checks below look for
+  if (/\b(bsky\.app|main\.bsky\.dev)\/profile\/[^/]+\/post\//.test(u)) return "bluesky";
   if (u.includes("instagram.com") || u.includes("instagr.am")) return "instagram";
   if (u.includes("youtu")) return "youtube";
   if (/\b(x|twitter)\.com/.test(u)) return "x";

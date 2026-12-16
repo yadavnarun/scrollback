@@ -41,7 +41,7 @@
 - **Grows with you:** cited research notes on what your saves mention, links and themes across your library, a graph
   (in the app or Obsidian), and shared vaults for family or a team.
 
-Reads Instagram, YouTube, X, Reddit, Hacker News, web pages, PDFs and Office files, podcasts, GitHub, arXiv,
+Reads Instagram, YouTube, X, Bluesky, Reddit, Hacker News, web pages, PDFs and Office files, podcasts, GitHub, arXiv,
 Wikipedia, Google Docs and screenshots ([full list](docs/how-it-works.md#what-you-can-save)).
 
 <sub>Recorded on the built-in sample library: made-up creators and free stock photos (credited in <code>backend/app/sample_assets/CREDITS.md</code>).</sub>

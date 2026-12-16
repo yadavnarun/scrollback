@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -583,6 +584,190 @@ class XFetcher:
             view_count=tweet.get("views"), like_count=tweet.get("likes"), comment_count=tweet.get("replies"),
             raw={k: tweet.get(k) for k in ("id", "url", "lang", "likes", "retweets", "replies", "views", "created_at")},
         )
+
+
+BSKY_API = "https://public.api.bsky.app/xrpc"
+_BSKY_POST = re.compile(r"/profile/([^/?#]+)/post/([^/?#]+)")
+_BSKY_THREAD_DEPTH = 25  # how far to follow the author's own replies ("1/n" threads)
+
+
+def _iso(value) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")) if value else None
+    except ValueError:
+        return None
+
+
+def _bsky_text(record: dict) -> str:
+    """The post's text with shortened links ("example.com/some-arti...") put back to the full URL from its facets."""
+    text = record.get("text") or ""
+    raw = text.encode("utf-8")
+    links = []
+    for facet in record.get("facets") or []:
+        idx = facet.get("index") or {}
+        uri = next((f.get("uri") for f in facet.get("features") or []
+                    if f.get("$type") == "app.bsky.richtext.facet#link" and f.get("uri")), None)
+        start, end = idx.get("byteStart"), idx.get("byteEnd")
+        if uri and isinstance(start, int) and isinstance(end, int) and 0 <= start < end <= len(raw):
+            links.append((start, end, uri))
+    for start, end, uri in sorted(links, reverse=True):
+        raw = raw[:start] + uri.encode("utf-8") + raw[end:]
+    return raw.decode("utf-8", errors="replace") if links else text
+
+
+@dataclass
+class _BskyEmbed:
+    images: list[tuple[str, str]] = field(default_factory=list)  # (fullsize URL, alt text)
+    video: dict | None = None
+    external: dict | None = None
+    quote: dict | None = None  # an app.bsky.embed.record#view*'s inner record
+
+
+def _bsky_embed(view: dict | None) -> _BskyEmbed:
+    """What a hydrated embed (#view) carries: images, a video, a link card and/or a quoted post."""
+    out = _BskyEmbed()
+    view = view or {}
+    kind = view.get("$type", "")
+    if kind.startswith("app.bsky.embed.recordWithMedia"):  # a quote plus its own images/video/link card
+        out = _bsky_embed(view.get("media"))
+        out.quote = (view.get("record") or {}).get("record")
+    elif kind.startswith("app.bsky.embed.record"):
+        out.quote = view.get("record")
+    elif kind.startswith("app.bsky.embed.images"):
+        out.images = [(i["fullsize"], i.get("alt") or "") for i in view.get("images") or [] if i.get("fullsize")]
+    elif kind.startswith("app.bsky.embed.gallery"):  # the newer up-to-10-photo carousel
+        out.images = [(i["fullsize"], i.get("alt") or "") for i in view.get("items") or [] if i.get("fullsize")]
+    elif kind.startswith("app.bsky.embed.video"):
+        out.video = view
+    elif kind.startswith("app.bsky.embed.external"):
+        out.external = view.get("external")
+    return out
+
+
+class BlueskyFetcher:
+    """Bluesky via its public AppView — no account or key: the handle resolves to a DID, then the post's thread gives
+    the post, its media, its quote and the author's own follow-up replies. A post's video is an HLS stream, which the
+    video downloader (yt-dlp has a Bluesky extractor) turns into one MP4."""
+
+    def __init__(self, http: httpx.Client | None = None, video: Downloader | None = None):
+        self.http = http or default_http()
+        self.video = video
+
+    def _get(self, method: str, params: dict) -> httpx.Response:
+        try:
+            r = self.http.get(f"{BSKY_API}/{method}", params=params, headers={"User-Agent": API_UA})
+        except httpx.HTTPError as e:
+            raise unreachable(e, "Bluesky") from e
+        if r.status_code in TEMPORARY_STATUS:
+            raise TemporaryFailure("Bluesky is busy right now.", detail=f"{method}: HTTP {r.status_code}")
+        return r
+
+    def _did(self, ident: str) -> str:
+        if ident.startswith("did:"):
+            return ident
+        r = self._get("com.atproto.identity.resolveHandle", {"handle": ident})
+        did = r.json().get("did") if r.status_code == 200 else None
+        if not did:
+            raise DownloadFailed(f"Couldn't find the Bluesky account @{ident} — it may have changed its handle or "
+                                 "been deleted.", detail=f"resolveHandle: HTTP {r.status_code} {r.text[:200]}")
+        return did
+
+    def download(self, url: str, dest_dir: Path, cookies: Path | None) -> DownloadResult:
+        m = _BSKY_POST.search(urlsplit(url).path)
+        if not m:
+            raise DownloadFailed("Couldn't work out which Bluesky post this is.")
+        did, rkey = self._did(m.group(1)), m.group(2)
+        r = self._get("app.bsky.feed.getPostThread", {"uri": f"at://{did}/app.bsky.feed.post/{rkey}",
+                                                       "depth": _BSKY_THREAD_DEPTH, "parentHeight": 0})
+        thread = r.json().get("thread") if r.status_code == 200 else None
+        kind = (thread or {}).get("$type", "")
+        if kind.endswith("#blockedPost"):
+            raise DownloadFailed("This Bluesky post can't be viewed — its author has blocked or limited who sees it.")
+        if not thread or not thread.get("post"):
+            raise DownloadFailed("Couldn't load this post — it may be deleted or private.",
+                                 detail=f"getPostThread: HTTP {r.status_code} {r.text[:200]}")
+        post = thread["post"]
+        author = post.get("author") or {}
+        posts = [post, *self._continuation(thread, author.get("did"))]
+        sections, image_urls, video, quote = [], [], None, None
+        for p in posts:
+            parts = _bsky_embed(p.get("embed"))
+            block = _bsky_text(p.get("record") or {}).strip()
+            notes = [f"[Image: {alt}]" for _, alt in parts.images if alt]
+            if parts.video and parts.video.get("alt"):
+                notes.append(f"[Video: {parts.video['alt']}]")
+            if (ext := parts.external) and (ext.get("title") or ext.get("description")):
+                notes.append("Link: " + " — ".join(v for v in (ext.get("title"), ext.get("description")) if v)
+                             + (f" ({ext['uri']})" if ext.get("uri") else ""))
+            sections.append("\n".join(s for s in (block, *notes) if s))
+            image_urls += [u for u, _ in parts.images]
+            video = video or (parts.video if p is post else None)
+            quote = quote or parts.quote
+        text = "\n\n".join(s for s in sections if s)
+        if quote:
+            text += self._quote(quote, image_urls)
+        images = []
+        for src in image_urls[:MAX_IMAGES]:
+            if (saved := save_image(self.http, src, dest_dir, f"image_{len(images)}")):
+                images.append(saved)
+        video_path = self._video(f"https://bsky.app/profile/{did}/post/{rkey}", dest_dir) if video else None
+        if video and not images and video.get("thumbnail"):
+            if (thumb := save_image(self.http, video["thumbnail"], dest_dir, "image_0")):
+                images.append(thumb)
+        handle = author.get("handle")
+        record = post.get("record") or {}
+        return DownloadResult(
+            video_path=video_path, body_text=text.strip(), image_paths=images,
+            uploader_handle=handle if handle and handle != "handle.invalid" else author.get("did"),
+            uploader_name=author.get("displayName") or None,
+            posted_at=_iso(record.get("createdAt")) or _iso(post.get("indexedAt")),
+            like_count=post.get("likeCount"), comment_count=post.get("replyCount"),
+            raw={"uri": post.get("uri"), "cid": post.get("cid"), "did": author.get("did"), "handle": handle,
+                 "likes": post.get("likeCount"), "reposts": post.get("repostCount"), "replies": post.get("replyCount"),
+                 "quotes": post.get("quoteCount"), "created_at": record.get("createdAt"),
+                 "thread_posts": len(posts), "lang": (record.get("langs") or [None])[0]},
+        )
+
+    @staticmethod
+    def _continuation(thread: dict, did: str | None) -> list[dict]:
+        """The author's own replies chained under the post (a "1/n" thread), oldest first at each step."""
+        out, node = [], thread
+        while did and len(out) < _BSKY_THREAD_DEPTH:
+            mine = [r for r in node.get("replies") or [] if r.get("$type", "").endswith("#threadViewPost")
+                    and ((r.get("post") or {}).get("author") or {}).get("did") == did]
+            if not mine:
+                break
+            node = min(mine, key=lambda r: ((r["post"].get("record") or {}).get("createdAt") or ""))
+            out.append(node["post"])
+        return out
+
+    @staticmethod
+    def _quote(rec: dict, image_urls: list[str]) -> str:
+        kind = rec.get("$type", "")
+        if kind.endswith("#viewNotFound") or kind.endswith("#viewDetached"):
+            return "\n\n(Quoting a post that is no longer available.)"
+        if kind.endswith("#viewBlocked"):
+            return "\n\n(Quoting a post that can't be viewed.)"
+        if not kind.endswith("#viewRecord"):
+            return ""  # a quoted feed, list or starter pack: nothing worth reading
+        handle = (rec.get("author") or {}).get("handle", "?")
+        text = f"\n\nQuoting @{handle}: {_bsky_text(rec.get('value') or {})}"
+        for e in rec.get("embeds") or []:
+            parts = _bsky_embed(e)
+            image_urls += [u for u, _ in parts.images]
+            text += "".join(f"\n[Image: {alt}]" for _, alt in parts.images if alt)
+            if (ext := parts.external) and ext.get("title"):
+                text += f"\nLink: {ext['title']}" + (f" ({ext['uri']})" if ext.get("uri") else "")
+        return text
+
+    def _video(self, url: str, dest_dir: Path) -> Path | None:
+        if self.video is None:
+            return None
+        try:
+            return self.video.download(url, dest_dir, None).video_path
+        except DownloadFailed as e:  # keep the text and thumbnail; the video is a bonus
+            log.info("bluesky video download failed for %s: %s", url, e.detail or e)
+            return None
 
 
 class RedditFetcher:

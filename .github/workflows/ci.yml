@@ -169,25 +169,28 @@ jobs:
         run: uv run --frozen --extra cpu pytest -q -m "not slow" --ignore=tests/test_migrations.py
 
   docker:
-    # The CPU image builds only when files that go into it change (not pushed). The CUDA image is built and
-    # published by release.yml only. Compose files are checked by the scripts job (`docker compose config`).
+    # The CPU image builds when files that go into it change (not pushed). If its dependency image is already
+    # published (deploy/docker/deps-key.sh unchanged), only the app layer is built on top of it, in seconds; otherwise
+    # the whole image, as a check that the new dependencies install. Compose files are checked by the scripts job.
     needs: changes
     if: needs.changes.outputs.docker == 'true' || needs.changes.outputs.ci == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [cpu]
     steps:
       - uses: actions/checkout@v4
-      - name: Free disk space for the CUDA image
-        if: matrix.target == 'cuda'
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - name: Published dependency image?
+        id: deps
+        run: |
+          ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/scrollback:deps-$(deploy/docker/deps-key.sh)-cpu-linux-amd64"
+          if docker buildx imagetools inspect "$ref" >/dev/null 2>&1; then
+            echo "arg=CPU_DEPS=$ref" >> "$GITHUB_OUTPUT"; echo "Building on $ref"
+          else
+            echo "New dependencies: building the whole image"
+          fi
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
-          target: ${{ matrix.target }}
+          target: cpu
           platforms: linux/amd64
+          build-args: ${{ steps.deps.outputs.arg }}
           push: false
-          # No layer cache: uploading the multi-GB cache took longer than the build it saved.

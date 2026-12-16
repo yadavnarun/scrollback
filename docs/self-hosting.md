@@ -286,6 +286,9 @@ docker compose up -d
 docker compose logs migrate  # "database is up to date"
 ```
 
+Most upgrades download a few MB: the image's large layers (system packages, Python, PyTorch) are shared between
+releases and change only when a dependency does.
+
 `migrate` runs on every `up` and applies new migrations before the API and workers start; if it fails, they don't
 start and the database stays at the last migration that succeeded. Pin a version with
 `SCROLLBACK_IMAGE=ghcr.io/yadavnarun/scrollback:X.Y.Z` (GPU: `:X.Y.Z-cuda`) to upgrade on your own schedule.

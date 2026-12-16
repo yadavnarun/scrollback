@@ -1,0 +1,86 @@
+# How it works
+
+```mermaid
+flowchart LR
+  share["Share sheet · iOS Shortcut ·<br/>browser extension"] --> api["FastAPI"]
+  api --> q[("Procrastinate queue<br/>(in Postgres)")]
+  q --> w["Workers"]
+  subgraph pipeline["Pipeline (per save)"]
+    direction LR
+    f[fetch] --> m[media] --> v[visual] --> t[transcribe] --> c[craft] --> u[understand] --> vf[verify] --> i[index]
+  end
+  w --> pipeline
+  i --> db[("Postgres + pgvector")]
+  db --> app["PWA: Today · Search · Ask · Recall · Browse"]
+```
+
+## The pipeline
+
+| Step | What happens |
+|---|---|
+| **fetch** | yt-dlp for Instagram and YouTube, fxtwitter for X, the Reddit and HN APIs, trafilatura for pages (optionally rendered with Playwright), public APIs for GitHub, GitLab, Gitea, arXiv, Wikipedia and Google Docs, markitdown / pdfminer.six / pypdf for documents. Links are routed by what the server actually sends back. |
+| **media** | ffmpeg normalises the video. Long videos keep only frames. |
+| **visual** | TransNetV2 finds shot cuts, perceptual hashes drop duplicate frames, and OCR runs where on-screen text changes (RapidOCR; EasyOCR for Devanagari). |
+| **transcribe** | Demucs separates voice from music, Silero VAD finds speech, Whisper large-v3-turbo transcribes (MLX on a Mac, faster-whisper elsewhere). Hindi is kept and translated. |
+| **craft** | Optical flow, cut rate and audio onsets, plus contact sheets the model reads, become named editing techniques with evidence. |
+| **understand** | The model writes the summary, key points, Recall questions, topics and tags as schema-checked JSON, steered by your profile. Long documents are summarised in parts first. |
+| **verify** | A fast model checks each key point against the source and drops what it can't support. |
+| **index** | Chunks are embedded with multilingual-e5 into pgvector, next to Postgres full-text. |
+| **deeper** | After a save is ready, a background job looks up what it mentions (OpenAlex, web search, Wikipedia) and writes a cited note per thing. [research.md](research.md) |
+| **themes** | Every few saves, near-duplicate tags are merged and the library graph is clustered into named themes. [graph.md](graph.md) |
+
+## What you can save
+
+Instagram reels, YouTube videos, X posts, Reddit threads, Hacker News posts, web pages, PDFs, Word / PowerPoint /
+Excel / EPUB / OpenDocument / RTF / Markdown / CSV / JSON files, podcasts and other audio, GitHub / GitLab / Codeberg
+repos, issues and files, arXiv papers, Wikipedia articles, public Google Docs / Slides / Sheets, screenshots and screen
+recordings.
+
+- Scanned PDFs are OCR'd. Every page is searchable, and key points cite pages.
+- Old binary Office files (.doc, .xls, .ppt) aren't supported. Save them as .docx / .xlsx / .pptx or PDF.
+- Pages behind a login or paywall fail with a clear message. Pages that build their text with JavaScript need
+  `pipeline.steps.fetch.render_js: auto` and the Playwright extra
+  (`cd backend && uv sync --extra render && uv run playwright install chromium`).
+- GitHub allows 60 anonymous API calls an hour. Set `GITHUB_TOKEN` for more.
+
+## AI calls and cost
+
+| Action | Calls |
+|---|---|
+| A save | 4–5: notes, a check with the fast model, links to related saves, and for videos how it was made. One more if the check finds the notes misleading. |
+| Deeper research (automatic) | Up to 6 more per save: one to plan, one per thing researched (at most 5). |
+| A long document | Up to `max_chunks` + 1 (9 by default) to write its notes, when it's over 60,000 characters. |
+| An Ask question | 2: plan the search, then answer. |
+| A topic summary or weekly digest | 1 each. |
+
+So budget about 10 calls per save. To halve it, set `research.mode: manual` (Settings › Pipeline › Deeper) and
+research only when you tap **Go deeper**. With a CLI provider these count against your plan's limits; with `api` they
+are billed per token.
+
+## Privacy
+
+Everything runs on your machine except:
+
+- **Your AI provider** sees the text and frames it's asked about.
+- **X posts** are read through the public fxtwitter API, which sees the post IDs you save.
+- **Deeper research** sends short search queries about each save to public search engines (via
+  [ddgs](https://github.com/deedy5/ddgs)), OpenAlex and Wikipedia. `research.mode: off` stops it;
+  `research.engine: searxng` keeps web searches on your own SearXNG.
+
+Links to private or local addresses (`127.0.0.1`, `192.168.x.x`, other containers) are refused, so nobody who can
+save a link can make the server probe your network. Set `ALLOW_PRIVATE_URLS=true` to save pages from your LAN.
+
+## Built with
+
+| Concern | Tool |
+|---|---|
+| Web app | React · Vite PWA · Tailwind v4 · [shadcn/ui](https://ui.shadcn.com) · TanStack Query · Motion |
+| Browser extension | [WXT](https://wxt.dev) (Chrome, Edge, Firefox) |
+| API & data | FastAPI · SQLAlchemy 2 · Alembic · Postgres 17 + pgvector |
+| Jobs | [Procrastinate](https://procrastinate.readthedocs.io) (Postgres-native queue) |
+| Spaced repetition | [FSRS](https://github.com/open-spaced-repetition/py-fsrs) |
+| Research | [OpenAlex](https://openalex.org) · [ddgs](https://github.com/deedy5/ddgs) / [SearXNG](https://github.com/searxng/searxng) · Wikipedia |
+| AI | Official CLIs · LiteLLM · Instructor |
+| Documents | [markitdown](https://github.com/microsoft/markitdown) · pdfminer.six · pypdf · trafilatura · optional Playwright |
+| Media & ML | yt-dlp · ffmpeg · TransNetV2 · OpenCV · librosa · RapidOCR / EasyOCR · Demucs · Silero VAD · MLX Whisper · faster-whisper · fastembed |
+| Quality | [Inspect AI](https://inspect.aisi.org.uk) evals · pytest against real Postgres · Vitest · axe-core |

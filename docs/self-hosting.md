@@ -6,7 +6,7 @@ models run.
 | | Mac native | Docker, CPU | Docker, NVIDIA GPU |
 |---|---|---|---|
 | Runs on | Apple Silicon Mac | Any Linux (amd64 / arm64), Windows (WSL 2), Mac | Linux amd64 + NVIDIA GPU |
-| Install | `./deploy/run.sh`, `deploy/scrollback install` ([README](../README.md#setup-on-a-mac-once)) | `docker compose up -d` | `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d` |
+| Install | `./deploy/run.sh`, `deploy/scrollback install` ([Mac setup](mac-setup.md)) | `docker compose up -d` | `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d` |
 | Speech to text | MLX Whisper on the Apple GPU | faster-whisper, int8 on the CPU | faster-whisper, float16 on the GPU |
 | Shot detection, vocal separation, EasyOCR | Apple GPU (MPS) | CPU | GPU (CUDA) |
 | AI provider | Any: the CLIs (`claude`, `codex`, …) or `api` | `api` (API keys, Ollama) | `api` (API keys, Ollama) |

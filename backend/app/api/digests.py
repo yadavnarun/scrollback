@@ -29,7 +29,7 @@ def list_digests(limit: int = 12, scope: str = "personal", user: User = Depends(
     vault_id = _vault(session, user, scope)
     sc = resolve_scope(session, user)
     rows = session.scalars(select(Digest).where(Digest.vault_id == vault_id)
-                           .order_by(Digest.week_start.desc()).limit(min(limit, 52)))
+                           .order_by(Digest.week_start.desc()).limit(max(1, min(limit, 52))))
     return [{"id": d.id, "vault_id": d.vault_id, "week_start": d.week_start.isoformat(), "markdown": d.markdown,
              "citations": live_citations(session, d.citations, sc),
              "item_count": d.item_count, "created_at": d.created_at.isoformat()} for d in rows]

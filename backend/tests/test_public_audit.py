@@ -112,3 +112,8 @@ def test_linked_images_and_videos_are_size_capped(tmp_path, monkeypatch):
     assert fetchers.save_video(http, "https://x.test/big-chunked", tmp_path / "v.mp4") is None
     assert not (tmp_path / "v.mp4").exists()
     assert fetchers.save_video(http, "https://x.test/small", tmp_path / "s.mp4") == tmp_path / "s.mp4"
+
+
+def test_negative_paging_values_are_clamped_not_500(authed):
+    assert authed.get("/api/reels?offset=-5").status_code == 200
+    assert authed.get("/api/digests?limit=-1").status_code == 200

@@ -398,7 +398,7 @@ def list_reels(topic_id: int | None = None, status: str | None = None, kind: str
         q = q.where(tuple_(Reel.created_at, Reel.id) < tuple_(ts, rid))
     limit = max(1, min(limit, 200))
     rows = session.scalars(q.order_by(Reel.created_at.desc(), Reel.id.desc()).limit(limit + 1)
-                           .offset(0 if cursor else offset)).all()
+                           .offset(0 if cursor else max(0, offset))).all()
     more = len(rows) > limit
     rows = rows[:limit]
     return {"items": [reel_card(r, user.id) for r in rows], "total": total,

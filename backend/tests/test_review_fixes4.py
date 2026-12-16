@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.models import Creator, MetricsSnapshot, Reel
 
@@ -163,5 +163,7 @@ def test_gate_backfills_after_dropping(db_session):
         r.insights = [Insight(position=0, text=f"{word} point", importance="core")]  # has substance
         db_session.add(r); db_session.flush()
         index_step(db_session, r, emb)
+    # every item has the same fake vector, which the approximate (HNSW) index may return only part of: search exactly
+    db_session.execute(text("SET LOCAL enable_indexscan = off"))
     hits = hybrid_search(db_session, emb, "alpha", limit=2, reranker=DropOdd())
     assert len(hits) == 2

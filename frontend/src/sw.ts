@@ -10,7 +10,7 @@ declare const self: ServiceWorkerGlobalScope;
 
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
-registerRoute(new NavigationRoute(createHandlerBoundToURL("/index.html"), { denylist: [/^\/api\//, /^\/media\//, /^\/share-target/] }));
+registerRoute(new NavigationRoute(createHandlerBoundToURL("/index.html"), { denylist: [/^\/api\//, /^\/media\//, /^\/share-target/, /\.shortcut$/] }));
 
 // --- Updates -------------------------------------------------------------------------------------
 // A new version waits until the page says it's a good moment (src/lib/freshness.ts → SKIP_WAITING),

@@ -167,33 +167,6 @@ export function IosAddArt() {
     </Frame>
   );
 }
-
-/** The Apple Shortcut, as the Shortcuts editor shows its actions. */
-export function ShortcutArt({ endpoint }: { endpoint: string }) {
-  const Token = ({ children, hue }: { children: ReactNode; hue: string }) =>
-    <span className={cn(hue, "mx-0.5 inline-flex items-center rounded-md bg-(--tc)/18 px-1.5 py-px font-semibold text-(--tc-ink)")}>{children}</span>;
-  const Action = ({ hue, icon, children }: { hue: string; icon: ReactNode; children: ReactNode }) => (
-    <div className="flex gap-2.5 rounded-xl bg-card p-3 text-[12.5px] leading-5 shadow-card">
-      <span className={cn(hue, "grid size-6 flex-none place-items-center rounded-md bg-(--tc) text-background [&_svg]:size-3.5")}>{icon}</span>
-      <div className="min-w-0">{children}</div>
-    </div>
-  );
-  return (
-    <div aria-hidden className="w-full max-w-[360px] space-y-2 rounded-[22px] bg-muted/70 p-3 select-none">
-      <Action hue="tc-slate" icon={<Share strokeWidth={2.5} />}>Receive <Token hue="tc-sky">URLs</Token> and <Token hue="tc-sky">Text</Token> input from <Token hue="tc-sky">Share Sheet</Token></Action>
-      <Action hue="tc-mint" icon={<Globe strokeWidth={2.5} />}>
-        Get contents of <Token hue="tc-sky"><span className="max-w-[150px] truncate">{endpoint}</span></Token>
-        <div className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[11.5px] text-muted-foreground">
-          <span>Method</span><span className="font-semibold text-foreground">POST</span>
-          <span>Header</span><span className="truncate"><b className="text-foreground">Authorization</b> · Bearer <i>your code</i></span>
-          <span>Body</span><span>JSON · <b className="text-foreground">text</b> = <Token hue="tc-orchid">Shortcut Input</Token></span>
-        </div>
-      </Action>
-      <Action hue="tc-tangerine" icon={<Check strokeWidth={3} />}>Show notification <Token hue="tc-sky">Saved to Scrollback</Token></Action>
-    </div>
-  );
-}
-
 /* --------------------------------------------------------------------------------------------- Desktop */
 
 function DesktopChrome({ children, right }: { children?: ReactNode; right: ReactNode }) {

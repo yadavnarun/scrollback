@@ -4,6 +4,21 @@ iOS and iPadOS don't support the Web Share Target API, so an installed Scrollbac
 share sheet (see `docs/browser-support.md`). An Apple Shortcut does the same job: it shows up in the share sheet,
 takes whatever you shared and POSTs it to your Scrollback server.
 
+## The quick way (about a minute)
+
+Open Scrollback on the iPhone, open **Settings → Set up this device** (or the welcome steps), and in **Add the
+Scrollback Shortcut**:
+
+1. Tap **Make a key** and copy it.
+2. Tap **Get the Shortcut**, then **Add Shortcut**.
+3. It asks two things: paste the **address** (shown under the button) and then the **key**.
+
+Now **Share → Scrollback** works in any app. The first time, tap **Always Allow** when it asks to connect.
+
+The Shortcut is `frontend/public/Scrollback.shortcut`, served by your own server at `/Scrollback.shortcut`. It holds
+no address or key of anyone's: it asks for both when you add it. Build your own instead with the recipe below if you
+want extras such as a vault picker.
+
 ## What the server expects
 
 `POST <server>/api/reels` (`backend/app/api/reels.py`, `share()`)
@@ -30,7 +45,7 @@ In Scrollback, open **Settings → Account → Access tokens**, create one named
 shown once (it starts with `sbp_`); if you lose it, revoke it and make another. A token per device means you can
 revoke just this one later without touching anything else.
 
-## Build it (about two minutes)
+## Build it yourself (about two minutes)
 
 1. Open the **Shortcuts** app → **+** (new shortcut). Tap the name at the top, call it **Scrollback**, and pick an icon.
 2. Tap the **ⓘ** (Details) button at the bottom → turn on **Show in Share Sheet** → Done.
@@ -77,3 +92,15 @@ revoke just this one later without touching anything else.
 
 Web Share Target works only on Chromium-based browsers on Android (installed PWA). WebKit (every browser on iOS) does
 not implement it; see `docs/browser-support.md` for the sources and current status.
+
+## Rebuilding the shipped Shortcut
+
+`deploy/ios-shortcut/build_shortcut.py` writes the unsigned Shortcut. iOS only imports signed ones, so sign it on a
+Mac (`shortcuts sign` contacts Apple; "anyone" mode uses an anonymous Apple certificate, not your name):
+
+```bash
+python3 deploy/ios-shortcut/build_shortcut.py /tmp/Scrollback.shortcut
+shortcuts sign --mode anyone --input /tmp/Scrollback.shortcut --output frontend/public/Scrollback.shortcut
+```
+
+The signing certificate in the current file is valid until January 2028; re-sign before then.

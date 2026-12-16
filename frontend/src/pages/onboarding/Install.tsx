@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { Check, ChevronDown, Info, Keyboard, Lock, MonitorSmartphone } from "lucide-react";
+import { Check, ChevronDown, Download, Info, Keyboard, KeyRound, Lock, MonitorSmartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Aside, Chip, CopyField, Kbd, toast, useApi } from "@/components/kit";
+import { Aside, Chip, CopyField, errorText, Kbd, toast, useApi } from "@/components/kit";
+import { membersApi } from "@/lib/vaults";
 import { api } from "@/lib/api";
 import { currentDeployment, httpsDocsUrl, insecureContext } from "@/lib/deployment";
 import { BROWSER_NAME, isStandalone, promptInstall, useInstallPrompt, type Platform, type PlatformKey } from "@/lib/platform";
 import { cn } from "@/lib/utils";
-import { AndroidMenuArt, AndroidShareArt, DesktopInstallArt, ExtensionArt, IosAddArt, IosShareArt, MENU_ICONS, ShortcutArt, type MenuSpec } from "./art";
+import { AndroidMenuArt, AndroidShareArt, DesktopInstallArt, ExtensionArt, IosAddArt, IosShareArt, MENU_ICONS, type MenuSpec } from "./art";
 import { Move, StepHead } from "./parts";
 
 const LABEL: Record<PlatformKey, string> = { android: "Android", ios: "iPhone & iPad", "firefox-android": "Firefox Android", desktop: "Computer" };
@@ -155,25 +156,44 @@ function IosSetup({ platform, standalone }: { platform: Platform; standalone: bo
           : <p>In {BROWSER_NAME[platform.browser]}, tap <b>Share</b> (<Kbd>⎙</Kbd> in the address bar, or inside the <Kbd>⋯</Kbd> menu). In the sheet that opens, <b>scroll down the list of actions</b> to <b>Add to Home Screen</b>, then tap <b>Add</b>. Not in the list? Tap <b>Edit Actions…</b> at the very bottom and add it, or open this page in Safari and do it there.</p>}
       </Move>
 
-      <Move n={2} title="Share from other apps with a Shortcut" art={<ShortcutArt endpoint={`${origin}/api/reels`} />}>
-        <p>iPhone doesn't let web apps appear in the share sheet. A small Apple Shortcut does the same job: it takes whatever you share and sends it here.</p>
+      <Move n={2} title="Add the Scrollback Shortcut">
+        <p>iPhone doesn't let web apps into the share sheet, so a ready-made Apple Shortcut does it: whatever you share goes straight to your library.</p>
       </Move>
-
-      <ol className="-mt-2 mb-2 ml-[42px] space-y-2.5 text-[15px] leading-6 text-muted-foreground [counter-reset:s] [&_b]:font-semibold [&_b]:text-foreground">
-        {[
-          <>Open <b>Shortcuts</b>, tap <b>+</b>, name it <b>Scrollback</b>. In its <Kbd>ⓘ</Kbd> settings turn on <b>Show in Share Sheet</b>, accepting URLs and Text.</>,
-          <>Add <b>Get Contents of URL</b> with the address below. Set <b>Method</b> to POST, add a header <b>Authorization</b> = <code className="rounded bg-muted px-1 text-[13px]">Bearer</code> + an access token from <b>Settings → Account</b>.</>,
-          <>Under <b>Request Body</b> choose JSON, add a Text field named <b>text</b> and set it to <b>Shortcut Input</b>.</>,
-          <>Add <b>Show Notification</b> ("Saved to Scrollback"). Now Share → <b>Scrollback</b> works everywhere.</>,
-        ].map((s, i) => (
-          <li key={i} className="grid grid-cols-[18px_1fr] gap-2"><span className="tabular font-display font-semibold text-subtle-foreground">{String.fromCharCode(97 + i)}</span><span>{s}</span></li>
-        ))}
-      </ol>
-      <div className="ml-[42px] space-y-2">
-        <CopyField label="Address" value={`${origin}/api/reels`} />
-        <Aside icon={<Info />}>Make a token just for this Shortcut in <b>Settings → Account → Access tokens</b> (it's shown once). Anyone with it can save to your library; revoke it there if your phone goes missing. To save into shared vaults, add a <b>vaults</b> field — see <b>docs/ios-shortcut.md</b>.</Aside>
-      </div>
+      <ShortcutSteps origin={origin} />
     </div>
+  );
+}
+
+/** Make a key, get the signed Shortcut (frontend/public/Scrollback.shortcut), paste two answers when it asks. */
+function ShortcutSteps({ origin }: { origin: string }) {
+  const [key, setKey] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function makeKey() {
+    setBusy(true);
+    try { setKey((await membersApi.createToken("iPhone Shortcut")).token); }
+    catch (e) { toast(`Couldn't make a key — ${errorText(e)}`); }
+    finally { setBusy(false); }
+  }
+  const step = "grid grid-cols-[18px_1fr] gap-2";
+  const letter = "tabular font-display font-semibold text-subtle-foreground";
+  return (
+    <ol className="-mt-2 mb-2 ml-[42px] space-y-4 text-[15px] leading-6 text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">
+      <li className={step}><span className={letter}>a</span><div className="min-w-0 space-y-2">
+        <span>Make a key for this iPhone. It lets the Shortcut save to your library, and you can revoke it in <b>Settings → Account</b>.</span>
+        {key ? <CopyField label="Key (shown once)" value={key} />
+          : <div><Button size="sm" variant="secondary" disabled={busy} onClick={makeKey}><KeyRound />{busy ? "Making…" : "Make a key"}</Button></div>}
+      </div></li>
+      <li className={step}><span className={letter}>b</span><div className="min-w-0 space-y-2">
+        <span>Get the Shortcut and tap <b>Add Shortcut</b>.</span>
+        <div><Button size="sm" asChild><a href="/Scrollback.shortcut"><Download />Get the Shortcut</a></Button></div>
+      </div></li>
+      <li className={step}><span className={letter}>c</span><div className="min-w-0 space-y-2">
+        <span>When it asks, paste the address, then the key.</span>
+        <CopyField label="Address" value={origin} />
+      </div></li>
+      <li className={step}><span className={letter}>d</span><span>Done. In any app, tap <b>Share → Scrollback</b>. The first time, allow it to connect.</span></li>
+      <li className="pt-1"><Aside icon={<Info />}>Rather build it yourself, or save into shared vaults? The steps are in <b>docs/ios-shortcut.md</b>.</Aside></li>
+    </ol>
   );
 }
 

@@ -28,9 +28,11 @@ def _mount_frontend(app: FastAPI, dist: Path) -> None:
             raise HTTPException(status_code=404, detail="Not found")
         candidate = (dist / path).resolve()
         if path and candidate.is_file() and dist.resolve() in candidate.parents:
-            no_cache = candidate.name in ("sw.js", "index.html", "manifest.webmanifest")
+            no_cache = candidate.name in ("sw.js", "index.html", "manifest.webmanifest", "Scrollback.shortcut")
             headers = {"Cache-Control": "no-cache"} if no_cache else {"Cache-Control": "public, max-age=31536000, immutable"}
-            return FileResponse(candidate, headers=headers)
+            # the signed iOS Shortcut: a binary download that iOS hands to the Shortcuts app
+            media = "application/octet-stream" if candidate.suffix == ".shortcut" else None
+            return FileResponse(candidate, headers=headers, media_type=media)
         return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
 
 

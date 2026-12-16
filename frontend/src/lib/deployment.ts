@@ -53,6 +53,20 @@ export function restartCommand(d: Deployment | null = currentDeployment()): stri
   return d === "native" ? "deploy/scrollback restart" : "docker compose up -d";
 }
 
+const DOCS = "https://github.com/yadavnarun/scrollback/blob/main/docs";
+
+/** How to put HTTPS in front of it (phones only install and share to a secure site): the Cloudflare Tunnel steps for
+ *  the Mac, the Docker HTTPS section otherwise. */
+export function httpsDocsUrl(d: Deployment | null = currentDeployment()): string {
+  return d === "native" ? `${DOCS}/mac-setup.md#reach-it-from-your-phone-cloudflare-tunnel` : `${DOCS}/self-hosting.md#https-for-your-phone`;
+}
+
+/** True on plain HTTP from another machine (http://192.168.x.x): no service worker, so no install, share or push.
+ *  localhost counts as secure. */
+export function insecureContext(w: { isSecureContext?: boolean } | undefined = typeof window === "undefined" ? undefined : window): boolean {
+  return !!w && w.isSecureContext === false;
+}
+
 /** Test hook. */
 export function resetDeployment(): void {
   known = undefined;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { currentDeployment, envFile, envFileWhere, hostLabel, rememberDeployment, resetDeployment, restartCommand, serverName, ServerName } from "./deployment";
+import { currentDeployment, envFile, envFileWhere, hostLabel, httpsDocsUrl, insecureContext, rememberDeployment, resetDeployment, restartCommand, serverName, ServerName } from "./deployment";
 
 afterEach(() => resetDeployment());
 
@@ -28,5 +28,18 @@ describe("deployment copy", () => {
     rememberDeployment(undefined);
     rememberDeployment("kubernetes" as never);
     expect(currentDeployment()).toBe("native");
+  });
+});
+
+describe("HTTPS help", () => {
+  it("links the Mac to the Cloudflare Tunnel steps and Docker to its HTTPS section", () => {
+    expect(httpsDocsUrl("native")).toMatch(/docs\/mac-setup\.md#reach-it-from-your-phone-cloudflare-tunnel$/);
+    expect(httpsDocsUrl("docker")).toMatch(/docs\/self-hosting\.md#https-for-your-phone$/);
+    expect(httpsDocsUrl(null)).toMatch(/self-hosting\.md#https-for-your-phone$/);
+  });
+  it("is only needed on plain HTTP", () => {
+    expect(insecureContext({ isSecureContext: false })).toBe(true);
+    expect(insecureContext({ isSecureContext: true })).toBe(false);
+    expect(insecureContext(undefined)).toBe(false);
   });
 });

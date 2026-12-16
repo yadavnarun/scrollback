@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Check, ChevronDown, Info, Keyboard, MonitorSmartphone } from "lucide-react";
+import { Check, ChevronDown, Info, Keyboard, Lock, MonitorSmartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Aside, Chip, CopyField, Kbd, toast } from "@/components/kit";
+import { Aside, Chip, CopyField, Kbd, toast, useApi } from "@/components/kit";
+import { api } from "@/lib/api";
+import { currentDeployment, httpsDocsUrl, insecureContext } from "@/lib/deployment";
 import { BROWSER_NAME, isStandalone, promptInstall, useInstallPrompt, type Platform, type PlatformKey } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { AndroidMenuArt, AndroidShareArt, DesktopInstallArt, ExtensionArt, IosAddArt, IosShareArt, MENU_ICONS, ShortcutArt, type MenuSpec } from "./art";
@@ -23,6 +25,7 @@ export function Install({ platform, detected, onPlatform }: { platform: Platform
   return (
     <div>
       <StepHead eyebrow={platform.key === detected.key ? `This device · ${BROWSER_NAME[detected.browser]}` : `Setting up · ${LABEL[platform.key]}`} title={title}>{intro}</StepHead>
+      {insecureContext() && <HttpsNote />}
 
       <div className="mb-7">
         <div className="mb-2 text-meta font-medium text-muted-foreground">Setting up a different device?</div>
@@ -43,6 +46,23 @@ export function Install({ platform, detected, onPlatform }: { platform: Platform
 }
 
 /* ------------------------------------------------------------------------------------------------ pieces */
+
+/** On plain HTTP (http://192.168.x.x) browsers won't install the app, list it in Share or send notifications. Say so
+ *  first, with the setup page for how this server runs, rather than steps that can't work. */
+function HttpsNote() {
+  const settings = useApi(["settings"], () => api.settings());
+  const d = settings.data?.deployment ?? currentDeployment();
+  const host = typeof location !== "undefined" ? location.host : "this address";
+  return (
+    <Aside icon={<Lock />} className="mb-7">
+      <p role="status"><b>Phone sharing and installing need HTTPS.</b> This page is on <b>http://{host}</b>, so phones won't install
+        Scrollback, show it in Share or send notifications. Saving from this browser still works.</p>
+      <p className="mt-2"><a href={httpsDocsUrl(d)} target="_blank" rel="noreferrer"
+        className="font-semibold text-foreground underline decoration-border underline-offset-2">
+        {d === "native" ? "Set up HTTPS with a free Cloudflare Tunnel" : "Set up HTTPS (Cloudflare Tunnel or Caddy)"}</a>, then open the https:// address on your phone.</p>
+    </Aside>
+  );
+}
 
 function InstalledNote() {
   return (

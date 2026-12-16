@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Bell, Blocks, ChevronDown, ChevronRight, Cpu, DatabaseBackup, Download, Globe, HardDrive, LogOut, PencilLine, RefreshCw,
-  RotateCcw, Smartphone, Sparkles, Upload, UserRound, UsersRound, Vault as VaultIcon, Wand2, Workflow, FolderInput,
+  Bell, Blocks, ChevronDown, ChevronRight, Cpu, DatabaseBackup, Download, FlaskConical, Globe, HardDrive, LogOut, PencilLine,
+  RefreshCw, RotateCcw, Smartphone, Sparkles, Trash2, Upload, UserRound, UsersRound, Vault as VaultIcon, Wand2, Workflow, FolderInput,
 } from "lucide-react";
 import { Avatar, useMe, useScopeLabel } from "../components/vaults";
 import { hasShared } from "../lib/vaults";
@@ -20,7 +20,38 @@ import { currentSubscription, disablePush, enablePush, pushSupported } from "../
 import { timeAgo } from "../lib/util";
 import { cn } from "../lib/utils";
 import { useOutbox } from "../state/outbox";
+import { useAddSample } from "../components/sample";
 import { Badge, Code, INLINE_LINK, ROW, Row, Rows } from "./settings/rows";
+
+/** The sample library (backend/app/sample.py): remove it once you've had a look, or add it to explore. */
+function SampleRow() {
+  const qc = useQueryClient();
+  const status = useApi(["sample"], () => api.sampleStatus());
+  const add = useAddSample();
+  const [busy, setBusy] = useState(false);
+  const n = status.data?.count ?? 0;
+  if (!status.data) return null;
+  const remove = async () => {
+    if (!await confirmDialog({
+      title: "Remove the sample library?",
+      body: `The ${n} made-up items, their Recall cards and the sample chats and collections go. Your own saves stay as they are.`,
+      confirm: "Remove sample library", danger: true,
+    })) return;
+    setBusy(true);
+    try { const r = await api.removeSample(); toast(`Removed ${r.removed} sample item${r.removed === 1 ? "" : "s"}`); await qc.invalidateQueries(); }
+    catch (e) { toast(errorText(e) ?? "Couldn't remove the sample library"); }
+    finally { setBusy(false); }
+  };
+  return n > 0
+    ? <Row id="sample" icon={<FlaskConical />} title="Sample library" badge={<Badge tone="warn">In your library</Badge>}
+        actions={<Button size="sm" variant="destructive" disabled={busy} onClick={remove}><Trash2 />{busy ? "Removing…" : "Remove sample library"}</Button>}>
+        <span className="tabular">{n}</span> made-up items, each marked Sample, sit alongside your own saves.
+      </Row>
+    : <Row id="sample" icon={<FlaskConical />} title="Sample library"
+        actions={<Button size="sm" variant="secondary" disabled={add.busy} onClick={add.add}>{add.busy ? "Adding…" : "Add sample library"}</Button>}>
+        A small made-up library to explore Today, Recall and Ask. Remove it here any time.
+      </Row>;
+}
 
 type LearnedProfile = { markdown: string; learned_markdown: string; edited: boolean; built_at: string | null;
   signals_count: number; signals_total: number; items_count: number; rebuilding: boolean };
@@ -326,6 +357,7 @@ export default function Settings() {
             {st?.failed ? <> · <Link to="/list?status=failed" className={cn(INLINE_LINK, "text-destructive no-underline")}>{st.failed} need{st.failed === 1 ? "s" : ""} attention</Link></> : null}.
             {" "}Markdown files that open straight in Obsidian.{hasShared(me.data?.vaults) && <> Exports {scope === "all" ? "everything you can see" : scopeLabel}, with your own notes.</>}
           </Row>
+          <SampleRow />
         </Rows>
 
         <SectionLabel>What Scrollback has learned about you</SectionLabel>

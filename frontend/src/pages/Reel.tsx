@@ -24,6 +24,7 @@ import { NoteField } from "./item/Note";
 import { SourceDrawer } from "./item/SourceDrawer";
 import { Failed, Partial, Processing, QuickImported } from "./item/Status";
 import { importsApi } from "../lib/imports";
+import { SampleNote } from "../components/sample";
 import { TopicPicker } from "./item/TopicPicker";
 import { InVaults } from "./item/Vaults";
 import { useMe } from "../components/vaults";
@@ -217,6 +218,7 @@ export default function ReelPage() {
       {(card.status === "queued" || card.status === "processing") && <Processing r={r ?? card} />}
       {r?.partial && r.status === "ready" && <Partial onRetry={() => retry("Trying the full download")} />}
       {r?.features?.quick === true && r.status === "ready" && <QuickImported canEdit={canEdit} onUnderstand={() => act(() => importsApi.understandItem(id), "Understanding it — notes in a minute or two", reload)} />}
+      {card.sample && <SampleNote className="mt-5" />}
       {r?.audio_url && <AudioPlayer src={r.audio_url} seek={seek} />}
 
       {card.summary && (

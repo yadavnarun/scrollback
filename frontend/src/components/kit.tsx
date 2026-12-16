@@ -224,6 +224,14 @@ const ROW = "item-row group/row relative flex min-h-20 gap-3.5 px-(--gutter) py-
   "[content-visibility:auto] [contain-intrinsic-size:auto_108px] " +
   "[&+&]:before:absolute [&+&]:before:top-0 [&+&]:before:right-(--gutter) [&+&]:before:left-[calc(var(--gutter)+74px)] [&+&]:before:border-t [&+&]:before:border-border [&+&]:before:content-['']";
 
+/** Marks an item from the sample library, wherever items are listed. */
+export function SampleTag({ className }: { className?: string }) {
+  return (
+    <span className={cn("inline-flex h-[18px] flex-none items-center rounded-full bg-foreground/8 px-1.5 text-[11px] font-semibold tracking-wide text-foreground/70 uppercase", className)}
+      title="From the sample library. Remove it in Settings.">Sample</span>
+  );
+}
+
 /** The canonical list row: thumb · title · one line of context · meta (topic, creator, age). */
 export function ItemRow({ r, onChanged, showSnippet = false }: { r: Card; onChanged?: () => void; showSnippet?: boolean }) {
   const title = r.title || r.source_title || (r.status === "failed" ? "Couldn't process this save" : `New save from ${hostOf(r.url) || kindLabel(r.kind)}`);
@@ -238,6 +246,7 @@ export function ItemRow({ r, onChanged, showSnippet = false }: { r: Card; onChan
         <StatusLine r={r} onChanged={onChanged} />
         {r.status === "ready" && (
           <Dots className="mt-2">
+            {r.sample && <SampleTag />}
             {r.topics[0] && <>{<TopicTag t={r.topics[0]} />}{r.topics.length > 1 && <span className="ml-1 text-subtle-foreground">+{r.topics.length - 1}</span>}</>}
             {r.creator_handle && <span className="truncate">{at(r.creator_handle, r.kind)}</span>}
             <span className="tabular">{timeAgo(r.created_at)}</span>

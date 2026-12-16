@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import { ChevronRight, Info, RotateCw, TriangleAlert } from "lucide-react";
 import { STEP_LABEL, STEPS } from "../../components/kit";
+import { ModelProgress, NotifyWhenReady, useModelStatus } from "../../components/getting-ready";
+import { modelsPending } from "../../lib/models";
 import { Button } from "../../components/ui/button";
 import type { ReelCard } from "../../lib/api";
 import { failedBody, rawError } from "../../lib/item";
@@ -10,25 +12,37 @@ import { errorAction, ERROR_TITLE } from "../../lib/ux";
 /** Queued / processing: a coral progress rail (the one coral thing here) with the current step named in plain ink,
  *  and a promise it'll finish without you. Same steps and wording as the list's StatusLine. */
 export function Processing({ r }: { r: ReelCard }) {
+  const models = useModelStatus();
   const idx = r.status === "queued" ? -1 : Math.max(0, STEPS.indexOf((r.current_step || "fetch") as (typeof STEPS)[number]));
   const queued = r.status === "queued";
   const now = queued ? "Waiting its turn" : `${STEP_LABEL[r.current_step || ""] || "Processing"}…`;
+  // First run: the worker is still downloading its models, which this save waits for. Say that, not "Fetching… 1/8".
+  if (modelsPending(models)) return (
+    <>
+      <ModelProgress status={models} className="mt-6"
+        note="This happens once, on the first run. Your save waits for the models, then carries on by itself. You can leave this page." />
+      <NotifyWhenReady className="mt-3" />
+    </>
+  );
   return (
-    <section role="status" aria-live="polite" className="mt-6 rounded-2xl bg-card p-4 shadow-card ring-1 ring-border dark:ring-transparent">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className={cn("font-display text-heading font-semibold", queued ? "text-muted-foreground" : "text-foreground")}>{now}</span>
-        <span className="text-meta font-semibold text-subtle-foreground tabular">{idx + 1}/{STEPS.length}</span>
-      </div>
-      <div className="mt-3 grid grid-cols-8 gap-1" aria-hidden>
-        {STEPS.map((s, i) => (
-          <i key={s} className={cn("h-1.5 rounded-full bg-muted transition-colors duration-300",
-            i < idx && "bg-primary", i === idx && "animate-blink bg-primary")} />
-        ))}
-      </div>
-      <p className="mt-3 text-sm text-muted-foreground">
-        It'll be understood and filed for you — key points, topics and connections land here on their own. You can leave this page.
-      </p>
-    </section>
+    <>
+      <section role="status" aria-live="polite" className="mt-6 rounded-2xl bg-card p-4 shadow-card ring-1 ring-border dark:ring-transparent">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className={cn("font-display text-heading font-semibold", queued ? "text-muted-foreground" : "text-foreground")}>{now}</span>
+          <span className="text-meta font-semibold text-subtle-foreground tabular">{idx + 1}/{STEPS.length}</span>
+        </div>
+        <div className="mt-3 grid grid-cols-8 gap-1" aria-hidden>
+          {STEPS.map((s, i) => (
+            <i key={s} className={cn("h-1.5 rounded-full bg-muted transition-colors duration-300",
+              i < idx && "bg-primary", i === idx && "animate-blink bg-primary")} />
+          ))}
+        </div>
+        <p className="mt-3 text-sm text-muted-foreground">
+          It'll be understood and filed for you — key points, topics and connections land here on their own. You can leave this page.
+        </p>
+      </section>
+      <NotifyWhenReady className="mt-3" />
+    </>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, ChevronRight, ClipboardPaste, ImagePlus, Share2, Smartphone } from "lucide-react";
-import { ItemRow, List, Logo, Mark, SectionLabel, Thumb, TopicTag, at } from "../../components/kit";
+import { ItemRow, List, Logo, Mark, SampleTag, SectionLabel, Thumb, TopicTag, at } from "../../components/kit";
 import { Button, buttonVariants } from "../../components/ui/button";
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from "../../components/ui/carousel";
 import { Skeleton } from "../../components/ui/skeleton";
@@ -143,6 +143,7 @@ function JuCard({ r }: { r: CardWithInsight }) {
       className={cn(CARD, "flex h-full flex-col p-4 select-none press active:bg-muted/50")}>
       <div className="flex items-center gap-2 text-meta font-medium text-muted-foreground">
         {t ? <TopicTag t={t} link={false} /> : <span>Saved</span>}
+        {r.sample && <SampleTag />}
         <span className="ml-auto tabular text-subtle-foreground">{timeAgo(r.created_at)}</span>
       </div>
       {text && <p className="mt-2.5 mb-4 line-clamp-5 font-serif text-[16.5px] leading-6 text-foreground text-pretty [&:lang(hi)]:line-clamp-4 [&:lang(hi)]:leading-[29px]" lang={lang(text)}>{text}</p>}
@@ -284,7 +285,7 @@ const APPS = [
 ];
 
 /** No saves yet: how sharing from the phone works, with a little share sheet, and the add-sheet CTA. */
-export function FirstRun({ onAdd }: { onAdd: () => void }) {
+export function FirstRun({ onAdd, onSample, addingSample }: { onAdd: () => void; onSample?: () => void; addingSample?: boolean }) {
   return (
     <section className="animate-rise pt-4" aria-labelledby="fr-h">
       <Logo size="lg" className="mb-7" />
@@ -343,6 +344,11 @@ export function FirstRun({ onAdd }: { onAdd: () => void }) {
       </Link>
 
       <Button size="lg" className="mt-8 w-full" onClick={onAdd}><ClipboardPaste />Paste a link to start</Button>
+      {onSample && (
+        <Button size="lg" variant="ghost" className="mt-2 w-full" disabled={addingSample} onClick={onSample}>
+          {addingSample ? "Adding samples…" : "Or explore with a sample library"}
+        </Button>
+      )}
       <p className="mt-3 flex items-center justify-center gap-1.5 text-meta text-muted-foreground">
         <ImagePlus className="size-4" />Screenshots, PDFs and podcasts work too
       </p>

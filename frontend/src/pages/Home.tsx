@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Settings, X } from "lucide-react";
 import { AddSheet } from "../components/AddSheet";
+import { ModelProgress, useModelStatus } from "../components/getting-ready";
+import { SampleNote, useAddSample } from "../components/sample";
 import { ScopeEmpty, ScopeSwitcher, useScopeLabel } from "../components/vaults";
 import { useScope } from "../lib/scope";
 import { ErrorState, Fab, Health, IconButton, Mark, PageHeader, SkeletonRows, toast, useHealth, usePaged } from "../components/kit";
@@ -26,6 +28,7 @@ export default function Home() {
   const outbox = useOutbox();
   const health = useHealth(outbox.count);
   const today = useToday();
+  const models = useModelStatus();
   const scope = useScope();
   const { label: scopeLabel } = useScopeLabel();
   const query = useMemo(() => ({}), []);
@@ -36,6 +39,7 @@ export default function Home() {
   const [entering] = useState(() => !feed.items.length && !today.data);
 
   const refreshAll = useCallback(() => Promise.all([today.refresh(), feed.refreshFirst()]), [today.refresh, feed.refreshFirst]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sample = useAddSample(refreshAll);
   const ptr = usePullToRefresh(refreshAll);
   useOnVisible(refreshAll);
 
@@ -144,6 +148,10 @@ export default function Home() {
         </div>
       )}
 
+      <ModelProgress status={models} className="mt-4"
+        note="Only on the first run. Saves wait for the models, then carry on by themselves." />
+      {feed.items.some((r) => r.sample) && <SampleNote className="mt-4" />}
+
       {!emptyLibrary && (
         <div {...rise(0, "mt-6")}>
           {d ? <RecallCard recall={d.recall} /> : today.loading ? <LeadSkeleton /> : null}
@@ -164,7 +172,7 @@ export default function Home() {
         <ErrorState error={today.rawError ?? new Error(feed.error)} title={today.rawError ? undefined : "Can't load your library"}
           onRetry={() => { feed.reload(); today.refresh(); }} />
       )}
-      {emptyLibrary && (scope === "all" ? <FirstRun onAdd={() => setAdding(true)} /> : <ScopeEmpty onAdd={() => setAdding(true)} />)}
+      {emptyLibrary && (scope === "all" ? <FirstRun onAdd={() => setAdding(true)} onSample={sample.add} addingSample={sample.busy} /> : <ScopeEmpty onAdd={() => setAdding(true)} />)}
 
       <Feed groups={groups} done={feed.done} total={feed.total} onChanged={feed.reload}
         title={scope === "all" ? undefined : scope === "personal" ? "Only yours" : `Everything in ${scopeLabel}`} />

@@ -1,6 +1,7 @@
 import { SSEParser } from "./util";
 import { getScope, withScope, type ScopeId } from "./scope";
 import { rememberDeployment, type Deployment } from "./deployment";
+import type { ModelStatus } from "./models";
 
 export type TopicRef = { id: number; name: string };
 export type ReelCard = {
@@ -13,6 +14,8 @@ export type ReelCard = {
   created_at: string | null; snippet?: string; match?: string;
   /** "PDF", "DOCX", "MP3"… for documents and audio (null otherwise; absent on older servers) */
   file_type?: string | null;
+  /** From the sample library (Settings removes it) */
+  sample?: boolean;
 };
 /** The knowledge graph (GET /api/graph): saves (r<id>), Deeper research (n<id>) and names shared by saves (e:<name>). */
 export type GraphNode = {
@@ -78,7 +81,8 @@ export type NodeDetail = NodeCard & {
   children: NodeCard[]; parents: NodeCard[];
 };
 export type Topic = { id: number; name: string; description: string | null; count: number };
-export type Stats = { total: number; ready: number; processing: number; failed: number; worker_alive: boolean };
+/** `models`: the worker's first-run model download (lib/models.ts); null before a worker has reported, absent on older servers. */
+export type Stats = { total: number; ready: number; processing: number; failed: number; worker_alive: boolean; models?: ModelStatus | null };
 export type RecallCard = { id: number; question: string; answer: string; insight: string; reel_id: number; reel_title: string | null;
   kind: string; thumb_url: string | null; reps: number };
 export type Creator = { id: number; handle: string; name: string | null; platform: string; url: string | null; followed: boolean; count: number };
@@ -205,6 +209,10 @@ export const api = {
   renameTopic: (id: number, name: string) => req<Topic>(`/api/topics/${id}`, { method: "PATCH", body: json({ name }) }),
   mergeTopic: (id: number, into_id: number) => req<Topic>(`/api/topics/${id}/merge`, { method: "POST", body: json({ into_id }) }),
   stats: () => req<Stats>("/api/stats"),
+  /** The sample library in your own library: how many items, add it, remove it (backend/app/sample.py). */
+  sampleStatus: () => req<{ count: number }>("/api/sample"),
+  addSample: () => req<{ count: number; indexing: boolean }>("/api/sample", { method: "POST" }),
+  removeSample: () => req<{ removed: number }>("/api/sample", { method: "DELETE" }),
   search: (q: string, f: { kinds?: string[]; topicIds?: number[] } = {}) => {
     const p = new URLSearchParams({ q });
     f.kinds?.forEach((k) => p.append("kind", k));

@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Check, ClipboardPaste, KeyRound } from "lucide-react";
+import { ArrowUpRight, Check, ClipboardPaste, FlaskConical, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { pickLink } from "@/components/AddSheet";
 import { Aside, errorText, useApi } from "@/components/kit";
+import { ModelProgress, NotifyWhenReady, useModelStatus } from "@/components/getting-ready";
+import { useAddSample } from "@/components/sample";
+import { modelsPending } from "@/lib/models";
 import { isInstagramLink } from "@/lib/share";
 import { buzz } from "@/lib/ux";
 import { StepHead } from "./parts";
@@ -32,6 +35,8 @@ export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s
   const settings = useApi(["settings"], () => api.settings());
   const owner = me.data ? me.data.user.role === "owner" : false;
   const needsCookies = owner && settings.data?.cookies_uploaded === false && isInstagramLink(link);
+  const models = useModelStatus();
+  const waiting = modelsPending(models);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -60,7 +65,9 @@ export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s
         {saved.retried ? "You'd saved it before and it didn't work then, so it's being tried again now."
           : saved.duplicate
           ? "You'd saved that one before, so nothing new was added."
-          : "Scrollback is watching or reading it now. The very first save downloads Scrollback's models (about 6 GB), so it can take 10–20 minutes. After that, most saves take under a minute. You don't need to wait."}
+          : waiting
+          ? "Scrollback is still downloading its models (once, on the first run), so this save waits for them and then carries on by itself. You don't need to wait."
+          : "Scrollback is watching or reading it now. Most saves take under a minute. You don't need to wait."}
       </StepHead>
       <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-card p-4 shadow-card dark:border-transparent">
         <span className="grid size-11 flex-none place-items-center rounded-full bg-success/15 text-success"><Check className="size-5" strokeWidth={2.5} /></span>
@@ -73,6 +80,8 @@ export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s
         </div>
         <Button asChild variant="ghost" size="sm"><Link to={`/reels/${saved.id}`}>Open<ArrowUpRight /></Link></Button>
       </div>
+      {!saved.duplicate && <ModelProgress status={models} className="mt-3" />}
+      {!saved.duplicate && <NotifyWhenReady className="mt-3" />}
     </div>
   );
 
@@ -99,6 +108,27 @@ export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s
       <p className="mt-6 text-meta text-muted-foreground">
         Works with Instagram, YouTube, Reddit, X, Hacker News and any web page. Screenshots can be added from the <b className="font-semibold text-foreground">+</b> button later.
       </p>
+      <SampleOffer />
     </div>
+  );
+}
+
+/** No link to hand, or rather look around first: a made-up library to explore (removable in Settings). */
+function SampleOffer() {
+  const status = useApi(["sample"], () => api.sampleStatus());
+  const sample = useAddSample();
+  const added = (status.data?.count ?? 0) > 0;
+  return (
+    <section className="mt-8 border-t border-border pt-6">
+      <h2 className="font-display text-heading font-semibold">Or look around first</h2>
+      <p className="mt-1.5 text-[15px] leading-6 text-muted-foreground text-pretty">
+        Load a small made-up library to see Today, Recall and Ask at work. Each item is marked as a sample, and you can remove them all in Settings.
+      </p>
+      {added
+        ? <p role="status" className="mt-3 flex items-center gap-2 font-semibold"><Check className="size-4 text-success" strokeWidth={3} />Sample library added. It's on Today.</p>
+        : <Button variant="secondary" className="mt-3" disabled={sample.busy} onClick={sample.add}>
+            <FlaskConical />{sample.busy ? "Adding samples…" : "Explore with a sample library"}
+          </Button>}
+    </section>
   );
 }

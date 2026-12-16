@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.4.0](https://github.com/yadavnarun/scrollback/compare/v0.3.0...v0.4.0) (2026-12-16)
+
+
+### Features
+
+* **app:** show the model download, offer the sample library and ready notifications ([bc7d752](https://github.com/yadavnarun/scrollback/commit/bc7d752e1d65149c076413de2d38f1aa10fd9753))
+* **import:** bulk import from pastes, bookmarks, Pocket, Raindrop, Readwise, Instagram and YouTube exports ([709705f](https://github.com/yadavnarun/scrollback/commit/709705fcbbdb3529da173711954a847d83b1e04e))
+* **import:** Import many page, progress with pause/cancel, quick-import banner and docs ([deebd38](https://github.com/yadavnarun/scrollback/commit/deebd389d5c1db61f1d1fb7d961f2087924686bf))
+* **item:** show key-point and technique times without playable media ([fd59eac](https://github.com/yadavnarun/scrollback/commit/fd59eac03dc8032d367156a2a56a3cc871e86125))
+* **models:** download models in the background when a worker starts, with progress ([1851306](https://github.com/yadavnarun/scrollback/commit/18513063add51dac963e31488dc9d9a2f2c487cb))
+* **onboarding:** say plainly when phone sharing needs HTTPS ([5118369](https://github.com/yadavnarun/scrollback/commit/5118369bb3e7a0b01b6ef6532a6d69a16652977d))
+* **sample:** a removable sample library in your own library ([40416d8](https://github.com/yadavnarun/scrollback/commit/40416d83cac5518624de74a9a236780e1362c880))
+* **sample:** free stock photos for the sample library's thumbnails ([fb9e3af](https://github.com/yadavnarun/scrollback/commit/fb9e3af438bf66cf9ace5fdafa085216c1c560bc))
+* **sample:** photo thumbnails, a creator swipe file, a podcast and a lived-in Recall ([b038153](https://github.com/yadavnarun/scrollback/commit/b0381530940c92a07422ef790c91b680aabe0046))
+* share an item's notes and an Ask answer as plain text ([a55f317](https://github.com/yadavnarun/scrollback/commit/a55f3179ebcf1388b5da6b2671e1a6ce35f83d71))
+
+
+### Bug Fixes
+
+* **models:** don't reload EasyOCR/Demucs or flash progress on a restart ([c7986e0](https://github.com/yadavnarun/scrollback/commit/c7986e0b522247127c815130f8c48fa91f822eb6))
+* **models:** warm up Demucs only where separate_vocals would use it ([c4463e8](https://github.com/yadavnarun/scrollback/commit/c4463e8e6c10740407e12f27c0b9f1ee3d829bf3))
+* **today:** keep a card's time on one line next to the Sample tag ([5473d7e](https://github.com/yadavnarun/scrollback/commit/5473d7ed920973207ec6f14598ebc20193eabf1a))
+
+
+### Performance
+
+* **pipeline:** notes first, overlapped steps, leaner transcription and Deeper ([39a675e](https://github.com/yadavnarun/scrollback/commit/39a675e8a4997de71ae5d17fcca9db5638d8a507))
+
+
+### Documentation
+
+* **readme:** four short clips of what a save gives you ([b54d5c1](https://github.com/yadavnarun/scrollback/commit/b54d5c11566b90a87442115c43a703e58e777c47))
+* **readme:** lead with what a save gives you back ([a76c579](https://github.com/yadavnarun/scrollback/commit/a76c579cf6a320e5d48a70a22ece2d80855b7a76))
+* **readme:** re-record the demo clips at full size ([c453dd9](https://github.com/yadavnarun/scrollback/commit/c453dd9512b3935a798eea3f93b51fa5ca5fb937))
+* say the model download happens in the background, with progress ([dbca43c](https://github.com/yadavnarun/scrollback/commit/dbca43c95515917f8d9fa0139b8c0ffcff2c4353))
+
 ## [0.3.0](https://github.com/yadavnarun/scrollback/compare/v0.2.0...v0.3.0) (2026-12-16)
 
 

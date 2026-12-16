@@ -2,7 +2,7 @@
   "name": "scrollback-extension",
   "description": "Save the page you're on to your Scrollback library.",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "wxt",

@@ -15,6 +15,9 @@ const MiniGraph = lazy(() => import("@/components/MiniGraph"));
 const fmt = (n: number) => Intl.NumberFormat("en", { notation: "compact" }).format(n);
 
 /** One researched thing: a cited note, the saves that mention it (and what they said), and where to go next. */
+/** Source links come from third-party search results: only ever open http(s) ones. */
+const webUrl = (u?: string | null) => (u && /^https?:\/\//i.test(u) ? u : undefined);
+
 export default function NodePage() {
   const id = Number(useParams().id);
   const qc = useQueryClient();
@@ -34,7 +37,8 @@ export default function NodePage() {
   const cites = d.source_list.map((s) => ({ n: s.n, reel_id: 0, title: s.title, creator_handle: s.site, thumb_url: null }) as Citation);
   const open = (c: Citation) => {
     const src = d.source_list.find((s) => s.n === c.n);
-    if (src?.url) window.open(src.url, "_blank", "noopener,noreferrer");
+    const url = webUrl(src?.url);
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
   };
   const expand = async () => {
     setBusy(true);
@@ -128,7 +132,7 @@ export default function NodePage() {
           <ol className="-mt-1 flex flex-col">
             {d.source_list.map((s) => (
               <li key={s.n}>
-                <a href={s.url} target="_blank" rel="noopener noreferrer"
+                <a href={webUrl(s.url)} target="_blank" rel="noopener noreferrer"
                   className="group flex min-h-11 items-baseline gap-3 py-1.5 text-sm">
                   <span className="tabular w-4 flex-none text-meta font-bold text-subtle-foreground">{s.n}</span>
                   <span className="min-w-0 flex-1">

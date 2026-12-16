@@ -79,6 +79,15 @@ def test_listing_by_someone_elses_collection_shows_nothing(authed, db_session, m
     assert personal_vault_id(db_session, bob_user.id)  # bob is a normal member with his own vault
 
 
+def test_research_sources_keep_only_web_links():
+    """Deeper's source links come from third-party search results and are opened by the app: http(s) only."""
+    from app.research import Source, _sources_out
+
+    out = _sources_out([Source("ok", "https://doi.org/10.1/x", ""), Source("bad", "javascript:alert(1)", ""),
+                        Source("data", " data:text/html,<b>x</b>", "")])
+    assert [s["url"] for s in out] == ["https://doi.org/10.1/x", None, None]
+
+
 def test_linked_images_and_videos_are_size_capped(tmp_path, monkeypatch):
     """An image/video URL taken from a saved page or post is streamed with a cap, not read whole into memory."""
     import httpx

@@ -298,8 +298,14 @@ def _find(session: Session, key: str) -> Node | None:
     return session.scalar(select(Node).where(Node.key == key))
 
 
+def _web_url(url: str | None) -> str | None:
+    """http(s) links only: source URLs come from third-party search results and are opened by the app."""
+    url = (url or "").strip()
+    return url if url.lower().startswith(("http://", "https://")) else None
+
+
 def _sources_out(sources: list[Source]) -> list[dict]:
-    return [{"n": i + 1, "title": s.title, "url": s.url, "site": s.site} for i, s in enumerate(sources)]
+    return [{"n": i + 1, "title": s.title, "url": _web_url(s.url), "site": s.site} for i, s in enumerate(sources)]
 
 
 def research_seed(session: Session, seed: Seed, researcher, n_sources: int) -> tuple[Node | None, dict | None]:

@@ -68,7 +68,7 @@ export type Verdict = "supports" | "nuances" | "contradicts" | "unclear";
 export type NodeCard = { id: number; name: string; kind: NodeKind; summary: string | null; status: string; year: number | null; sources: number };
 export type DeeperNode = NodeCard & { mention: string | null; check: { verdict: Verdict; note: string } | null; via_node_id: number | null };
 export type Deeper = { status: "queued" | "running" | "done" | "failed" | null; error?: string | null; mode: "auto" | "manual" | "off"; nodes: DeeperNode[] };
-export type NodeSource = { n: number; title: string; url: string; site: string };
+export type NodeSource = { n: number; title: string; url: string | null; site: string };
 export type NodeDetail = NodeCard & {
   body: string | null; facts: { text: string; source: number | null }[]; source_list: NodeSource[];
   leads: { name: string; kind: NodeKind; why: string }[];

@@ -155,6 +155,9 @@ export function groupByDay<T extends { created_at: string | null }>(items: T[], 
   return groups;
 }
 
+/** README section on exporting Instagram cookies (Settings › Instagram "How?"). */
+export const COOKIES_HELP = "https://github.com/yadavnarun/scrollback#instagram-downloads-cookies";
+
 export type ErrorAction = { label: string; to?: string; action?: "retry" | "delete" };
 
 const ACTIONS: Record<string, ErrorAction> = {
@@ -163,6 +166,7 @@ const ACTIONS: Record<string, ErrorAction> = {
   reddit_key: { label: "Add Reddit key", to: "/settings#reddit" },
   gone: { label: "Delete", action: "delete" },
   blocked: { label: "Retry", action: "retry" },
+  ai_setup: { label: "Fix AI settings", to: "/settings#ai" },
   ai: { label: "Retry", action: "retry" },
   fetch: { label: "Retry", action: "retry" },
   processing: { label: "Retry", action: "retry" },
@@ -178,6 +182,7 @@ export const ERROR_TITLE: Record<string, string> = {
   reddit_key: "Reddit needs a key",
   gone: "Post is private or deleted",
   blocked: "The site refused the download",
+  ai_setup: "AI isn't set up",
   ai: "The AI couldn't finish",
   fetch: "Couldn't fetch it",
   processing: "Processing failed",

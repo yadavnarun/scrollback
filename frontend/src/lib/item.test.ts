@@ -90,6 +90,8 @@ describe("failed saves", () => {
   it("maps codes to one plain line and strips the stage prefix", () => {
     expect(failedBody("reddit_key")).toMatch(/Reddit key/);
     expect(failedBody("unknown_code")).toBe(failedBody("processing"));
+    expect(failedBody("ai_setup")).toBe("Scrollback has no working AI key, so it couldn't understand this save. Add your provider's key in .env (Docker) or backend/.env (Mac), restart, then tap Retry.");
+    expect(failedBody("ig_login")).toMatch(/^Instagram only shares reels with signed-in accounts\..*Settings › Instagram, then tap Retry\.$/);
     expect(rawError("fetch failed: Reddit needs a key")).toBe("Reddit needs a key");
     expect(rawError("  ")).toBeNull();
   });

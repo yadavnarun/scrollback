@@ -20,8 +20,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from app.ai.base import (BaseProvider, Capabilities, Health, ProviderError, extract_json, image_note, is_strict_schema,
-                         schema_error)
+from app.ai.base import (BaseProvider, Capabilities, Health, ProviderError, drop_blank_credentials, env_file_hint,
+                         extract_json, image_note, is_strict_schema, schema_error)
 
 log = logging.getLogger("scrollback.ai")
 
@@ -100,7 +100,7 @@ class LiteLLMProvider(BaseProvider):
     def _model(self, model: str | None) -> str:
         if not model:
             raise ProviderError("AI_PROVIDER=api needs a model: set AI_MODEL (or AI_MODEL_PIPELINE / AI_MODEL_ASK / "
-                                "AI_MODEL_FAST) in backend/.env, e.g. AI_MODEL=openai/gpt-4.1-mini",
+                                f"AI_MODEL_FAST) in {env_file_hint()}, e.g. AI_MODEL=openai/gpt-4.1-mini",
                                 kind="config", provider=self.name)
         return model
 
@@ -139,7 +139,7 @@ class LiteLLMProvider(BaseProvider):
         msg = str(e)[:400]
         if isinstance(e, lm.AuthenticationError):
             return ProviderError(f"api: the API key for {model} is missing or was rejected — set the provider's key "
-                                 f"(e.g. OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY) in backend/.env. ({msg})",
+                                 f"(e.g. OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY) in {env_file_hint()}. ({msg})",
                                  kind="not_logged_in", provider=self.name)
         if isinstance(e, lm.RateLimitError):
             return ProviderError(f"api: rate limit or quota reached for {model} — wait and retry, or check billing. ({msg})",
@@ -223,18 +223,24 @@ class LiteLLMProvider(BaseProvider):
     def health(self) -> Health:
         models = sorted({m for m in (self.model_for(t) for t in ("pipeline", "ask", "fast")) if m})
         if not models:
-            return Health(ok=False, detail="No model configured: set AI_MODEL (e.g. openai/gpt-4.1-mini) in backend/.env")
+            return Health(ok=False, detail=f"No model configured: set AI_MODEL (e.g. openai/gpt-4.1-mini) in {env_file_hint()}")
         try:
             lm = _litellm()
         except ImportError:
             return Health(ok=False, detail="The litellm package isn't installed (uv sync)")
+        # LiteLLM only checks that a key variable exists, so an empty `OPENAI_API_KEY=` would pass: blanks are unset.
+        drop_blank_credentials()
         missing: list[str] = []
         for m in models:
             try:
-                env = lm.validate_environment(model=m)
+                env = lm.validate_environment(model=m, api_base=self.settings.ai_api_base)
             except Exception:  # noqa: BLE001
                 continue
-            missing += [k for k in env.get("missing_keys", []) if k not in missing]
+            keys = env.get("missing_keys", [])
+            if self.settings.ai_api_base:  # the endpoint is configured (ai.api_base), just not as an env var
+                keys = [k for k in keys if not k.endswith("_API_BASE")]
+            missing += [k for k in keys if k not in missing]
         if missing:
-            return Health(ok=False, detail="Missing API key env var(s): " + ", ".join(missing), missing_keys=missing)
+            return Health(ok=False, detail=f"Missing API key(s): {', '.join(missing)}. Add them to {env_file_hint()}, "
+                                           "then restart.", missing_keys=missing)
         return Health(ok=True, detail="key(s) present for " + ", ".join(models))

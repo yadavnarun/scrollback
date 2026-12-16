@@ -15,7 +15,10 @@ set -eu
 : "${DATA_DIR:=/data}"
 : "${MODELS_DIR:=/models}"
 : "${SCROLLBACK_CONFIG:=/config/scrollback.yaml}"
-export DATA_DIR MODELS_DIR SCROLLBACK_CONFIG
+# Tells the app it runs in Docker: it names .env + `docker compose` in its help, and with no AI provider set anywhere
+# (no AI_PROVIDER, no ai.provider in scrollback.yaml) it uses `api` rather than the CLIs, which aren't in the image.
+SCROLLBACK_DEPLOYMENT=docker
+export DATA_DIR MODELS_DIR SCROLLBACK_CONFIG SCROLLBACK_DEPLOYMENT
 
 if [ "$(id -u)" = 0 ]; then
   if [ -n "${PGID:-}" ] && [ "$PGID" != "$(id -g app)" ]; then groupmod -o -g "$PGID" app; usermod -g "$PGID" app; fi
@@ -30,25 +33,48 @@ fi
 
 SECRETS="$DATA_DIR/secrets.env"
 
+read_secrets() {
+  if [ -z "${APP_TOKEN:-}" ]; then APP_TOKEN="$(sed -n 's/^APP_TOKEN=//p' "$SECRETS")"; fi
+  if [ -z "${SESSION_SECRET:-}" ]; then SESSION_SECRET="$(sed -n 's/^SESSION_SECRET=//p' "$SECRETS")"; fi
+  export APP_TOKEN SESSION_SECRET
+}
+
 load_secrets() {
   # APP_TOKEN / SESSION_SECRET from the environment (.env), else generated once into $DATA_DIR/secrets.env.
+  # `docker compose up -d && docker compose exec api scrollback token` can get here twice at once: the file is
+  # written whole under a private name and hard-linked into place, which fails if it's already there, so the first
+  # writer wins and everyone reads the same secrets.
   if [ -z "${APP_TOKEN:-}" ] || [ -z "${SESSION_SECRET:-}" ]; then
     if [ ! -s "$SECRETS" ]; then
-      (umask 077 && python -c 'import secrets
+      tmp="$(mktemp "$SECRETS.XXXXXX")"  # unique even across containers sharing the volume; mode 600
+      python -c 'import secrets
 print("APP_TOKEN=" + secrets.token_urlsafe(12))
-print("SESSION_SECRET=" + secrets.token_urlsafe(32))' > "$SECRETS.tmp" && mv "$SECRETS.tmp" "$SECRETS")
-      echo "Created your access code: $(sed -n 's/^APP_TOKEN=//p' "$SECRETS")  (kept in $SECRETS; set APP_TOKEN in .env to choose your own)"
+print("SESSION_SECRET=" + secrets.token_urlsafe(32))' > "$tmp"
+      if ln "$tmp" "$SECRETS" 2>/dev/null || { [ ! -s "$SECRETS" ] && mv -f "$tmp" "$SECRETS"; }; then
+        echo "Created your access code: $(sed -n 's/^APP_TOKEN=//p' "$SECRETS")  (kept in $SECRETS; set APP_TOKEN in .env to choose your own)"
+      fi
+      rm -f "$tmp"
     fi
-    if [ -z "${APP_TOKEN:-}" ]; then APP_TOKEN="$(sed -n 's/^APP_TOKEN=//p' "$SECRETS")"; fi
-    if [ -z "${SESSION_SECRET:-}" ]; then SESSION_SECRET="$(sed -n 's/^SESSION_SECRET=//p' "$SECRETS")"; fi
-    export APP_TOKEN SESSION_SECRET
+    read_secrets
   fi
+}
+
+wait_for_secrets() {
+  # `token` reads what the api container created rather than racing it; it creates them only if none appear.
+  i=0
+  while [ ! -s "$SECRETS" ] && [ "$i" -lt 15 ]; do sleep 1; i=$((i + 1)); done
+}
+
+ai_setup_check() {
+  # Loud start-up warning when no AI is usable (no key, no model, a CLI provider in Docker). No network.
+  python -m app.ai.setup_check || true
 }
 
 cmd="${1:-api}"
 case "$cmd" in
   api)
     load_secrets
+    ai_setup_check
     exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --proxy-headers \
       --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-127.0.0.1,172.16.0.0/12}" ;;
   worker)
@@ -103,6 +129,7 @@ PY
   seed-demo)
     exec python scripts/seed_demo.py ;;
   token)
+    if [ -z "${APP_TOKEN:-}" ]; then wait_for_secrets; fi
     load_secrets >/dev/null
     echo "$APP_TOKEN" ;;
   *)

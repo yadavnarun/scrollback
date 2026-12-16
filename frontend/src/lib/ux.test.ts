@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorAction, groupByDay, topicColor, TOPIC_COLORS } from "./ux";
+import { COOKIES_HELP, errorAction, ERROR_TITLE, groupByDay, topicColor, TOPIC_COLORS } from "./ux";
 
 describe("groupByDay", () => {
   const now = new Date("2026-12-02T15:00:00");
@@ -30,6 +30,14 @@ describe("errorAction", () => {
     expect(errorAction("reddit_key")?.label).toMatch(/Reddit/);
     expect(errorAction("gone")?.label).toBe("Delete");
     expect(errorAction(null)).toBeNull();
+  });
+  it("sends AI set-up failures to Settings › AI, not to a retry that can't work", () => {
+    expect(errorAction("ai_setup")).toEqual({ label: "Fix AI settings", to: "/settings#ai" });
+    expect(ERROR_TITLE.ai_setup).toBe("AI isn't set up");
+    expect(errorAction("ai")?.action).toBe("retry");
+  });
+  it("links the cookies how-to in the README", () => {
+    expect(COOKIES_HELP).toBe("https://github.com/yadavnarun/scrollback#instagram-downloads-cookies");
   });
 });
 

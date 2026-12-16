@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kindLabel, shareRedirect, sourceLabel } from "./share";
+import { isInstagramLink, kindLabel, shareRedirect, sourceLabel } from "./share";
 
 describe("shareRedirect", () => {
   it("sends shared files to the upload flow", () => {
@@ -85,5 +85,16 @@ describe("takeAndUpload reports rejected files", () => {
     expect(out).toEqual(["id"]);
     expect(rejected).toHaveLength(1);
     expect(store.size).toBe(0);
+  });
+});
+
+describe("isInstagramLink", () => {
+  it("spots Instagram links, bare or in shared text", () => {
+    expect(isInstagramLink("https://www.instagram.com/reel/abc/")).toBe(true);
+    expect(isInstagramLink("instagram.com/p/xyz")).toBe(true);
+    expect(isInstagramLink("Look at this https://instagr.am/p/1")).toBe(true);
+    expect(isInstagramLink("https://youtube.com/watch?v=1")).toBe(false);
+    expect(isInstagramLink("https://notinstagram.company.com/x")).toBe(false);
+    expect(isInstagramLink("")).toBe(false);
   });
 });

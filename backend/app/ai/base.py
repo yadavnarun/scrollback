@@ -44,6 +44,8 @@ class ProviderError(RuntimeError):
 def plain_message(e: "ProviderError", doing: str = "finish this") -> str:
     """What the owner sees for an AI failure: by kind, in plain words. The provider's own text (often a CLI's
     stderr) stays in the logs / error_detail."""
+    if e.kind == "not_logged_in" and e.provider == "api":  # API providers have a key, not a sign-in
+        return f"Your AI provider rejected the API key (or none is set), so it couldn't {doing}. See Settings › AI."
     return {
         "rate_limited": f"Your AI provider's usage limit was reached, so it couldn't {doing}. Wait a bit, then try again.",
         "not_logged_in": f"Your AI provider isn't signed in, so it couldn't {doing}. See Settings › AI.",
@@ -185,6 +187,22 @@ def classify(provider: str, text: str, *, login_hint: str) -> ProviderError:
     return ProviderError(f"{provider} failed: {snippet or 'no output'}", provider=provider)
 
 
+# ---------- where this install keeps its settings ----------
+
+def deployment() -> Literal["docker", "native"]:
+    """How Scrollback runs here: "docker" (the image's entrypoint exports SCROLLBACK_DEPLOYMENT=docker; the image also
+    sets BACKUPS=external) or "native" (deploy/run.sh on a Mac, or `uv run` from a checkout)."""
+    explicit = os.environ.get("SCROLLBACK_DEPLOYMENT", "").strip().lower()
+    if explicit in ("docker", "native"):
+        return explicit  # type: ignore[return-value]
+    return "docker" if os.environ.get("BACKUPS", "").lower() == "external" else "native"
+
+
+def env_file_hint() -> str:
+    """Where the owner puts keys, in the words of this install."""
+    return ".env (next to docker-compose.yml)" if deployment() == "docker" else "backend/.env"
+
+
 # ---------- credentials in backend/.env ----------
 
 _CRED = re.compile(r"(_API_KEY|_API_BASE|_API_VERSION|_TOKEN|_KEY)$|^(AZURE_|AWS_|VERTEX|LITELLM_|OLLAMA_|GOOGLE_)")
@@ -209,6 +227,19 @@ def load_dotenv_credentials(env_file: str | Path = ".env") -> None:
             os.environ[k] = v
 
 
+def drop_blank_credentials() -> list[str]:
+    """Remove credential-looking variables that are set but empty (`OPENAI_API_KEY=` in a copied .env.example reaches
+    the container's environment as ""). LiteLLM counts a key as present when the variable merely exists, so a blank
+    one would read as "ready" and only fail at the first save; unset, it's reported as missing. Returns the names."""
+    from app.config import Settings
+
+    own = set(Settings.model_fields) | Settings.legacy_names()
+    blank = [k for k, v in os.environ.items() if not v.strip() and _CRED.search(k) and k.lower() not in own]
+    for k in blank:
+        os.environ.pop(k, None)
+    return blank
+
+
 # ---------- base classes ----------
 
 class BaseProvider:
@@ -222,6 +253,7 @@ class BaseProvider:
     def __init__(self, settings: "Settings"):
         self.settings = settings
         load_dotenv_credentials(settings.model_config.get("env_file") or ".env")
+        drop_blank_credentials()
 
     # -- configuration --
     def model_for(self, task: Task, override: str | None = None) -> str | None:

@@ -61,7 +61,7 @@ export default function Login() {
           <label htmlFor="code" className="mb-2 block text-sm font-semibold text-foreground">Access code</label>
           <div className="relative">
             <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-subtle-foreground" />
-            <Input ref={input} id="code" type={joinToken(token) ? "text" : "password"} autoComplete="current-password" placeholder="The code from your Mac, or an invite link" className="pl-11"
+            <Input ref={input} id="code" type={joinToken(token) ? "text" : "password"} autoComplete="current-password" placeholder="The code from your server, or an invite link" className="pl-11"
               value={token} onChange={(e) => setToken(e.target.value)} autoFocus
               aria-invalid={!!error || undefined} aria-describedby={error ? "code-err" : "code-help"} />
           </div>
@@ -85,7 +85,7 @@ export default function Login() {
           )}
         </div>
 
-        <p className="mt-8 text-center text-meta text-subtle-foreground">Your library lives on your Mac. This just proves it's you.</p>
+        <p className="mt-8 text-center text-meta text-subtle-foreground">Your library lives on your own server. This just proves it's you.</p>
       </div>
     </div>
   );

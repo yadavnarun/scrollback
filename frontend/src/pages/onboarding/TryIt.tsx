@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Check, ClipboardPaste } from "lucide-react";
+import { ArrowUpRight, Check, ClipboardPaste, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { pickLink } from "@/components/AddSheet";
-import { errorText } from "@/components/kit";
+import { Aside, errorText, useApi } from "@/components/kit";
+import { isInstagramLink } from "@/lib/share";
 import { buzz } from "@/lib/ux";
 import { StepHead } from "./parts";
 import { useMe, VaultChips, VaultPicker } from "@/components/vaults";
@@ -27,6 +28,10 @@ export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s
   const [picked, setPicked] = useState<number[] | null>(null);
   const into = picked ?? defaultVaults(vaults, { last: loadLastVaults(), scope, personalId: me.data?.personal_vault_id });
   const sendVaults = vaults && vaults.length > 1 ? into : undefined;
+  // Instagram rarely hands over a reel without a login: warn the owner before the first save fails on it.
+  const settings = useApi(["settings"], () => api.settings());
+  const owner = me.data ? me.data.user.role === "owner" : false;
+  const needsCookies = owner && settings.data?.cookies_uploaded === false && isInstagramLink(link);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -55,7 +60,7 @@ export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s
         {saved.retried ? "You'd saved it before and it didn't work then, so it's being tried again now."
           : saved.duplicate
           ? "You'd saved that one before, so nothing new was added."
-          : "Scrollback is watching or reading it now. It usually takes under a minute, and you don't need to wait."}
+          : "Scrollback is watching or reading it now. The very first save downloads Scrollback's models (about 6 GB), so it can take 10–20 minutes. After that, most saves take under a minute. You don't need to wait."}
       </StepHead>
       <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-card p-4 shadow-card dark:border-transparent">
         <span className="grid size-11 flex-none place-items-center rounded-full bg-success/15 text-success"><Check className="size-5" strokeWidth={2.5} /></span>
@@ -84,6 +89,12 @@ export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s
           : <Button className="h-12 px-5" disabled={!link.trim() || busy}>{busy ? "Saving…" : "Save"}</Button>}
       </form>
       {error && <p role="alert" className="mt-3 text-sm font-medium text-destructive">{error}</p>}
+      {needsCookies && (
+        <Aside icon={<KeyRound />} className="mt-4">
+          <p role="status">Instagram usually blocks downloads without a login. Upload a cookies.txt from a spare Instagram account
+            in <Link to="/settings#instagram" className="font-semibold text-foreground underline decoration-border underline-offset-2">Settings › Instagram</Link> first.</p>
+        </Aside>
+      )}
       <VaultPicker className="mt-4" vaults={vaults} value={into} onChange={setPicked} disabled={busy} />
       <p className="mt-6 text-meta text-muted-foreground">
         Works with Instagram, YouTube, Reddit, X, Hacker News and any web page. Screenshots can be added from the <b className="font-semibold text-foreground">+</b> button later.

@@ -87,8 +87,10 @@ class AiBins(Section):
 
 
 class AiConfig(Section):
-    provider: str = Field("claude-cli", description="Which AI does the work: claude-cli, codex-cli, antigravity-cli, "
-                                                    "gemini-cli, copilot-cli, api, or an installed provider plugin. See docs/providers.md.")
+    # Docker's default is `api`: the provider CLIs aren't in the image (SCROLLBACK_DEPLOYMENT is set by its entrypoint).
+    provider: str = Field(default_factory=lambda: "api" if os.environ.get("SCROLLBACK_DEPLOYMENT") == "docker"
+                          else "claude-cli", description="Which AI does the work: claude-cli, codex-cli, antigravity-cli, "
+                                                    "gemini-cli, copilot-cli, api, or an installed provider plugin. Default: claude-cli, or api in Docker. See docs/providers.md.")
     models: AiModels = Field(default_factory=AiModels, description="Model per task. Empty = AI_MODEL / models.default, else the provider's default.")
     timeout_s: int = Field(300, ge=10, le=3600, description="Seconds before one AI call is abandoned.")
     api_base: str | None = Field(None, description="`api` provider only: a custom endpoint (remote Ollama, an OpenAI-compatible server).")

@@ -61,6 +61,7 @@ def step_doing(step: str | None) -> str:
     s = get_step(step or "")
     return getattr(s, "doing", None) or "processing it"
 AI_MESSAGE = "Your AI provider couldn't finish this item. Check Settings › AI, then tap Retry."
+AI_SETUP_KINDS = ("not_logged_in", "config", "missing_binary")
 
 
 def friendly_error(kind: str, step: str, e: Exception, cookies_uploaded: bool = True) -> str:
@@ -97,7 +98,8 @@ def error_code(kind: str, step: str, e: Exception) -> str:
     if isinstance(e, DownloadBlocked):
         return "ig_login" if kind == "instagram" else "blocked"
     if isinstance(e, ProviderError):
-        return "ai"
+        # No working AI at all (no key / not signed in / CLI missing / bad config): retrying won't help until it's set up.
+        return "ai_setup" if e.kind in AI_SETUP_KINDS else "ai"
     if isinstance(e, UnreadableMedia):
         return "unreadable"
     if "reddit app" in msg or "reddit_client" in msg:

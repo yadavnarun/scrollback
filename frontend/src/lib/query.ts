@@ -2,6 +2,7 @@ import { QueryCache, QueryClient, useQuery, type Query, type QueryKey, type UseQ
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 import type { PersistQueryClientOptions } from "@tanstack/react-query-persist-client";
 import { ApiError } from "./api";
+import { ServerName } from "./deployment";
 import { runInScope, scopedQuery, useScope } from "./scope";
 
 /* ---------------------------------------------------------------------------------------------
@@ -20,12 +21,12 @@ export const errorText = (e: unknown): string | null => {
   if (e == null) return null;
   if (isNetworkError(e)) {
     return isOffline() ? "You're offline. Anything you've opened recently still works."
-      : "Your Mac can't be reached right now. It'll catch up when it's back.";
+      : `${ServerName()} can't be reached right now. It'll catch up when it's back.`;
   }
   if (e instanceof ApiError) {
     if (e.status === 404) return "It may have been deleted or merged.";
     if (e.status === 401) return "You're signed out.";
-    if (e.status >= 500) return "Your Mac hit a snag. Try again in a moment.";
+    if (e.status >= 500) return `${ServerName()} hit a snag. Try again in a moment.`;
   }
   return e instanceof Error ? e.message || String(e) : String(e);
 };

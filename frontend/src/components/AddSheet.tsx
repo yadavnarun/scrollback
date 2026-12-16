@@ -14,6 +14,7 @@ import { useOutbox } from "../state/outbox";
 import { Sheet, SheetHeading, toast } from "./kit";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { ServerName } from "../lib/deployment";
 
 /** The first http(s) link in a pasted sentence ("Watch this https://…"), else the text itself. */
 export function pickLink(text: string): string {
@@ -66,7 +67,7 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
         return;
       }
       try { await outbox.queue(offline); buzz(10); toast("Saved on this phone — it'll sync"); onClose(); }
-      catch { setErr("Your Mac can't be reached and this couldn't be kept on the phone — try again in a moment."); }
+      catch { setErr(`${ServerName()} can't be reached and this couldn't be kept on the phone — try again in a moment.`); }
     } finally { setBusy(false); }
   }
 

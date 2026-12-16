@@ -60,3 +60,6 @@ export async function takeAndUpload<T>(cache: InboxCache, n: number, upload: (f:
   }
   return results;
 }
+
+/** An Instagram link (instagram.com, instagr.am, ig.me), pasted bare or inside shared text. */
+export const isInstagramLink = (text: string): boolean => /(^|[\s/.])(instagram\.com|instagr\.am|ig\.me)\b/i.test(text);

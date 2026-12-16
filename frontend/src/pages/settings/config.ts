@@ -3,6 +3,7 @@
  * (resolve a JSON Schema node, decide which control renders it, diff the draft into a minimal YAML patch).
  */
 import { ApiError, req } from "@/lib/api";
+import { envFile } from "@/lib/deployment";
 
 export type JsonSchema = {
   type?: string | string[];
@@ -208,7 +209,7 @@ export function originOf(origins: Record<string, Origin>, path: string[]): Origi
 export const isLocked = (o: Origin) => o.source === "env" || o.source === ".env";
 
 export function originText(o: Origin): string | null {
-  if (o.source === ".env") return `Set by ${o.var} in backend/.env`;
+  if (o.source === ".env") return `Set by ${o.var} in ${envFile()}`;
   if (o.source === "env") return `Set by ${o.var} in the environment`;
   return null;
 }

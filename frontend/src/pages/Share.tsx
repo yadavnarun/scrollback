@@ -23,6 +23,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMe, VaultPicker } from "../components/vaults";
 import { getScope } from "../lib/scope";
 import { defaultVaults, editableVaults, listNames, loadLastVaults, membersApi, rememberVaults, vaultName, vaultsApi, type Me } from "../lib/vaults";
+import { ServerName } from "../lib/deployment";
 
 type State =
   | { kind: "empty" }
@@ -215,7 +216,7 @@ export default function Share() {
           {state.kind === "saving" && <>
             <Hero tone="muted" icon={<Spinner />} title={nFiles > 1 ? `Saving ${filesNoun(nFiles, filesKind)}…` : "Saving…"}>
               {preview}
-              {slow && <p className="mt-4 animate-rise">Your Mac is slow to answer. If it's asleep, this will be kept on this phone instead.</p>}
+              {slow && <p className="mt-4 animate-rise">{ServerName()} is slow to answer. If it's asleep, this will be kept on this phone instead.</p>}
             </Hero>
           </>}
 
@@ -246,7 +247,7 @@ export default function Share() {
           {state.kind === "queued" && <>
             <Hero tone="muted" icon={<Smartphone />} title="Waiting on this phone">
               {preview}
-              <p className="mt-3">Your Mac can't be reached right now, so this is kept here. It'll sync and be understood as soon as the Mac is back — nothing is lost.</p>
+              <p className="mt-3">{ServerName()} can't be reached right now, so this is kept here. It'll sync and be understood as soon as it's back — nothing is lost.</p>
             </Hero>
             {outbox.count > 0 && (
               <p className="mt-5 text-center text-meta font-semibold text-muted-foreground">

@@ -9,6 +9,31 @@ from app.models import Insight, Reel, Topic
 
 quality = pytest.importorskip("evals.quality")
 
+O200K_URL = "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken"
+
+
+def _tokenizer_reachable() -> bool:
+    """inspect_ai's eval() counts tokens with tiktoken's o200k_base, downloaded once into tiktoken's cache. True when
+    it's cached or the download host answers (CI has network, so these tests still run there)."""
+    import hashlib
+    import os
+    import socket
+    import tempfile
+
+    cache = os.environ.get("TIKTOKEN_CACHE_DIR") or os.environ.get("DATA_GYM_CACHE_DIR") or \
+        os.path.join(tempfile.gettempdir(), "data-gym-cache")
+    if cache and os.path.exists(os.path.join(cache, hashlib.sha1(O200K_URL.encode()).hexdigest())):
+        return True
+    try:
+        socket.create_connection(("openaipublic.blob.core.windows.net", 443), timeout=3).close()
+        return True
+    except OSError:
+        return False
+
+
+needs_tokenizer = pytest.mark.skipif(not _tokenizer_reachable(),
+                                     reason="offline and tiktoken's o200k_base isn't cached (inspect_ai needs it)")
+
 VERDICT = {**{d: {"score": 4, "reason": "fine"} for d in quality.DIMS}, "craft": {"score": 0, "reason": "not a video"},
            "title": {"score": 2, "reason": "generic"}, "failure_modes": ["generic_title", "none"],
            "worst_problem": "The title is generic."}
@@ -47,6 +72,7 @@ def test_samples_are_stratified_and_carry_sources_notes_and_frames(db_session, l
     assert first.metadata["quality_score"] == 80
 
 
+@needs_tokenizer
 def test_eval_scores_every_dimension_with_a_mock_grader(db_session, library, tmp_path):
     from inspect_ai import eval
     from inspect_ai.model import ModelOutput, get_model
@@ -71,6 +97,7 @@ def test_eval_scores_every_dimension_with_a_mock_grader(db_session, library, tmp
     assert "generic_title: 3" in md and "| title | 2 | 3 |" in md and "| instagram | 2 | 3.75 |" in md
 
 
+@needs_tokenizer
 def test_unparseable_verdict_is_unscored_not_a_crash(db_session, library, tmp_path):
     from inspect_ai import eval
     from inspect_ai.model import ModelOutput, get_model

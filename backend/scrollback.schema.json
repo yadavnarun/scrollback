@@ -41,8 +41,7 @@
       "additionalProperties": false,
       "properties": {
         "provider": {
-          "default": "claude-cli",
-          "description": "Which AI does the work: claude-cli, codex-cli, antigravity-cli, gemini-cli, copilot-cli, api, or an installed provider plugin. See docs/providers.md.",
+          "description": "Which AI does the work: claude-cli, codex-cli, antigravity-cli, gemini-cli, copilot-cli, api, or an installed provider plugin. Default: claude-cli, or api in Docker. See docs/providers.md.",
           "title": "Provider",
           "type": "string"
         },

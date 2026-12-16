@@ -6,6 +6,7 @@ import { BottomBar } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { currentPlatform, platformOverride, useInstallPrompt, type PlatformKey } from "@/lib/platform";
 import { cn } from "@/lib/utils";
+import { AiCheck } from "./AiCheck";
 import { Done } from "./Done";
 import { Install } from "./Install";
 import { Intro } from "./Intro";
@@ -77,6 +78,7 @@ export default function Welcome() {
             initial={{ opacity: 0, x: reduce ? 0 : dir * 28 }}
             animate={{ opacity: 1, x: 0, transition: { duration: 0.28, ease: EASE } }}
             exit={{ opacity: 0, x: reduce ? 0 : dir * -20, transition: { duration: 0.14, ease: "easeIn" } }}>
+            {(step === 0 || step === 2) && <AiCheck />}
             {step === 0 && <Intro joined={params.has("joined")} />}
             {step === 1 && <Install platform={platform} detected={detected} onPlatform={setPlatformKey} />}
             {step === 2 && <TryIt saved={saved} onSaved={setSaved} />}

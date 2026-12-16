@@ -520,4 +520,5 @@ def test_settings_endpoint_reports_provider(authed):
 def test_provider_errors_are_ai_failures():
     from app.pipeline.steps import error_code
 
-    assert error_code("web", "understand", ProviderError("codex-cli: not available", kind="missing_binary")) == "ai"
+    assert error_code("web", "understand", ProviderError("codex-cli: not available", kind="missing_binary")) == "ai_setup"
+    assert error_code("web", "understand", ProviderError("codex-cli: too slow", kind="timeout")) == "ai"

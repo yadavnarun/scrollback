@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { api, type AppSettings } from "@/lib/api";
+import { currentDeployment, envFile, restartCommand, serverName } from "@/lib/deployment";
 import { cn } from "@/lib/utils";
 import {
   configApi, ConfigSaveError, countLeaves, diffPatch, fieldError, fieldKind, getPath, isLocked, KIND_LABEL, labelFor,
@@ -289,7 +290,7 @@ export default function PipelineSettings() {
       if (e instanceof ConfigSaveError) {
         setErrors(e.errors.length ? e.errors : [e.message]);
         toast(e.status === 409 ? "The file changed meanwhile — reload to see it" : "Couldn’t save — see the problems above Save");
-      } else toast("Couldn't reach your Mac");
+      } else toast(`Couldn't reach ${serverName()}`);
     } finally { setSaving(false); }
   }
 
@@ -332,7 +333,7 @@ export default function PipelineSettings() {
           <pre className="mt-1.5 font-mono text-[12.5px] whitespace-pre-wrap">{p.error}</pre>
         </Aside>
       )}
-      {!p.writable && <Aside icon={<Lock />} className="mt-4">The app can't write <Code>{p.path}</Code> — check its permissions on your Mac.</Aside>}
+      {!p.writable && <Aside icon={<Lock />} className="mt-4">The app can't write <Code>{p.path}</Code> — check its permissions on {serverName()}{currentDeployment() === "docker" ? " (the config folder is mounted at /config)" : ""}.</Aside>}
 
       <SectionLabel count={p.steps.length}>Steps</SectionLabel>
       <p className="-mt-1 mb-1 text-sm text-muted-foreground">In the order they run. Turn one off to skip it for every save.</p>
@@ -359,7 +360,7 @@ export default function PipelineSettings() {
       <div className="mt-1">
         <Field {...fieldProps} path={["ai", "provider"]} label="Provider"
           choices={[...new Set([...p.providers, providerDraft].filter(Boolean))]}
-          hint={<p className="mt-0.5 text-sm leading-5 text-muted-foreground">API keys stay in <Code>backend/.env</Code> — see docs/providers.md.</p>} />
+          hint={<p className="mt-0.5 text-sm leading-5 text-muted-foreground">API keys stay in <Code>{envFile()}</Code>, then run <Code>{restartCommand()}</Code> — see docs/providers.md.</p>} />
         <Field {...fieldProps} path={["ai", "models", "default"]} label="Model for everything" placeholder="Provider's default" />
         {TASKS.map((t) => (
           <Field key={t.key} {...fieldProps} path={["ai", "models", t.key]} label={`${t.label} model`}

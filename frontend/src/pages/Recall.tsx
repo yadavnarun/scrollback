@@ -12,6 +12,7 @@ import {
 import { cn } from "../lib/utils";
 import { buzz, fmtTime } from "../lib/ux";
 import { SwipeCard, type Enter, type SwipeHandle } from "./recall/SwipeCard";
+import { ServerName } from "../lib/deployment";
 
 const deva = (s: string | null | undefined) => (s && /[ऀ-ॿ]/.test(s) ? "hi" : undefined);
 type Done = { card: DueCard; grade: Grade; days: number };
@@ -63,7 +64,7 @@ export default function Recall() {
     toast.dismiss("recall-fail"); // an updated sonner toast would keep the old "Retry" action
     if (!left) toast(list.length === 1 ? "Grade saved" : `${list.length} grades saved`);
     else toast(`${left} ${left === 1 ? "grade" : "grades"} still not saved`, {
-      id: "recall-fail", description: "Your Mac may be asleep. They'll go when it's back.",
+      id: "recall-fail", description: `${ServerName()} may be asleep. They'll go when it's back.`,
       action: { label: "Retry", onClick: () => retry.current() },
     });
   };
@@ -365,7 +366,7 @@ function Finish({ graded, data, unsaved, retrying, onRetry, onDone }: {
             <div className="text-sm font-semibold text-destructive">
               <span className="tabular">{unsaved.length}</span> {unsaved.length === 1 ? "grade" : "grades"} didn't save
             </div>
-            <div className="text-meta text-muted-foreground">Those cards will come back as if unseen. Your Mac may be asleep.</div>
+            <div className="text-meta text-muted-foreground">Those cards will come back as if unseen. {ServerName()} may be asleep.</div>
           </div>
           <Button variant="ink" size="sm" className="flex-none" disabled={retrying} onClick={onRetry}>{retrying ? "Saving…" : "Retry"}</Button>
         </div>

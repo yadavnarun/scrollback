@@ -102,11 +102,12 @@ export function placeholderTitle(r: Pick<ReelCard, "status" | "url" | "kind">, k
 
 /** What went wrong, in one plain line per error code (the raw pipeline text goes behind "Details"). */
 const FAILED_BODY: Record<string, string> = {
-  ig_login: "Instagram asked for a login before it would share this. Fresh cookies from your browser fix it.",
+  ig_login: "Instagram only shares reels with signed-in accounts. Export a cookies.txt from a spare Instagram account and upload it in Settings › Instagram, then tap Retry.",
   reddit_key: "Scrollback needs a free Reddit key to read posts. Adding one takes about two minutes.",
   gone: "The post is private or was deleted, so there's nothing left to read.",
   blocked: "The site wouldn't let Scrollback download it. A retry sometimes works; a screenshot always does.",
   rate_limited: "The site asked Scrollback to slow down. It will try again by itself.",
+  ai_setup: "Scrollback has no working AI key, so it couldn't understand this save. Add your provider's key in .env (Docker) or backend/.env (Mac), restart, then tap Retry.",
   ai: "The AI step stopped before it finished. A retry usually works.",
   fetch: "Scrollback couldn't download it. Check the link still opens, then retry.",
   processing: "Something broke while understanding it. A retry usually works.",

@@ -5,6 +5,39 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 ENV_FILE="$ROOT/backend/.env"
+
+# ---- preflight: everything this needs, before touching anything ----
+if [ -s "$HOME/.nvm/nvm.sh" ]; then   # node/npm from nvm, if that's how they're installed
+  set +u; # shellcheck disable=SC1091
+  . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1 || true
+  set -u
+fi
+missing=""
+for tool in uv node npm ffmpeg docker; do
+  command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+done
+if [ -n "$missing" ]; then
+  echo "Scrollback needs:$missing. Install with: brew install uv node ffmpeg deno && brew install --cask docker" >&2
+  exit 1
+fi
+if ! command -v deno >/dev/null 2>&1; then
+  echo "Note: deno isn't installed, so YouTube downloads may fail (yt-dlp needs it). Install with: brew install deno" >&2
+fi
+# Which AI: the environment, then backend/.env, then scrollback.yaml (ai.provider); claude-cli when none is set.
+provider="${AI_PROVIDER:-}"
+if [ -z "$provider" ] && [ -f "$ENV_FILE" ]; then
+  provider="$(sed -n 's/^AI_PROVIDER=//p' "$ENV_FILE" | tail -n 1 | tr -d "\"' ")"
+fi
+CONFIG_FILE="${SCROLLBACK_CONFIG:-$ROOT/backend/scrollback.yaml}"
+if [ -z "$provider" ] && [ -f "$CONFIG_FILE" ]; then
+  provider="$(sed -n 's/^[[:space:]]*provider:[[:space:]]*\([A-Za-z0-9_.-]*\).*/\1/p' "$CONFIG_FILE" | head -n 1)"
+fi
+if { [ -z "$provider" ] || [ "$provider" = "claude-cli" ]; } && ! command -v claude >/dev/null 2>&1; then
+  echo "Warning: the AI is set to Claude Code (claude-cli), but \`claude\` isn't installed, so saves will fail at the AI step." >&2
+  echo "  Install it from https://claude.com/claude-code and sign in, or pick another provider (AI_PROVIDER in backend/.env;" >&2
+  echo "  see docs/providers.md)." >&2
+fi
+
 if [ ! -f "$ENV_FILE" ]; then
   TOKEN="$(python3 -c 'import secrets;print(secrets.token_urlsafe(12))')"
   cat > "$ENV_FILE" <<EOT
@@ -12,7 +45,8 @@ DATABASE_URL=postgresql+psycopg://reel:reel@localhost:5434/reel
 DATA_DIR=$ROOT/data
 APP_TOKEN=$TOKEN
 SESSION_SECRET=$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')
-COOKIE_SECURE=true
+# Secure-only cookies are dropped by Safari on http://localhost; set true if you only ever open it over HTTPS.
+COOKIE_SECURE=false
 APP_PORT=47613
 CLAUDE_MODEL_PIPELINE=sonnet
 CLAUDE_MODEL_ASK=sonnet
@@ -28,15 +62,29 @@ mkdir -p "$ROOT/data"
 APP_PORT="$(grep -E '^APP_PORT=' "$ENV_FILE" | cut -d= -f2)"
 APP_PORT="${APP_PORT:-47613}"
 
+DOCKER_SLOW="Docker didn't start within 2 minutes — open Docker Desktop and finish its setup, then re-run."
 if ! docker info >/dev/null 2>&1; then
+  if [ ! -d /Applications/Docker.app ] && [ ! -d "$HOME/Applications/Docker.app" ]; then
+    echo "Docker isn't running, and Docker Desktop isn't installed. Install it with: brew install --cask docker" >&2
+    echo "(or start the Docker engine you use instead), then re-run." >&2
+    exit 1
+  fi
   echo "Starting Docker Desktop…"; open -a Docker
-  until docker info >/dev/null 2>&1; do sleep 2; done
+  waited=0
+  until docker info >/dev/null 2>&1; do
+    if [ "$waited" -ge 120 ]; then echo "$DOCKER_SLOW" >&2; exit 1; fi
+    sleep 2; waited=$((waited + 2))
+  done
 fi
 docker compose -f deploy/docker-compose.yml up -d db
-until docker compose -f deploy/docker-compose.yml exec -T db pg_isready -U reel >/dev/null 2>&1; do sleep 1; done
+waited=0
+until docker compose -f deploy/docker-compose.yml exec -T db pg_isready -U reel >/dev/null 2>&1; do
+  if [ "$waited" -ge 120 ]; then echo "$DOCKER_SLOW" >&2; exit 1; fi
+  sleep 1; waited=$((waited + 1))
+done
 
 if [ ! -f frontend/dist/index.html ] || [ "${REBUILD:-0}" = "1" ]; then
-  (cd frontend && { [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" || true; } && npm ci --silent && npm run build --silent)
+  (cd frontend && npm ci --silent && npm run build --silent)
 fi
 
 cd backend

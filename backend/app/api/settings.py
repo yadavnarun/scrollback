@@ -26,7 +26,9 @@ def _ai_status() -> dict:
         status = {"provider": e.provider, "label": e.provider, "ok": False, "detail": str(e), "health": None,
                   "capabilities": None, "models": {}}
     except Exception as e:  # noqa: BLE001 — a broken plugin must not take down the settings page
-        status = {"provider": get_settings().ai_provider, "label": None, "ok": False,
+        from app.ai.registry import active_provider_name
+
+        status = {"provider": active_provider_name(), "label": None, "ok": False,
                   "detail": f"Couldn't load the AI provider: {e}", "health": None, "capabilities": None, "models": {}}
     status["available"] = available_providers()
     return status
@@ -36,9 +38,14 @@ def _ai_status() -> dict:
 def get_app_settings(settings: Settings = Depends(get_settings)):
     cookies = Storage(settings.data_dir).cookies_path
     updated = datetime.fromtimestamp(cookies.stat().st_mtime, tz=timezone.utc).isoformat() if cookies.exists() else None
+    from app.ai.base import deployment
+
     ai = _ai_status()
     models = ai.get("models") or {}
     return {"cookies_uploaded": cookies.exists(), "cookies_updated_at": updated,
+            # how this install runs, so the app names the right files and commands (.env + docker compose, or
+            # backend/.env + deploy/scrollback on a Mac)
+            "deployment": deployment(),
             "ai": ai,
             # Kept for older frontends: now means "the configured AI provider looks ready", whichever it is.
             "claude_cli_available": bool(ai["ok"]),
@@ -46,6 +53,34 @@ def get_app_settings(settings: Settings = Depends(get_settings)):
             "last_backup": last_backup(settings.data_dir),
             "models": {**{t: models.get(t) or "default" for t in ("pipeline", "ask", "fast")},
                        "whisper": settings.whisper_model}}
+
+
+AI_TEST_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["reply"],
+                  "properties": {"reply": {"type": "string"}}}
+
+
+@router.post("/settings/ai/test")
+def run_ai_test(owner: User = Depends(require_owner)):
+    """One small call to the active provider with the `fast` model: does the AI actually answer? (Settings › AI and
+    the welcome flow.) Failures come back as plain words, with the provider's own text in `detail`."""
+    from app.ai import ProviderError, get_provider
+    from app.ai.base import plain_message
+
+    doing = "answer a test question"
+    try:
+        provider = get_provider()
+        out = provider.structured('Reply with {"reply": "ok"}.', AI_TEST_SCHEMA, task="fast",
+                                  system="You are a health check. Reply with the JSON asked for, nothing else.",
+                                  timeout=60)
+    except ProviderError as e:
+        return {"ok": False, "message": plain_message(e, doing), "detail": str(e)[:500], "kind": e.kind}
+    except Exception as e:  # noqa: BLE001 — a broken plugin shouldn't 500 the settings page
+        return {"ok": False, "message": f"Your AI provider couldn't {doing}. Check Settings › AI.",
+                "detail": f"{type(e).__name__}: {e}"[:500], "kind": "error"}
+    model = provider.model_for("fast")
+    label = getattr(provider, "label", None) or provider.name
+    return {"ok": True, "message": f"{label} answered{f' ({model})' if model else ''}. Saves can be understood.",
+            "detail": str(out.get("reply", ""))[:200], "kind": None}
 
 
 @router.put("/settings/cookies")

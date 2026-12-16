@@ -1,5 +1,6 @@
 import { SSEParser } from "./util";
 import { getScope, withScope, type ScopeId } from "./scope";
+import { rememberDeployment, type Deployment } from "./deployment";
 
 export type TopicRef = { id: number; name: string };
 export type ReelCard = {
@@ -105,7 +106,11 @@ export type AppSettings = {
   models: Record<string, string>; reddit_configured?: boolean; last_backup?: string | null;
   /** absent on older backends — fall back to `claude_cli_available` */
   ai?: AiStatus;
+  /** how the server runs: Docker (.env + docker compose) or natively on a Mac (backend/.env); absent on older backends */
+  deployment?: Deployment;
 };
+/** POST /api/settings/ai/test: one small call to the active AI provider. */
+export type AiTest = { ok: boolean; message: string; detail?: string | null; kind?: string | null };
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -206,7 +211,8 @@ export const api = {
     f.topicIds?.forEach((t) => p.append("topic_id", String(t)));
     return req<{ items: ReelCard[]; interpreted_as?: string | null }>(`/api/search?${p}`);
   },
-  settings: () => req<AppSettings>("/api/settings"),
+  settings: () => req<AppSettings>("/api/settings").then((s) => { rememberDeployment(s.deployment); return s; }),
+  testAi: () => req<AiTest>("/api/settings/ai/test", { method: "POST" }),
   uploadCookies: (file: File) => {
     const fd = new FormData(); fd.append("file", file);
     return req("/api/settings/cookies", { method: "PUT", body: fd });

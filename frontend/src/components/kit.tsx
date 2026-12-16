@@ -10,6 +10,7 @@ import { Check, ChevronLeft, ChevronRight, Compass, Copy, House, Plus, RotateCcw
 import { toast } from "sonner";
 import { api, type Citation, type ListQuery, type Page, type ReelCard as Card, type TopicRef } from "../lib/api";
 import { langOf } from "../lib/item";
+import { hostLabel, serverName } from "../lib/deployment";
 import { errorText, isNetworkError, isNotFound, isOffline, useApi } from "../lib/query";
 import { runInScope, scopedKey, useScope } from "../lib/scope";
 import { kindLabel } from "../lib/share";
@@ -509,7 +510,7 @@ export function ErrorState({ error, onRetry, title, notFound, className }: {
 }) {
   if (isNotFound(error)) return <NotFound title={notFound?.title} className={className}>{notFound?.body}</NotFound>;
   const net = isNetworkError(error);
-  const head = title ?? (net ? (isOffline() ? "You're offline" : "Can't reach your Mac") : "Something went wrong");
+  const head = title ?? (net ? (isOffline() ? "You're offline" : `Can't reach ${serverName()}`) : "Something went wrong");
   return (
     <Empty title={head} icon={net ? <WifiOff /> : <RotateCcw />} className={className}>
       <p>{errorText(error)}</p>
@@ -539,7 +540,7 @@ export function OfflineNote({ error, className }: { error: unknown; className?: 
   return (
     <div role="status" className={cn("inline-flex w-fit max-w-full items-center gap-2 rounded-full bg-muted py-1.5 pr-3.5 pl-3 text-meta font-semibold text-foreground/80", className)}>
       <WifiOff className="size-3.5 flex-none" />
-      <span className="min-w-0">{isOffline() ? "Offline — showing what's on this device" : "Can't reach your Mac — showing what's on this device"}</span>
+      <span className="min-w-0">{isOffline() ? "Offline — showing what's on this device" : `Can't reach ${serverName()} — showing what's on this device`}</span>
     </div>
   );
 }
@@ -813,13 +814,14 @@ export function usePaged(query: ListQuery, key: string) {
 export function useHealth(outboxCount: number) {
   const s = useApi(["stats"], () => api.stats(), { refetchInterval: 10_000, retry: false, staleTime: 5_000 });
   if (s.isError) {
-    return { kind: "warn" as const, text: outboxCount ? `Mac unreachable · ${outboxCount} waiting on this phone` : "Mac unreachable — new shares will wait on this phone" };
+    const where = hostLabel();
+    return { kind: "warn" as const, text: outboxCount ? `${where} unreachable · ${outboxCount} waiting on this phone` : `${where} unreachable — new shares will wait on this phone` };
   }
   const d = s.data;
   if (!d) return null;
-  if (!d.worker_alive) return { kind: "bad" as const, text: "Processing paused — the worker on your Mac isn't running" };
+  if (!d.worker_alive) return { kind: "bad" as const, text: `Processing paused — the worker on ${serverName()} isn't running` };
   if (outboxCount) return { kind: "warn" as const, text: `${outboxCount} share${outboxCount > 1 ? "s" : ""} waiting on this phone` };
-  if (d.processing) return { kind: "ok" as const, text: `Mac online · ${d.processing} processing` };
+  if (d.processing) return { kind: "ok" as const, text: `${hostLabel()} online · ${d.processing} processing` };
   return null;
 }
 

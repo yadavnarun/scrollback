@@ -69,11 +69,24 @@ _providers: dict[str, tuple[object, Provider]] = {}
 _providers_lock = threading.Lock()
 
 
+def active_provider_name(settings=None) -> str:
+    """ai.provider / AI_PROVIDER when set anywhere; otherwise the default for this install: `api` in Docker (the
+    provider CLIs aren't in the image, so an install without any .env would otherwise fail on every save) and
+    claude-cli natively."""
+    from app.ai.base import deployment
+
+    settings = settings or get_settings()
+    explicit = "provider" in getattr(getattr(settings, "ai", None), "model_fields_set", {"provider"})
+    if not explicit and deployment() == "docker":
+        return "api"
+    return (settings.ai_provider or "claude-cli").strip().lower()
+
+
 def get_provider(name: str | None = None) -> Provider:
-    """The active provider (ai.provider / AI_PROVIDER, default claude-cli). Cached until the settings change (an
-    edited scrollback.yaml gives a new Settings object), so switching provider or models needs no restart."""
+    """The active provider (see `active_provider_name`). Cached until the settings change (an edited
+    scrollback.yaml gives a new Settings object), so switching provider or models needs no restart."""
     settings = get_settings()
-    name = (name or settings.ai_provider or "claude-cli").strip().lower()
+    name = (name or active_provider_name(settings)).strip().lower()
     with _providers_lock:
         hit = _providers.get(name)
         if hit is not None and hit[0] is settings:

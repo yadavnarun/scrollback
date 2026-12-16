@@ -13,7 +13,9 @@ import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { Switch } from "../components/ui/switch";
 import { Textarea } from "../components/ui/textarea";
-import { api, req, type AiStatus, type AppSettings } from "../lib/api";
+import { api, req, type AiStatus, type AiTest, type AppSettings } from "../lib/api";
+import { envFile, envFileWhere, restartCommand, serverName } from "../lib/deployment";
+import { COOKIES_HELP } from "../lib/ux";
 import { currentSubscription, disablePush, enablePush, pushSupported } from "../lib/push";
 import { timeAgo } from "../lib/util";
 import { cn } from "../lib/utils";
@@ -42,23 +44,43 @@ function modelLine(models: Record<string, string | null | undefined>): string {
   return [...new Set(["pipeline", "ask", "fast"].map((t) => models[t]).filter((m): m is string => !!m && m !== "default"))].join(" / ");
 }
 
-function AiRow({ s }: { s: AppSettings }) {
+function AiRow({ s, owner }: { s: AppSettings; owner: boolean }) {
   const ai: AiStatus | undefined = s.ai;
+  const [test, setTest] = useState<AiTest | null>(null);
+  const [testing, setTesting] = useState(false);
+  const qc = useQueryClient();
+  async function runTest() {
+    setTesting(true); setTest(null);
+    try { setTest(await api.testAi()); } catch (e) { setTest({ ok: false, message: msg(e) }); }
+    finally { setTesting(false); qc.invalidateQueries({ queryKey: ["settings"] }); }
+  }
+  const actions = owner ? <>
+    <Button size="sm" variant="secondary" disabled={testing} onClick={runTest}><Sparkles />{testing ? "Testing…" : "Test AI"}</Button>
+  </> : undefined;
+  const result = test && (
+    <span role="status" className={cn("mt-1 block", test.ok ? "text-success" : "text-destructive")}>{test.message}</span>
+  );
   if (!ai) {
     return (
-      <Row icon={<Sparkles />} title="AI" badge={<Badge tone={s.claude_cli_available ? "ok" : "bad"}>{s.claude_cli_available ? "Ready" : "Not found"}</Badge>}>
-        {s.claude_cli_available ? `Claude Code on your Mac · ${modelLine(s.models)}` : "Install Claude Code and sign in on your Mac."}
+      <Row id="ai" icon={<Sparkles />} title="AI" badge={<Badge tone={s.claude_cli_available ? "ok" : "bad"}>{s.claude_cli_available ? "Ready" : "Not found"}</Badge>} actions={actions}>
+        {s.claude_cli_available ? `Claude Code on ${serverName(s.deployment)} · ${modelLine(s.models)}` : `Install Claude Code and sign in on ${serverName(s.deployment)}.`}
+        {result}
       </Row>
     );
   }
   const models = modelLine(ai.models);
+  const d = s.deployment;
   return (
-    <Row icon={<Sparkles />} title="AI" badge={<Badge tone={ai.ok ? "ok" : "bad"}>{ai.ok ? "Ready" : "Needs attention"}</Badge>}>
+    <Row id="ai" icon={<Sparkles />} title="AI" badge={<Badge tone={ai.ok ? "ok" : "bad"}>{ai.ok ? "Ready" : "Needs attention"}</Badge>} actions={actions}>
       <span className="font-medium text-foreground/80">{ai.label || ai.provider}</span>{models && <> · {models}</>}
       {!ai.ok && ai.detail && <span className="mt-1 block text-destructive">{ai.detail}</span>}
       {!ai.ok && !!ai.health?.missing_keys?.length && (
-        <span className="mt-1 block">Missing in <Code>backend/.env</Code>: {ai.health.missing_keys.map((k, i) => <span key={k}>{i > 0 && ", "}<Code>{k}</Code></span>)}</span>
+        <span className="mt-1 block">
+          Missing in <Code>{envFile(d)}</Code> {envFileWhere(d)}: {ai.health.missing_keys.map((k, i) => <span key={k}>{i > 0 && ", "}<Code>{k}</Code></span>)}.
+          {" "}Add {ai.health.missing_keys.length > 1 ? "them" : "it"}, then run <Code>{restartCommand(d)}</Code>.
+        </span>
       )}
+      {result}
     </Row>
   );
 }
@@ -160,11 +182,11 @@ export default function Settings() {
       if (r.delivered) toast("Sent a test");
       else if (r.error) toast(r.error);
       else { setPush(false); toast("This phone isn't registered any more — turn notifications on again"); }
-    } catch { toast("Couldn't reach your Mac"); }
+    } catch { toast(`Couldn't reach ${serverName()}`); }
   }
   async function syncNow() {
     setSyncing(true);
-    try { const n = await outbox.flush(); toast(n ? `Sent ${n} to your Mac` : "Still can't reach your Mac — they'll keep waiting"); }
+    try { const n = await outbox.flush(); toast(n ? `Sent ${n} to ${serverName()}` : `Still can't reach ${serverName()} — they'll keep waiting`); }
     finally { setSyncing(false); }
   }
 
@@ -213,23 +235,29 @@ export default function Settings() {
 
         <SectionLabel>Status</SectionLabel>
         <Rows>
-          <Row icon={<Cpu />} title="Processing on your Mac"
+          <Row icon={<Cpu />} title={`Processing on ${serverName(d.deployment)}`}
             badge={st ? <Badge tone={st.worker_alive ? "ok" : "bad"}>{st.worker_alive ? "Running" : "Stopped"}</Badge> : <Badge tone="idle">Checking</Badge>}>
             {st == null ? "Checking…" : st.worker_alive
               ? (st.processing ? <><span className="tabular">{st.processing}</span> in progress</> : "Idle — ready for your next share")
-              : <>It restarts by itself; if it doesn't, run <Code>deploy/run.sh</Code> on your Mac.</>}
+              : d.deployment === "docker"
+                ? <>It restarts by itself; if it doesn't, run <Code>docker compose up -d</Code> on your server and check <Code>docker compose logs worker</Code>.</>
+                : <>It restarts by itself; if it doesn't, run <Code>deploy/scrollback restart</Code> on your Mac.</>}
           </Row>
-          <AiRow s={d} />
+          <AiRow s={d} owner={owner} />
           {owner && <Row icon={<Workflow />} title="Pipeline & AI" to="/settings/pipeline">
             Steps each save goes through, the AI provider and models, Recall and digest — saved to <Code>scrollback.yaml</Code>.
           </Row>}
           <Row icon={<DatabaseBackup />} title="Backups" badge={<Badge tone={d.last_backup ? "ok" : "idle"}>{d.last_backup ? "On" : "Pending"}</Badge>}>
-            {d.last_backup ? <>Last backup {d.last_backup}. Kept 14 days in <Code>data/backups</Code> on your Mac.</> : "No backup yet — one is made every day."}
+            {d.last_backup
+              ? d.deployment === "docker"
+                ? <>Last backup {d.last_backup}. Kept 14 days in <Code>backups/</Code> in the <Code>data</Code> volume on your server.</>
+                : <>Last backup {d.last_backup}. Kept 14 days in <Code>data/backups</Code> on your Mac.</>
+              : "No backup yet — one is made every day."}
           </Row>
           <Row icon={<Smartphone />} title="Waiting on this phone"
             badge={<Badge tone={outbox.count ? "warn" : "ok"}>{outbox.count ? <span className="tabular">{outbox.count} waiting</span> : "All synced"}</Badge>}
             actions={outbox.count ? <Button size="sm" variant="secondary" disabled={syncing} onClick={syncNow}><RefreshCw className={cn(syncing && "animate-spin")} />Sync now</Button> : undefined}>
-            {outbox.count ? "Shares made while your Mac was out of reach. They send themselves when it's back." : "Shares made offline wait here, then sync on their own."}
+            {outbox.count ? `Shares made while ${serverName(d.deployment)} was out of reach. They send themselves when it's back.` : "Shares made offline wait here, then sync on their own."}
           </Row>
         </Rows>
 
@@ -271,12 +299,14 @@ export default function Settings() {
             </> : undefined}>
             {d.cookies_uploaded ? `Cookies from ${timeAgo(d.cookies_updated_at)}. Replace them when Instagram downloads start failing.`
               : "Most reels need a login. Export cookies.txt from a spare Instagram account in a desktop browser and upload it here."}
+            {" "}<a className={cn(INLINE_LINK, "text-foreground decoration-border")} href={COOKIES_HELP} target="_blank" rel="noreferrer">How?</a>
           </Row>
           <Row id="reddit" icon={<Icon name="reddit" />} title="Reddit"
             badge={<Badge tone={d.reddit_configured ? "ok" : "warn"}>{d.reddit_configured ? "Key set" : "Needs a key"}</Badge>}>
             {d.reddit_configured ? "App key set — posts and threads save in full." : <>
               Create a free “script” app at <a className={cn(INLINE_LINK, "text-foreground decoration-border")} href="https://www.reddit.com/prefs/apps" target="_blank" rel="noreferrer">reddit.com/prefs/apps</a>,
-              then set <Code>REDDIT_CLIENT_ID</Code> and <Code>REDDIT_CLIENT_SECRET</Code> in <Code>backend/.env</Code> on your Mac.
+              then set <Code>REDDIT_CLIENT_ID</Code> and <Code>REDDIT_CLIENT_SECRET</Code> in <Code>{envFile(d.deployment)}</Code> {envFileWhere(d.deployment)} and
+              run <Code>{restartCommand(d.deployment)}</Code>.
             </>}
           </Row>
           <Row icon={<Globe />} title="Everything else" badge={<Badge tone="ok">Ready</Badge>}>
@@ -321,7 +351,7 @@ export default function Settings() {
             </dl>
             {!!d.ai?.available?.length && (
               <p className="mt-3 text-sm text-muted-foreground">
-                Switch providers with <Code>AI_PROVIDER</Code> in <Code>backend/.env</Code>: {d.ai.available.map((p, i) => <span key={p}>{i > 0 && ", "}<Code>{p}</Code></span>)}.
+                Switch providers with <Code>AI_PROVIDER</Code> in <Code>{envFile(d.deployment)}</Code>: {d.ai.available.map((p, i) => <span key={p}>{i > 0 && ", "}<Code>{p}</Code></span>)}.
               </p>
             )}
             <div className="mt-5 flex flex-col items-stretch gap-2 sm:items-start [&_button]:h-auto [&_button]:min-h-11 [&_button]:justify-start [&_button]:py-2.5 [&_button]:text-left [&_button]:whitespace-normal">

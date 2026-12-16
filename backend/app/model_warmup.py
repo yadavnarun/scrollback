@@ -223,7 +223,10 @@ def plan(settings=None) -> list[ModelSpec]:
             engine = get_engine(getattr(tr, "engine", "auto")).name
         except ValueError:
             engine = None
-        if engine and getattr(tr, "separate_vocals", True):
+        from app.pipeline.transcribe import AudioCleaner
+
+        # The pipeline's own rule ("auto" = only on an NVIDIA GPU), so no Demucs download where it would never run
+        if engine and AudioCleaner(getattr(tr, "device", None), getattr(tr, "separate_vocals", "auto")).separating():
             def demucs_load():
                 from demucs.pretrained import get_model
 

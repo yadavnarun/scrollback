@@ -34,10 +34,11 @@ def fake(key, tmp_path, size, write=None, fail=0, repo=None):
 
 # ---------- what the config needs ----------
 
-def test_plan_follows_the_enabled_steps(tmp_path):
-    keys = [m.key for m in mw.plan(settings(tmp_path))]
+def test_plan_follows_the_enabled_steps(tmp_path, monkeypatch):
+    full = settings(tmp_path, pipeline={"steps": {"transcribe": {"separate_vocals": "on"}}})
+    keys = [m.key for m in mw.plan(full)]
     assert keys == ["easyocr", "demucs", "whisper", "embedder", "reranker"]  # the order a save needs them
-    plan = {m.key: m for m in mw.plan(settings(tmp_path))}
+    plan = {m.key: m for m in mw.plan(full)}
     assert plan["embedder"].exact and plan["embedder"].size > 2 * mw.GB  # fastembed's own size for e5-large
     assert plan["whisper"].repo and "whisper" in plan["whisper"].repo
     assert 5 * mw.GB < sum(m.size for m in plan.values()) < 8 * mw.GB
@@ -45,6 +46,13 @@ def test_plan_follows_the_enabled_steps(tmp_path):
     lean = settings(tmp_path, pipeline={"steps": {"visual": {"enabled": False},
                                                   "transcribe": {"engine": "api", "separate_vocals": False}}})
     assert [m.key for m in mw.plan(lean)] == ["embedder", "reranker"]
+
+    # separate_vocals: auto (the default) separates only on an NVIDIA GPU, so Demucs is downloaded only there
+    import app.pipeline.devices as devices
+    monkeypatch.setattr(devices, "torch_device", lambda d=None: "cpu")
+    assert "demucs" not in [m.key for m in mw.plan(settings(tmp_path))]
+    monkeypatch.setattr(devices, "torch_device", lambda d=None: "cuda")
+    assert "demucs" in [m.key for m in mw.plan(settings(tmp_path))]
 
 
 def test_plan_does_not_download_anything(tmp_path, monkeypatch):

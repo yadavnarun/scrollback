@@ -301,7 +301,7 @@ def test_quick_import_fetches_and_indexes_without_ai(authed, db_session, tmp_pat
     r = authed.post(f"/api/imports/{p['id']}/understand").json()
     assert r["queued"] == 1
     db_session.refresh(reel)
-    assert reel.status == "queued" and reel.current_step == importer.resume_step("web", get_settings()) == "visual"
+    assert reel.status == "queued" and reel.current_step == importer.resume_step("web", get_settings()) == "transcribe"
     assert "quick" not in reel.features
     from app.pipeline.steps import process_reel
 

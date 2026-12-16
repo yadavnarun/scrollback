@@ -1,7 +1,7 @@
 # Scrollback design language
 
 **Witty, warm, precise.** Saved ideas are set like a well-edited magazine; the chrome stays quiet. One loud thing per
-screen. Every tap answers instantly. This file is the contract for every page: when you migrate a page, follow it exactly
+screen. Every tap answers instantly. This is the style guide for every page: when you build or change a page, follow it
 and reuse the kit before you write anything new.
 
 Stack: Tailwind v4 (`src/app.css` tokens) · shadcn/ui on Radix (`src/components/ui/*`, brand-customised) ·

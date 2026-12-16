@@ -1,0 +1,22 @@
+name: Feature request
+description: An idea, a new source, or a better way to do something
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem or the moment where Scrollback falls short, in your own words.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: checkboxes
+    id: plugin
+    attributes:
+      label: Could it be a plugin?
+      description: New sources, AI providers, pipeline steps and search backends can be plugins (docs/extending.md).
+      options:
+        - label: I might build it as a plugin myself

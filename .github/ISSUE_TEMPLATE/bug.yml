@@ -1,0 +1,48 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please don't paste access codes, API keys, cookies or private saves.
+        Security problems go to **Security → Report a vulnerability** instead (see SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead. Include the error shown in the app.
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Setup
+      options:
+        - Docker (CPU)
+        - Docker (NVIDIA / CUDA)
+        - Mac native (deploy/run.sh)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Image tag, release, or commit (`git rev-parse --short HEAD`).
+  - type: input
+    id: provider
+    attributes:
+      label: AI provider
+      placeholder: e.g. api with openai/gpt-4.1-mini, claude-cli, ollama/qwen2.5vl
+  - type: input
+    id: source
+    attributes:
+      label: Kind of save (if it's about one)
+      placeholder: e.g. Instagram reel, YouTube video, PDF, web page
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`docker compose logs api worker --tail 200` or `deploy/scrollback logs`. Remove anything private."
+      render: text

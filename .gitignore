@@ -21,3 +21,6 @@ backend/.scrollback.yaml.*
 
 # Docker: scrollback.yaml for the compose stack (see docker-compose.yml)
 /config/
+
+# Local AI design-tool context
+.impeccable.md

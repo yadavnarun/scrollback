@@ -29,7 +29,7 @@ def test_seed_demo_fills_the_owners_library(authed, db_session, tmp_path):
     rid = today["just_understood"][0]["id"]
     assert authed.get(f"/api/reels/{rid}").json()["insights"]
     convs = authed.get("/api/conversations").json()
-    assert len(convs) == 2
+    assert len(convs) == 3
     msgs = authed.get(f"/api/conversations/{convs[0]['id']}").json()["messages"]
     assert msgs[-1]["citations"]
     assert authed.get("/api/digests").json()[0]["citations"]

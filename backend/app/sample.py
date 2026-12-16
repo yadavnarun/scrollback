@@ -23,10 +23,12 @@ from sqlalchemy.orm import Session
 from app.models import (Chunk, Collection, Conversation, Creator, Digest, Insight, Message, MetricsSnapshot, Profile, Reel,
                         ReelCollection, ReelLink, ReviewCard, Topic, TopicSynthesis, VaultItem)
 from app.pipeline.index import index_step
-from app.sample_content import COLLECTED, CONVERSATIONS, DIGEST, ITEMS, LINKS, PROFILE, SYNTHESES, TOPICS
+from app.sample_content import COLLECTED, CONVERSATIONS, DIGEST, ITEMS, LINKS, PHOTOS, PROFILE, SYNTHESES, TOPICS
 
 SAMPLE_PREFIX = "sample:"
 SAMPLE_COLLECTION = "Sample collection — removed with the sample library."
+ASSETS = Path(__file__).resolve().parent / "sample_assets"  # the stock photos PHOTOS points at (see CREDITS.md there)
+JUST_SAVED = 6  # the first ITEMS were saved in the last hours (Today's "just understood"); the rest days to weeks ago
 
 # Brand-compatible demo art (coral, tangerine, marker yellow, lime, mint, teal, rose, warm ink) — no purple→blue.
 PALETTES = [("#F7D36B", "#F06A3C"), ("#F4A259", "#E8452C"), ("#A8D672", "#2E9E78"), ("#5FC9B3", "#2F8F9D"),
@@ -68,6 +70,17 @@ def screenshot(path: Path, lines: list[str]) -> None:
         y += 90 if i == 0 else 70
     path.parent.mkdir(parents=True, exist_ok=True)
     img.save(path, quality=90)
+
+
+def photo(src: Path, path: Path, portrait: bool) -> None:
+    """A stock photo cover-cropped (centred) to the item's thumbnail size."""
+    from PIL import Image, ImageOps
+
+    with Image.open(src) as im:
+        img = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (540, 960) if portrait else (960, 540),
+                           Image.Resampling.LANCZOS)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path, quality=90, optimize=True, progressive=True)
 
 
 def thumb(path: Path, label: str, portrait: bool) -> None:
@@ -122,41 +135,52 @@ def _fill(s: Session, embedder, data_dir: Path, user_id: int, vault_id: int, *, 
               for n, d in TOPICS.items()}
     s.add_all(topics.values())
     by_title: dict[str, Reel] = {}
+    reviewed: list[tuple[ReviewCard, datetime]] = []
     for i, (kind, handle, topic, title, summary, tags, portrait, likes, insights, extra) in enumerate(ITEMS):
         platform = kind if kind in ("instagram", "youtube", "x", "reddit", "hn") else "web"
         creator = None if handle is None else s.scalar(select(Creator).where(
             Creator.platform == platform, Creator.handle == handle)) or Creator(platform=platform, handle=handle)
-        age = timedelta(hours=2 + i * 3) if i < 6 else timedelta(days=3 + i)
+        hints = {k: extra[k] for k in extra if k.startswith("_")}
+        extra = {k: v for k, v in extra.items() if k not in hints}
+        age = timedelta(hours=2 + i * 3) if i < JUST_SAVED else timedelta(days=3 + i)
         r = Reel(kind=kind, source_key=f"{_prefix(vault_id)}{i}" if sample else f"demo:{i}",
                  url=None if kind in ("image", "video", "note") else f"https://example.com/demo/{i}", title=title,
                  summary=summary, tags=tags, status="ready", creator=creator, topics=[topics[topic]],
                  created_at=now - age, processed_at=now - age + timedelta(minutes=2),
-                 duration_s=45.0 + i * 7 if kind in ("instagram", "youtube") else None,
+                 duration_s=hints.get("_duration_s", 45.0 + i * 7) if kind in ("instagram", "youtube") else None,
                  features={"thumb_aspect": "portrait" if portrait else "landscape", **extra, **flag},
                  raw_meta={"width": 1080, "height": 1920} if portrait else {"width": 1920, "height": 1080})
         r.vault_items.append(VaultItem(vault_id=vault_id, added_by=user_id, added_at=now - age))
         s.add(r)
         s.flush()
-        shot = (r.features or {}).pop("_screenshot", None)
+        shot = hints.get("_screenshot")
         if shot:
             rel = f"reels/{r.id}/image-0.jpg"
             screenshot(data_dir / rel, shot)
             r.thumb_path, r.images, r.screen_text = rel, [rel], "\n".join(shot)
+        elif title in PHOTOS:
+            rel = f"reels/{r.id}/thumb.jpg"
+            photo(ASSETS / PHOTOS[title], data_dir / rel, portrait)
+            r.thumb_path = rel
         elif kind not in ("hn", "reddit", "note"):
             rel = f"reels/{r.id}/thumb.jpg"
             thumb(data_dir / rel, title, portrait)
             r.thumb_path = rel
-        for pos, (text, imp, ikind, q, a, try_it) in enumerate(insights):
+        for pos, (text, imp, ikind, q, a, try_it, at) in enumerate(insights):
             ins = Insight(position=pos, text=text, importance=imp, kind=ikind, question=q, answer=a, try_it=try_it,
-                          at_s=pos * 9.0 if r.duration_s else None)
+                          at_s=(pos * 9.0 if at is None else at) if r.duration_s else None)
             r.insights.append(ins)
-            if q:  # the user's Recall card, due now
-                ins.cards.append(ReviewCard(user_id=user_id, due_at=now - timedelta(hours=1), state=1, step=0))
+            if q:  # the user's Recall card: new, due when it was saved (older ones get a review history below)
+                card = ReviewCard(user_id=user_id, due_at=min(now - timedelta(hours=1), r.created_at), state=1, step=0)
+                ins.cards.append(card)
+                if i >= JUST_SAVED:
+                    reviewed.append((card, r.created_at))
         if likes:
             s.add(MetricsSnapshot(reel_id=r.id, likes=likes, views=likes * 23, comments=likes // 40))
         s.flush()
         index_step(s, r, embedder or _NoVectors())
         by_title[title] = r
+    _review_history(reviewed)
     for a, b, reason in LINKS:
         s.add(ReelLink(reel_id=by_title[a].id, other_id=by_title[b].id, reason=reason, score=0.9, kind="same_idea"))
     cols = {c.name: c for c in s.scalars(select(Collection).where(Collection.user_id == user_id))}
@@ -189,6 +213,26 @@ def _fill(s: Session, embedder, data_dir: Path, user_id: int, vault_id: int, *, 
                                  built_at=now))
     s.flush()
     return by_title
+
+
+def _review_history(cards: list[tuple[ReviewCard, datetime]]) -> None:
+    """Make Recall look lived-in: replay a daily Recall habit over the cards of the older saves, one session each
+    morning up to yesterday (never today, so today's limit is untouched), with the real FSRS scheduler and daily limit.
+    What's left due is today's batch, with the cards of the items saved in the last hours."""
+    from app.review import _local_midnight, daily_limit, schedule
+
+    if not cards:
+        return
+    rnd = random.Random(72)  # the same history every time
+    limit = daily_limit()
+    midnight = _local_midnight()
+    first = min(saved for _, saved in cards)
+    for back in range((midnight - first).days + 1, 0, -1):
+        session = midnight - timedelta(days=back) + timedelta(hours=8, minutes=rnd.randint(0, 50))
+        due = sorted((c for c, saved in cards if saved <= session and c.due_at <= session), key=lambda c: c.due_at)
+        for card in due[:limit]:
+            grade = rnd.choices(("good", "fuzzy", "forgot"), weights=(78, 15, 7))[0]
+            schedule(card, grade, now=session + timedelta(seconds=rnd.randint(10, 300)), fuzz=False)
 
 
 def seed_demo_database(s: Session, embedder, data_dir: Path) -> int:

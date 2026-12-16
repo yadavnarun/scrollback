@@ -75,11 +75,12 @@ def _days(c: Card, now: datetime) -> float:
     return round((c.due - now).total_seconds() / 86400, 1)
 
 
-def schedule(card: ReviewCard, grade: str, now: datetime | None = None) -> ReviewCard:
+def schedule(card: ReviewCard, grade: str, now: datetime | None = None, *, fuzz: bool = True) -> ReviewCard:
+    """Apply one review. `fuzz` False = the exact FSRS interval (for replaying a made-up history reproducibly)."""
     if grade not in GRADES:
         raise ValueError(grade)
     now = _utc(now) or datetime.now(timezone.utc)
-    new, _ = _scheduler().review_card(to_fsrs(card), RATING[grade], review_datetime=now)
+    new, _ = _scheduler(fuzz).review_card(to_fsrs(card), RATING[grade], review_datetime=now)
     card.stability, card.difficulty, card.state, card.step = new.stability, new.difficulty, int(new.state), new.step
     card.interval_days = _days(new, now)
     card.due_at = new.due

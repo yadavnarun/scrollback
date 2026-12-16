@@ -51,7 +51,7 @@ Wikipedia, Google Docs and screenshots ([full list](docs/how-it-works.md#what-yo
 </tr>
 </table>
 
-<sub>Screenshots use a fictional demo library: made-up creators, generated artwork.</sub>
+<sub>Screenshots use a fictional demo library: made-up creators, free stock photos (credited in <code>backend/app/sample_assets/CREDITS.md</code>).</sub>
 
 ## Quick start (Docker)
 

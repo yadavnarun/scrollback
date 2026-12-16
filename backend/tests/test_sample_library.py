@@ -45,6 +45,9 @@ def test_add_and_remove_leaves_real_items_alone(authed, db_session, monkeypatch,
 
     today = authed.get("/api/today").json()
     assert today["just_understood"] and all(c["sample"] for c in today["just_understood"])
+    # the most visual saves first, each with its photo
+    assert [c["title"] for c in today["just_understood"]] == [item[3] for item in sample.ITEMS[:sample.JUST_SAVED]]
+    assert all(c["title"] in sample.PHOTOS and c["thumb_url"] for c in today["just_understood"])
     assert today["recall"]["due"] > 0
     listed = authed.get("/api/reels").json()
     cards = listed["items"] if isinstance(listed, dict) else listed
@@ -101,3 +104,104 @@ def test_each_user_has_their_own(member, authed, monkeypatch, db_session):
     bob.delete("/api/sample")
     assert authed.get("/api/sample").json()["count"] == len(sample.ITEMS)
     assert bob.get("/api/sample").json()["count"] == 0
+
+
+def test_every_photo_mapping_points_to_a_file():
+    titles = {item[3] for item in sample.ITEMS}
+    assert sample.PHOTOS and set(sample.PHOTOS) <= titles
+    for title, name in sample.PHOTOS.items():
+        assert (sample.ASSETS / name).is_file(), f"{title}: missing photo {name}"
+    credited = (sample.ASSETS / "CREDITS.md").read_text()
+    assert all(f"| {name} |" in credited for name in sample.PHOTOS.values())
+
+
+def test_the_swipe_file_is_a_linked_craft_cluster():
+    from app.sample_content import SWIPE_FILE
+
+    items = {item[3]: item for item in sample.ITEMS}
+    assert len(SWIPE_FILE) == 6
+    for title in SWIPE_FILE:
+        kind, _, topic, _, _, _, portrait, _, points, extra = items[title]
+        assert (kind, topic, portrait) == ("instagram", "Video Editing", True)
+        craft = extra["craft"]
+        assert craft["techniques"] and craft["style_tags"] and craft["how_its_made"] and craft["cuts_per_min"] > 0
+        for t in craft["techniques"]:
+            assert {"name", "category", "confidence", "start_s", "how_to", "evidence"} <= set(t)
+            assert t["start_s"] < extra["_duration_s"]
+        assert 3 <= len(points) <= 5 and any(p[3] for p in points)
+        assert any(title in (a, b) for a, b, _ in sample.LINKS)
+    assert {t for t, _ in sample.COLLECTED["Swipe file"]} >= set(SWIPE_FILE)
+
+
+def test_points_and_links_are_consistent():
+    titles = [item[3] for item in sample.ITEMS]
+    assert len(titles) == len(set(titles))
+    for a, b, reason in sample.LINKS:
+        assert a in titles and b in titles and a != b and reason
+    for cited, _ in [*((c, a) for _, c, a in sample.CONVERSATIONS), sample.DIGEST, *sample.SYNTHESES.values()]:
+        assert set(cited) <= set(titles)
+    for item in sample.ITEMS:
+        duration = item[9].get("_duration_s")
+        for p in item[8]:
+            assert (p[3] is None) == (p[4] is None)  # a question always has its answer
+            if p[6] is not None:
+                assert duration and 0 <= p[6] < duration
+
+
+def test_the_podcast_is_long_with_timestamped_points(db_session, owner_id, tmp_path):
+    from app.sample_content import PODCAST_TITLE
+
+    sample.add_sample_library(db_session, owner_id, tmp_path, FakeEmbedder())
+    pod = db_session.scalar(select(Reel).where(Reel.title == PODCAST_TITLE))
+    assert pod.kind == "youtube" and 40 * 60 <= pod.duration_s <= 44 * 60
+    times = [i.at_s for i in sorted(pod.insights, key=lambda i: i.position)]
+    assert len(times) == 12 and times == sorted(times) and times[0] < 300 and times[-1] > 35 * 60
+    assert sum(1 for i in pod.insights if i.question) >= 4
+    first_users = db_session.scalar(select(Conversation).where(Conversation.title.ilike("%first users%")))
+    cited = {c["title"] for m in first_users.messages for c in (m.citations or [])}
+    assert {PODCAST_TITLE, "Our first 100 users came from one Reddit comment"} <= cited
+
+
+def test_thumbnails_are_cropped_photos_or_generated_art(db_session, owner_id, tmp_path):
+    from PIL import Image
+
+    from app.vaults import personal_vault_id
+
+    sample.add_sample_library(db_session, owner_id, tmp_path, FakeEmbedder())
+    reels = {r.title: r for r in sample.sample_reels(db_session, personal_vault_id(db_session, owner_id))}
+    for title in sample.PHOTOS:
+        r = reels[title]
+        with Image.open(tmp_path / r.thumb_path) as im:
+            assert im.size == ((540, 960) if r.features["thumb_aspect"] == "portrait" else (960, 540))
+    fallback = reels["How a mechanical watch keeps time with zero electronics"]  # no photo: gradient art
+    assert fallback.thumb_path and (tmp_path / fallback.thumb_path).is_file()
+    assert not any(k.startswith("_") for r in reels.values() for k in (r.features or {}))
+
+
+def test_recall_has_a_lived_in_history(authed, db_session, monkeypatch, owner_id):
+    from datetime import datetime, timezone
+
+    from app.models import ReviewCard
+    from app.review import _local_midnight, to_fsrs
+
+    _embed_inline(monkeypatch, loaded=True)
+    authed.post("/api/sample")
+    cards = list(db_session.scalars(select(ReviewCard).where(ReviewCard.user_id == owner_id)))
+    reviewed = [c for c in cards if c.reps]
+    assert len(reviewed) >= 10
+    midnight = _local_midnight()
+    days = {c.last_reviewed_at.astimezone(midnight.tzinfo).date() for c in reviewed}
+    assert len(days) >= 5  # reviews spread over several mornings
+    for c in reviewed:  # consistent FSRS state, all of it in the past (today's batch is untouched)
+        assert c.last_reviewed_at < midnight and c.stability > 0 and 1 <= c.difficulty <= 10
+        assert c.state == 2 and c.step is None and c.interval_days > 0
+        assert c.due_at > c.last_reviewed_at and c.insight.reel.created_at <= c.last_reviewed_at
+        to_fsrs(c)
+    for c in cards:
+        if not c.reps:
+            assert c.state == 1 and c.stability is None and c.due_at <= datetime.now(timezone.utc)
+    today = authed.get("/api/review/today").json()
+    assert today["reviewed_today"] == 0 and len(today["cards"]) == today["daily_limit"]
+    assert any(c["reps"] for c in today["cards"])  # an older card comes back, not only brand-new ones
+    assert authed.get("/api/today").json()["recall"]["next_due_at"]
+    assert authed.post(f"/api/review/{today['cards'][0]['id']}", json={"grade": "good"}).status_code == 200

@@ -1,7 +1,7 @@
 """Fill an EMPTY database with a small, made-up demo library (for screenshots and trying the UI).
 
-Every creator, handle and item here is fictional sample content (app/sample_content.py); thumbnails are generated
-abstract artwork. Search works for real: chunks are embedded with the configured local model (no AI provider is
+Every creator, handle and item here is fictional sample content (app/sample_content.py); thumbnails are free stock
+photos (app/sample_assets, credited in CREDITS.md there) or generated abstract artwork. Search works for real: chunks are embedded with the configured local model (no AI provider is
 called). Everything belongs to the instance owner (made by the migrations; sign in with APP_TOKEN) and is filed in
 their personal vault. To try it inside your own library instead, use "Explore with a sample library" in the app's
 welcome steps (app/sample.py); that one can be removed again from Settings.

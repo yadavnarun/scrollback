@@ -22,6 +22,44 @@ def _model_cache() -> str:
     return str(d)
 
 
+# Embedding models fastembed doesn't list itself: the multilingual e5 family's ONNX exports on Hugging Face (Xenova's,
+# which ship int8-quantised weights next to the full ones). name -> (repo, model file, dimensions, download GB).
+# scripts/eval_retrieval.py measures them against each other.
+EXTRA_EMBEDDERS = {
+    "intfloat/multilingual-e5-large-int8": ("Xenova/multilingual-e5-large", "onnx/model_quantized.onnx", 1024, 0.56),
+    "intfloat/multilingual-e5-base": ("Xenova/multilingual-e5-base", "onnx/model.onnx", 768, 1.11),
+    "intfloat/multilingual-e5-base-int8": ("Xenova/multilingual-e5-base", "onnx/model_quantized.onnx", 768, 0.28),
+    "intfloat/multilingual-e5-small": ("Xenova/multilingual-e5-small", "onnx/model.onnx", 384, 0.47),
+    "intfloat/multilingual-e5-small-int8": ("Xenova/multilingual-e5-small", "onnx/model_quantized.onnx", 384, 0.12),
+}
+_registered = False
+
+
+def register_extra_models() -> None:
+    """Teach fastembed the EXTRA_EMBEDDERS (mean pooling, normalised, as e5 is trained). Idempotent."""
+    global _registered
+    if _registered:
+        return
+    from fastembed import TextEmbedding
+    from fastembed.common.model_description import ModelSource, PoolingType
+
+    known = {d["model"].lower() for d in TextEmbedding.list_supported_models()}
+    for name, (repo, file, dim, size) in EXTRA_EMBEDDERS.items():
+        if name.lower() not in known:
+            TextEmbedding.add_custom_model(name, pooling=PoolingType.MEAN, normalization=True,
+                                           sources=ModelSource(hf=repo), dim=dim, model_file=file, size_in_gb=size,
+                                           license="mit")
+    _registered = True
+
+
+def embed_dim(model: str) -> int | None:
+    """The model's vector size, from fastembed's model list (None for a model it doesn't know)."""
+    from fastembed import TextEmbedding
+
+    register_extra_models()
+    return next((d["dim"] for d in TextEmbedding.list_supported_models() if d["model"].lower() == model.lower()), None)
+
+
 class FastEmbedder:
     """Local multilingual sentence embeddings (fastembed / ONNX)."""
 
@@ -34,6 +72,7 @@ class FastEmbedder:
     def embed(self, texts, kind="passage"):
         from fastembed import TextEmbedding
 
+        register_extra_models()
         if "e5" in self.model.lower():  # e5 models are trained with these prefixes
             texts = [f"{kind}: {t}" for t in texts]
         with self._lock:

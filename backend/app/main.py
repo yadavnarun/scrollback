@@ -1,6 +1,7 @@
 import logging
 import os
 import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -56,7 +57,16 @@ def create_app() -> FastAPI:
         # Session cookies are signed with it: the public default would let anyone forge a sign-in.
         raise RuntimeError("Set SESSION_SECRET in backend/.env to a long random string (deploy/run.sh creates one) — "
                            "refusing to start with the default.")
-    app = FastAPI(title="Scrollback")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        from app.search_models import sync_at_startup
+
+        sync_at_startup()  # which embedding model / reranker this install uses, before anything embeds a query
+        if os.environ.get("REEL_WARMUP", "1") == "1":
+            warm_up_models()  # background thread; the API serves immediately
+        yield
+
+    app = FastAPI(title="Scrollback", lifespan=lifespan)
     for module in (auth, reels, topics, settings, media, search, ask, review, browse, tidy, digests, practice, push, creators, export, collections):
         app.include_router(module.router)
     from app.api.today import router as today_router; app.include_router(today_router)  # noqa: E702
@@ -68,8 +78,6 @@ def create_app() -> FastAPI:
     from app.api.graph import router as graph_router; app.include_router(graph_router)  # noqa: E702
     from app.api.imports import router as imports_router; app.include_router(imports_router)  # noqa: E702
     from app.api.sample import router as sample_router; app.include_router(sample_router)  # noqa: E702
-    if os.environ.get("REEL_WARMUP", "1") == "1":
-        warm_up_models()  # background thread; the API serves immediately
     dist = get_settings().frontend_dist
     if (dist / "index.html").exists():
         _mount_frontend(app, dist)

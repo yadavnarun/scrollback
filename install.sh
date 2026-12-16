@@ -169,7 +169,7 @@ bold "Scrollback is running."
 say "  Open:         $url"
 if [ -n "$token" ]; then say "  Access code:  $token"; else say "  Access code:  cd $DIR && docker compose exec api scrollback token"; fi
 say ""
-say "  It now downloads its models in the background: about 6 GB more, once (often 10-20 minutes)."
+say "  It now downloads its models in the background: about 3 GB more, once (often 10-20 minutes)."
 say "  The app shows the progress. Saves made meanwhile wait for the models, then finish by themselves."
 say "  Want a look around first? Pick \"Explore with a sample library\" when you sign in."
 say "  Instagram reels need a cookies.txt: https://github.com/yadavnarun/scrollback#instagram-downloads-cookies"

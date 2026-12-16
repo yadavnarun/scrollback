@@ -20,8 +20,9 @@ def embedder_loaded() -> bool:
     """True when this process already has the embedding model in memory (the API loads it at start-up; on a fresh
     install it may still be downloading)."""
     from app.pipeline.index import FastEmbedder
+    from app.search_models import embed_model
 
-    return get_settings().embed_model in FastEmbedder._models
+    return embed_model() in FastEmbedder._models
 
 
 def _in_background(fn) -> None:

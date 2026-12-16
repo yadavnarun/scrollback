@@ -36,6 +36,9 @@ On restart, `deploy/run.sh`:
 3. runs `uv run alembic upgrade head`, which applies the new migrations in order (each one in a transaction),
 4. requeues any job that was running when the app stopped, then starts the workers and the API.
 
+Upgrading never changes the search models your library was embedded with: an install keeps the embedding model and
+reranker it started with, even when a release changes the defaults ([configuration.md](configuration.md#search-models)).
+
 If a migration fails, `run.sh` stops before starting the app, and the database stays at the last revision that
 succeeded. Read the error in `deploy/scrollback logs`. The fix is usually a code update. If it isn't, roll back (below).
 

@@ -34,7 +34,7 @@ that puts the notes on screen after about 35–40 s instead of ~70 s, and the sa
 | **understand** | The model writes the summary, key points, Recall questions, topics and tags as schema-checked JSON, steered by your profile. Long documents are summarised in parts first. The save shows these right away. |
 | **verify** | A fast model checks each key point against the source and drops what it can't support. |
 | **craft** | Started alongside understand: optical flow, cut rate and audio onsets, plus contact sheets the model reads, become named editing techniques with evidence. Reprocessing a save's notes reuses it when the video and words haven't changed. |
-| **index** | Chunks are embedded with multilingual-e5 into pgvector, next to Postgres full-text. |
+| **index** | Chunks are embedded with multilingual-e5-large (an int8 ONNX export, 0.56 GB) into pgvector, next to Postgres full-text. At search time a cross-encoder (bge-reranker-v2-m3, int8) keeps only meaning-only matches that are really about the query. [configuration.md](configuration.md#search-models) |
 | **deeper** | After a save is ready, a background job looks up what it mentions (OpenAlex, web search, Wikipedia) and writes a cited note per thing. [research.md](research.md) |
 | **themes** | Every few saves, near-duplicate tags are merged and the library graph is clustered into named themes. [graph.md](graph.md) |
 

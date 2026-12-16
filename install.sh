@@ -146,7 +146,7 @@ fi
 # ---- 4. Start ----------------------------------------------------------------------------------------------------
 bold ""
 bold "Downloading and starting Scrollback…"
-say "The image is about 6 GB: around 10 minutes on a fast connection the first time, longer on a slow one."
+say "The image is about 5 GB: a few minutes on a fast connection the first time, longer on a slow one."
 docker compose pull --quiet 2>/dev/null || say "Couldn't pull the image; Compose will build it locally instead (10-30 minutes)."
 docker compose up -d
 

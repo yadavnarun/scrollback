@@ -65,7 +65,7 @@ writable, then drops to `app` (set `PUID` / `PGID` in `.env` to match the owner 
 |---|---|---|
 | RAM | 8 GB (1 worker) | 12 GB, + ~5 GB per extra worker |
 | CPU | 4 cores | 8+ cores |
-| Disk | ~6 GB image + ~3 GB models | + your library (videos are kept as small 480p copies) |
+| Disk | ~5 GB image + ~3 GB models | + your library (videos are kept as small 480p copies) |
 | GPU (optional) | NVIDIA, 6 GB VRAM, driver ≥ 560 | 8 GB+ VRAM |
 
 Each worker process loads its own models (Whisper large-v3-turbo, Demucs, TransNetV2, OCR, the embedding model), so

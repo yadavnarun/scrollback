@@ -38,6 +38,7 @@ class DownloadResult:
     image_paths: list[Path] = field(default_factory=list)
     captions: list[dict] | None = None  # creator-made subtitles as [{start, end, text}]
     captions_lang: str | None = None
+    captions_kind: str = "manual"  # "manual" (the creator's) or "auto" (YouTube's automatic captions, long videos)
     uploader_handle: str | None = None
     uploader_name: str | None = None
     posted_at: datetime | None = None
@@ -104,8 +105,18 @@ def pick_handle(info: dict) -> str | None:
 
 
 class YtDlpDownloader:
-    def __init__(self, max_height: int | None = None):
+    def __init__(self, max_height: int | None = None, auto_captions_over_s: int = 900):
         self.max_height = max_height
+        self.auto_captions_over_s = auto_captions_over_s  # pipeline.steps.fetch.youtube_auto_captions_over_s
+
+    def configure(self, options) -> None:
+        self.auto_captions_over_s = getattr(options, "youtube_auto_captions_over_s", self.auto_captions_over_s)
+
+    def captions(self, info: dict) -> tuple[list[dict] | None, str | None, str]:
+        """A YouTube video's subtitles: the creator's, else (videos longer than auto_captions_over_s) YouTube's
+        automatic ones; (None, None, …) = transcribe it ourselves."""
+        over = self.auto_captions_over_s
+        return _fetch_captions(info, allow_auto=bool(over) and (info.get("duration") or 0) > over)
 
     def download(self, url: str, dest_dir: Path, cookies: Path | None) -> DownloadResult:
         import yt_dlp
@@ -137,11 +148,11 @@ class YtDlpDownloader:
         if not info or info.get("vcodec") == "none" or not path or not path.exists():
             raise DownloadFailed("This post has no video")
         ts = info.get("timestamp")
-        captions, captions_lang = None, None
+        captions, captions_lang, captions_kind = None, None, "manual"
         if (info.get("extractor_key") or "").lower().startswith("youtube"):
-            captions, captions_lang = _fetch_captions(info)
+            captions, captions_lang, captions_kind = self.captions(info)
         return DownloadResult(
-            captions=captions, captions_lang=captions_lang,
+            captions=captions, captions_lang=captions_lang, captions_kind=captions_kind,
             video_path=path,
             caption=info.get("description"),
             title=info.get("title") if info.get("extractor_key", "").lower().startswith("youtube") else None,
@@ -176,20 +187,21 @@ def upsert_creator(session: Session, platform: str, handle: str | None, name: st
     return creator
 
 
-def _fetch_captions(info: dict) -> tuple[list[dict] | None, str | None]:
+def _fetch_captions(info: dict, allow_auto: bool = False) -> tuple[list[dict] | None, str | None, str]:
+    """(segments, language, "manual" | "auto"); (None, None, …) = transcribe it ourselves."""
     from app.pipeline.captions import parse_vtt, pick_caption_track
 
-    track = pick_caption_track(info)
+    track = pick_caption_track(info, allow_auto=allow_auto)
     if not track:
-        return None, None
+        return None, None, "manual"
     try:
         import httpx
 
         r = httpx.get(track[1], timeout=20, follow_redirects=True)
-        segs = parse_vtt(r.text) if r.status_code == 200 else []
+        segs = parse_vtt(r.text, auto=track[2] == "auto") if r.status_code == 200 else []
     except Exception:  # noqa: BLE001 — fall back to speech recognition
-        return None, None
-    return (segs or None), track[0].split("-")[0]
+        return None, None, track[2]
+    return (segs or None), track[0].split("-")[0], track[2]
 
 
 def _rekey_reddit_share(session: Session, reel: Reel, raw: dict) -> None:
@@ -268,7 +280,7 @@ def fetch_step(session: Session, reel: Reel, storage: Storage, downloader: Downl
         reel.transcript_original, reel.transcript_lang = text, result.captions_lang
         reel.transcript_en = text if result.captions_lang == "en" else ""
         reel.transcript_segments = result.captions
-        reel.features = {**(reel.features or {}), "captions": "manual"}
+        reel.features = {**(reel.features or {}), "captions": result.captions_kind or "manual"}
     elif (reel.features or {}).get("captions"):
         reel.features = {k: v for k, v in reel.features.items() if k != "captions"}  # subtitles gone — transcribe
     if result.image_paths:

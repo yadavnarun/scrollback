@@ -70,12 +70,13 @@ Neovim autocomplete keys and flag mistakes as you type.
 |---|---|
 | `ai` | `provider`, `models` per task (`default`, `pipeline`, `ask`, `fast`), `timeout_s`, `api_base`, `bins` — see [providers.md](providers.md) |
 | `pipeline.long_video_s` | Videos longer than this keep only frames and a thumbnail |
+| `pipeline.overlap` | `true`: run independent work side by side within a save (frames + OCR while it's transcribed, the edit analysis while its notes are written). `false` = one step at a time (less memory, easier to debug) |
 | `pipeline.steps.<name>` | `enabled` plus the step's own options (below) |
 | `pipeline.per_source.<kind>.skip` | Steps to skip for one kind of save (`instagram`, `youtube`, `x`, `reddit`, `hn`, `web`, `document`, `audio`, `image`, `video`, `note`, plugin kinds) |
 | `recall` | `daily_limit`, `desired_retention` (FSRS), `reminder_hour` |
 | `digest` | `enabled`, `weekday` (the day each digest week starts) |
 | `search` | `max_distance`, `related_max_distance`, `connect_max_distance`, `rerank_min_score`, `rerank_relative_gap`, `rerank_keyword_floor` |
-| `research` | Deeper: `mode` (`auto` \| `manual` \| `off`; auto), `max_nodes` (5), `sources_per_node` (3), `daily_limit` (40), `refresh_days` (90), `engine` (`ddgs`, `searxng` or a searcher plugin; ddgs), `searxng_url` (null) — see [research.md](research.md) |
+| `research` | Deeper: `mode` (`auto` \| `manual` \| `off`; auto), `max_nodes` (5), `sources_per_node` (3), `daily_limit` (40), `refresh_days` (90), `writer` (`fast` \| `pipeline`; fast — the model that writes each note), `concurrency` (3 things researched at once), `engine` (`ddgs`, `searxng` or a searcher plugin; ddgs), `searxng_url` (null) — see [research.md](research.md) |
 | `export` | `obsidian_dir` (null = off): a folder kept in sync as Obsidian notes — see [graph.md](graph.md#obsidian) |
 | `members` | `invite_expiry_hours` (72), `device_link_minutes` (15), `max_failed_logins` (10 per address per 10 minutes, for sign-in and invite links) — see [design/vaults.md](design/vaults.md) |
 | `sources.<kind>.enabled` | Accept new saves of this kind (a refused share gets a clear message) |
@@ -83,17 +84,19 @@ Neovim autocomplete keys and flag mistakes as you type.
 
 ### Pipeline steps
 
-Every save goes through these steps, in this order:
+Every save goes through these steps, in this order. The notes (`understand`) are shown as soon as they're written;
+`verify`, `craft` and `index` then refine the save in place before it's marked ready. `visual` runs alongside
+`transcribe`, and `craft` starts alongside `understand` (`pipeline.overlap`).
 
 | Step | Does | Options |
 |---|---|---|
-| `fetch` | Downloads the post / video / page / document / upload. Always on. | `render_js` (`off` \| `auto`), `render_timeout_s` (30), `max_document_mb` (50), `max_audio_mb` (300), `gitea_hosts` ([codeberg.org, gitea.com]), `gitlab_hosts` ([gitlab.com]) — [below](#links-documents-and-javascript-pages) |
+| `fetch` | Downloads the post / video / page / document / upload. Always on. | `render_js` (`off` \| `auto`), `render_timeout_s` (30), `max_document_mb` (50), `max_audio_mb` (300), `gitea_hosts` ([codeberg.org, gitea.com]), `gitlab_hosts` ([gitlab.com]), `youtube_auto_captions_over_s` (900: longer YouTube videos without creator subtitles use YouTube's automatic captions instead of Whisper; 0 = never) — [below](#links-documents-and-javascript-pages) |
 | `media` | Thumbnail, audio track, small 480p copy of videos | — |
-| `visual` | Shot detection, keyframes, on-screen text | `max_keyframes` (10), `ocr_languages` ([en, hi]), `device` (auto) |
-| `transcribe` | Speech to text with Whisper | `engine` (auto), `model` (large-v3-turbo), `language` (null = detect), `device`, `compute_type`, `beam_size`, `separate_vocals`, `api_*` — [below](#speech-to-text-engines) |
-| `craft` | Videos: how it was made | — |
+| `transcribe` | Speech to text with Whisper | `engine` (auto), `model` (large-v3-turbo), `language` (null = detect), `device`, `compute_type`, `beam_size`, `separate_vocals` (auto), `temperature_fallback` (1), `api_*` — [below](#speech-to-text-engines) |
+| `visual` | Shot detection, keyframes, on-screen text (alongside `transcribe`) | `max_keyframes` (10), `ocr_languages` ([en, hi]), `device` (auto) |
 | `understand` | The AI writes title, summary, key points, Recall questions, topics, tags | `max_key_points` (8), `max_key_points_long` (12), `long_chars` (4000), `max_topics` (2), `direct_chars` (60000), `max_chunks` (8), `chunk_chars` (40000) — [long documents](#long-documents) |
 | `verify` | A cheaper model fact-checks the notes | `mode`: `off` \| `check` \| `check+rewrite` (default); `rewrite_below_score` (55), `rewrite_unsupported_fraction` (0.3), `rewrite_timeout_s` (150) |
+| `craft` | Videos: how it was made (starts alongside `understand`; reused on reprocess when the video and words are unchanged) | — |
 | `index` | Embeddings for search, Ask and related saves | — |
 
 ```yaml
@@ -183,10 +186,11 @@ else).
 |---|---|---|
 | `model` | `large-v3-turbo` | A Whisper size (`tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`) or a model repo for the engine. Sizes map to each engine's own repo (`mlx-community/whisper-large-v3-turbo` for MLX), and MLX repo names written for a Mac still work on faster-whisper. |
 | `language` | `null` | Force the spoken language (`en`, `hi`, …); `null` detects it per save |
-| `device` | `auto` | Where Demucs and faster-whisper run: `auto` (NVIDIA GPU, else Apple GPU, else CPU), `cpu`, `cuda`, `mps`. MLX always uses the Apple GPU; faster-whisper treats `mps` as `cpu`. |
+| `device` | `auto` | Where Demucs (when on) and faster-whisper run: `auto` (NVIDIA GPU, else Apple GPU, else CPU), `cpu`, `cuda`, `mps`. MLX always uses the Apple GPU; faster-whisper treats `mps` as `cpu`. |
 | `compute_type` | `auto` | faster-whisper precision: `auto` = `float16` on a GPU, `int8` on the CPU; or `int8_float16`, `float32`, … |
 | `beam_size` | `5` | faster-whisper beam search; `1` (greedy) is faster on a CPU |
-| `separate_vocals` | `true` | `false` skips Demucs: much faster on a CPU, but music under speech then reaches Whisper |
+| `separate_vocals` | `auto` | Demucs vocal separation, run only once speech has been found in the original mix (no speech = nothing is transcribed). `auto` = only on an NVIDIA GPU, where it costs a second or two; on a CPU or an Apple GPU it made Whisper about 3x slower *and* less accurate on real saves (its artefacts set off Whisper's temperature retries), so it's off there. `on` / `off` (or `true` / `false`) force it. |
+| `temperature_fallback` | `1` | When Whisper decodes a stretch badly it retries at a higher temperature (+0.2 each): at most this many retries (0–5; Whisper's own default is 5, which mostly re-decodes the same audio and adds made-up text) |
 | `api_model`, `api_base`, `api_timeout_s` | `openai/whisper-1`, `null`, `300` | `engine: api` only. The key comes from the environment (`OPENAI_API_KEY`, `GROQ_API_KEY`, …). Only speech is sent (the rest is silenced), in 10-minute pieces. |
 
 `pipeline.steps.visual.device` does the same for shot detection (TransNetV2) and EasyOCR. Asking for a GPU that

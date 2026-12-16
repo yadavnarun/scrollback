@@ -137,7 +137,9 @@ def test_configured_transcriber_follows_the_config(monkeypatch, tmp_path):
     t.configure(TranscribeOptions(model="medium", device="cpu"))
     t.transcribe(tmp_path / "a.wav")
     assert built == [("small", "cpu"), ("medium", "cpu")]
-    assert (cleaner.device, cleaner.separate) == ("cpu", True)
+    assert (cleaner.device, cleaner.separate) == ("cpu", "auto")  # the default: separate only on an NVIDIA GPU
+    assert TranscribeOptions(separate_vocals=False).separate_vocals == "off"  # older configs' booleans still work
+    assert TranscribeOptions(separate_vocals=True).separate_vocals == "on"
 
 
 def test_engine_plugins_are_registered(monkeypatch):
@@ -334,3 +336,68 @@ def test_real_faster_whisper_tiny_runs(tmp_path):
     wav = media.extract_audio(v, tmp_path / "a.wav")
     result = FasterWhisperTranscriber("tiny", cleaner=AudioCleaner(device="cpu"), device="cpu").transcribe(wav)
     assert isinstance(result, Transcript)
+
+
+def _sine_wav(tmp_path):
+    import subprocess
+
+    wav = tmp_path / "music.wav"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+                    "-ac", "2", "-ar", "44100", str(wav)], check=True)
+    return wav
+
+
+def test_no_speech_in_the_mix_means_no_vocal_separation(tmp_path, monkeypatch):
+    """VAD runs on the original mix first: music alone never reaches Demucs (which made Whisper invent lyrics)."""
+    from app.pipeline.transcribe import AudioCleaner
+
+    c = AudioCleaner(separate="on")
+    monkeypatch.setattr(c, "_vocals", lambda *a: pytest.fail("Demucs ran on audio with no speech"))
+    audio, regions = c.speech(_sine_wav(tmp_path))  # real Silero VAD on a tone: no speech
+    assert len(audio) == 32000 and regions == []
+
+
+def test_vocal_separation_only_after_speech_and_only_where_it_pays(tmp_path, monkeypatch):
+    from app.pipeline import devices
+    from app.pipeline.transcribe import AudioCleaner
+
+    wav = _sine_wav(tmp_path)
+    seen = []
+
+    def cleaner(separate, device):
+        c = AudioCleaner(separate=separate)
+        found = iter([[(0.2, 1.8)], [(0.5, 1.5)]])  # in the mix, then in the vocals
+        monkeypatch.setattr(c, "_regions", lambda audio: next(found))
+        monkeypatch.setattr(c, "_vocals", lambda w, d: seen.append(separate) or w)
+        monkeypatch.setattr(devices, "torch_device", lambda pref=None: device)
+        return c
+
+    assert cleaner("auto", "mps").speech(wav)[1] == [(0.2, 1.8)] and seen == []   # Apple GPU: not worth it
+    assert cleaner("auto", "cpu").speech(wav)[1] == [(0.2, 1.8)] and seen == []   # CPU: ~3x slower, worse
+    assert cleaner("auto", "cuda").speech(wav)[1] == [(0.5, 1.5)] and seen == ["auto"]  # NVIDIA GPU: cheap
+    assert cleaner("on", "cpu").speech(wav)[1] == [(0.5, 1.5)] and seen == ["auto", "on"]
+    assert cleaner("off", "cuda").speech(wav)[1] == [(0.2, 1.8)] and seen == ["auto", "on"]
+
+
+def test_whisper_temperature_fallback_is_capped(monkeypatch, tmp_path):
+    from app.pipeline.transcribe import whisper_temperatures
+
+    assert whisper_temperatures(0) == (0.0,) and whisper_temperatures(1) == (0.0, 0.2)
+    assert whisper_temperatures(5) == (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)  # Whisper's own default
+    t, model = _fw(monkeypatch, [{"start": 1.0, "end": 2.5, "text": " Hi."}])
+    t.transcribe(tmp_path / "a.wav")
+    assert model.kwargs["temperature"] == [0.0, 0.2]  # default: one retry, not five
+
+    class Engine:
+        name, description = "fake", ""
+
+        def available(self):
+            return None
+
+        def create(self, options, cleaner):
+            return SimpleNamespace(language=None, temperatures=None, transcribe=lambda wav: Transcript("", None, ""))
+    monkeypatch.setattr(transcribers, "get_engine", lambda name: Engine())
+    ct = ConfiguredTranscriber(cleaner=FakeCleaner([]))
+    ct.configure(TranscribeOptions(temperature_fallback=0))
+    ct.transcribe(tmp_path / "a.wav")
+    assert ct._impl.temperatures == (0.0,)

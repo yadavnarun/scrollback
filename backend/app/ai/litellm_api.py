@@ -9,6 +9,12 @@ Structured output goes through instructor (`instructor.from_litellm`): strict `j
 LiteLLM says the model supports it, else JSON mode with the schema in the system prompt, else (if the backend rejects
 response_format) fenced JSON. Replies are validated against the caller's JSON Schema with jsonschema and re-asked once
 with the error. We never set the global `litellm.drop_params` (it can silently drop response_format).
+
+Prompt caching: for models that take explicit cache markers (Claude on Anthropic, Bedrock, Vertex AI, Azure AI) the
+system message — the instructions and, in JSON mode, the schema: the same on every call of a kind — is marked as a
+cache breakpoint (LiteLLM's `cache_control_injection_points`), so repeat calls read it from the cache at a tenth of
+the price. Prompts under the model's minimum (about 1-2k tokens) are simply not cached. Other backends get no
+markers (OpenAI, Gemini and DeepSeek cache long prefixes on their own; local models have nothing to cache).
 """
 from __future__ import annotations
 
@@ -83,6 +89,24 @@ class _SchemaModel(BaseModel):
 def schema_model(schema: dict, name: str = "result") -> type[_SchemaModel]:
     """A pydantic response model for instructor that stands for this JSON Schema (see `_SchemaModel`)."""
     return type(name, (_SchemaModel,), {"__json_schema__": schema, "__module__": __name__})
+
+
+CACHE_SYSTEM = [{"location": "message", "role": "system"}]
+
+
+def cache_kwargs(model: str, system: str) -> dict:
+    """LiteLLM arguments that mark the system prompt as a prompt-cache breakpoint, for backends that take explicit
+    markers; {} for everything else (and when there's no system prompt)."""
+    if not system:
+        return {}
+    try:
+        _litellm()  # with the local price list: never fetched from GitHub
+        from litellm.llms.anthropic.common_utils import supports_anthropic_cache_control
+
+        ok = supports_anthropic_cache_control(model, None)
+    except Exception:  # noqa: BLE001 — an older/newer LiteLLM without it: no caching, never a failed call
+        ok = False
+    return {"cache_control_injection_points": CACHE_SYSTEM} if ok else {}
 
 
 def _data_url(path: Path) -> str:
@@ -172,6 +196,7 @@ class LiteLLMProvider(BaseProvider):
         response_model = schema_model(schema)
         kw = self._base_kwargs(model, self.timeout(timeout))
         kw["messages"] = self._messages(system, prompt, images)
+        kw.update(cache_kwargs(model, system))
         if self._schema_ok(lm, model):
             mode, kw["strict"] = instructor.Mode.JSON_SCHEMA, is_strict_schema(schema)
         else:
@@ -209,6 +234,7 @@ class LiteLLMProvider(BaseProvider):
         model = self._model(self.model_for(task, model))
         kw = self._base_kwargs(model, self.timeout(timeout))
         kw["messages"] = self._messages(system, prompt, [])
+        kw.update(cache_kwargs(model, system))
         try:
             chunks = lm.completion(stream=True, **kw)
             for chunk in chunks:

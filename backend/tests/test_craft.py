@@ -85,7 +85,11 @@ def test_craft_step_stores_analysis_and_never_fails_the_item(db_session, tmp_pat
     c = r.features["craft"]
     assert c["how_its_made"].startswith("AI") and c["style_tags"] == ["AI video", "push-in"]
     assert fake.kwargs["sheets"] and "Duration" in fake.kwargs["signals"] and fake.kwargs["caption"] == "made with AI"
-    craft_step(db_session, r, st, FakeCraft(error=RuntimeError("claude down")))
+    again = FakeCraft(error=RuntimeError("claude down"))
+    craft_step(db_session, r, st, again)  # same video and words: the analysis is reused, no AI call
+    assert again.kwargs is None and "craft_error" not in r.features
+    r.caption = "made with AI, edited"  # different inputs: analysed again
+    craft_step(db_session, r, st, again)
     assert "craft_error" in r.features and r.features["craft"]["how_its_made"]   # old analysis kept, item not failed
 
 

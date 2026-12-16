@@ -14,7 +14,8 @@ def _reel(s, code="P1"):
 
 
 def test_step_order():
-    assert STEP_ORDER == ["fetch", "media", "visual", "transcribe", "craft", "understand", "verify", "index"]
+    # notes first: understand right after the transcript + frames; craft (slowest) after them
+    assert STEP_ORDER == ["fetch", "media", "transcribe", "visual", "understand", "verify", "craft", "index"]
 
 
 def test_full_pipeline_with_fakes(db_session, tmp_path):

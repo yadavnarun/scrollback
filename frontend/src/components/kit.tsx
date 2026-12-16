@@ -177,7 +177,9 @@ export function Thumb({ r, className = "" }: { r: ThumbSrc; className?: string }
  * ========================================================================================== */
 
 /** Pipeline steps in order (StatusLine dots, the item page's processing panel). */
-export const STEPS = ["fetch", "media", "visual", "transcribe", "craft", "understand", "verify", "index"] as const;
+// The backend's run order (app.pipeline.registry): notes are written right after transcribe + visual (which run side by
+// side), then checked, the edit analysed and everything filed.
+export const STEPS = ["fetch", "media", "transcribe", "visual", "understand", "verify", "craft", "index"] as const;
 export const STEP_LABEL: Record<string, string> = {
   fetch: "Fetching", media: "Preparing", visual: "Reading the screen", transcribe: "Transcribing", craft: "Studying the edit", understand: "Understanding", verify: "Double-checking", index: "Filing",
 };

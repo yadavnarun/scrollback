@@ -7,6 +7,8 @@ the CPU. Asking for a GPU that isn't there falls back to the CPU with a warning 
 from __future__ import annotations
 
 import logging
+import threading
+from contextlib import contextmanager
 from typing import Literal
 
 log = logging.getLogger("scrollback.devices")
@@ -55,3 +57,18 @@ def empty_cache(device: str) -> None:
             torch.cuda.empty_cache()
     except Exception:  # noqa: BLE001
         pass
+
+
+_GPU_LOCK = threading.Lock()
+
+
+@contextmanager
+def gpu_section(device: str):
+    """Hold the PyTorch GPU while a model runs on it: visual (shot detection, OCR) runs on the side lane while the job
+    thread transcribes, and two threads driving the same torch GPU (Demucs and EasyOCR) at once isn't safe on MPS and
+    only contends on CUDA. CPU work, and MLX Whisper (not torch), never waits for it."""
+    if device not in ("cuda", "mps"):
+        yield
+        return
+    with _GPU_LOCK:
+        yield

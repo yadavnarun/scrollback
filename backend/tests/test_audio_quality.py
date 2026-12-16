@@ -67,6 +67,7 @@ def test_speech_transcribed_only_in_regions_with_segments(monkeypatch, tmp_path)
     assert t.segments == [{"start": 1.0, "end": 2.5, "text": "Open with the payoff."}]
     assert seen["clip_timestamps"] == "0.70,4.30"
     assert "hallucination_silence_threshold" not in seen  # it drops real speech at the start of clips
+    assert seen["temperature"] == (0.0, 0.2)  # one temperature retry, not Whisper's default five
 
 
 def test_stock_phrase_from_short_vocals_is_dropped(tmp_path):

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { InsightT, PracticeT } from "./api";
 import { dateOverline, digestIsFresh, editionDek, isHindi, nextDueLabel, pastLabel, practiceSummary, resist } from "./today";
-import { pipelineProgress, topInsights } from "./today-share";
+import { hasNotes, pipelineProgress, topInsights } from "./today-share";
 
 const now = new Date("2026-12-02T15:00:00");
 
@@ -66,6 +66,21 @@ describe("share helpers", () => {
     expect(b.frac).toBeGreaterThan(a.frac);
     expect(pipelineProgress("processing", "weird").label).toBe("Fetching");
     expect(pipelineProgress("ready", null)).toEqual({ label: "Understood", frac: 1 });
+    // notes come before the edit analysis now: progress never runs backwards after them
+    const u = pipelineProgress("processing", "understand"), c = pipelineProgress("processing", "craft");
+    expect(c.frac).toBeGreaterThan(u.frac);
+    expect(pipelineProgress("processing", "index").frac).toBeGreaterThan(c.frac);
+  });
+
+  it("shows the result as soon as notes exist, not only when ready", () => {
+    const pt = { id: 1, importance: "core", text: "x" } as InsightT;
+    expect(hasNotes(null)).toBe(false);
+    expect(hasNotes({ status: "processing", summary: null, insights: [] })).toBe(false);
+    expect(hasNotes({ status: "processing", summary: "A summary", insights: [] })).toBe(true);
+    expect(hasNotes({ status: "processing", summary: "  ", insights: [pt] })).toBe(true);
+    expect(hasNotes({ status: "ready", summary: null, insights: [] })).toBe(true);
+    expect(hasNotes({ status: "failed", summary: "A summary", insights: [pt] })).toBe(false);
+    expect(hasNotes({ status: "queued", summary: "old", insights: [pt] })).toBe(false);
   });
 
   it("picks core insights first", () => {

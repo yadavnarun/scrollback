@@ -236,15 +236,38 @@ def technique_vocabulary(session: Session, exclude_reel_id: int | None = None, l
     return [(r.tech, r.n) for r in rows]
 
 
-def craft_step(session: Session, reel: Reel, storage: Storage, analyst: CraftAnalyst | None, shots_detector=None) -> None:
-    """Videos only. Never raises: craft is an extra layer, the item stays useful without it."""
+def _input_key(video: Path, caption: str, transcript: str) -> str:
+    """Fingerprint of what the analysis reads: the video file and the words. Same key = same analysis, so
+    reprocessing a save's notes (which now runs craft again, as it comes after understand) doesn't pay for it twice."""
+    import hashlib
+
+    st = video.stat()
+    return hashlib.sha1(f"{st.st_size}:{st.st_mtime_ns}\0{caption}\0{transcript}".encode()).hexdigest()[:16]
+
+
+def craft_inputs(session: Session, reel: Reel, storage: Storage, analyst: CraftAnalyst | None,
+                 shots_detector=None) -> dict | None:
+    """Plain values for craft_compute, read on the job thread. None = nothing to do: no analyst, no video, or it was
+    already analysed from exactly these inputs."""
     if analyst is None or not reel.video_path or not storage.absolute(reel.video_path).exists():
-        return
+        return None
     video = storage.absolute(reel.video_path)
-    feats = dict(reel.features or {})
+    feats = reel.features or {}
+    caption, transcript = reel.caption or "", reel.transcript_en or reel.transcript_original or ""
+    key = _input_key(video, caption, transcript)
+    if feats.get("craft") and not feats.get("craft_error") and feats.get("craft_key") == key:
+        return None
+    return {"video": video, "duration": float(reel.duration_s or 0),
+            "shots": [tuple(s) for s in feats.get("shots") or []], "sheet_dir": storage.reel_dir(reel.id) / "craft",
+            "caption": caption, "transcript": transcript, "key": key, "analyst": analyst,
+            "vocab": technique_vocabulary(session, exclude_reel_id=reel.id), "shots_detector": shots_detector}
+
+
+def craft_compute(*, video: Path, duration: float, shots: list, sheet_dir: Path, caption: str, transcript: str,
+                  vocab: list[tuple[str, int]], key: str, analyst: CraftAnalyst, shots_detector=None) -> dict:
+    """Motion, audio onsets, contact sheets and the craft AI call — no database access, so it can run on the side lane
+    while the notes are written. Never raises: {"craft": {...}, "key": ...} or {"error": "..."}."""
     try:
-        duration = float(reel.duration_s or 0)
-        shots = [tuple(s) for s in feats.get("shots") or []]
         if not shots and shots_detector is not None:
             shots = shots_detector.detect(video) or []
         if not shots:
@@ -252,22 +275,41 @@ def craft_step(session: Session, reel: Reel, storage: Storage, analyst: CraftAna
         rows = motion_profile(video)
         onsets, bpm = audio_onsets(video)
         signals = summarize(rows, shots, onsets, bpm, duration or (rows[-1]["t"] if rows else 0))
-        sheet_dir = storage.reel_dir(reel.id) / "craft"
         sheets = contact_sheets(video, windows(shots), sheet_dir)
-        vocab = technique_vocabulary(session, exclude_reel_id=reel.id)
         a = analyst.analyze(sheet_dir=sheet_dir, sheets=[p.name for p in sheets], signals=signals,
-                            caption=reel.caption or "", transcript=reel.transcript_en or reel.transcript_original or "",
-                            vocabulary=vocab)
+                            caption=caption, transcript=transcript, vocabulary=vocab)
         from app.tagging import normalize_tags
 
         craft = a.model_dump()
         craft["style_tags"] = normalize_tags([t for t in a.style_tags if t.strip().lower() not in DEFAULT_STYLE],
                                              [t for t, _ in vocab], limit=5)
         craft["cuts_per_min"] = round((len(shots) - 1) / max(duration, 1) * 60, 1)
-        feats["craft"] = craft
-        feats.pop("craft_error", None)
+        return {"craft": craft, "key": key}
     except Exception as e:  # noqa: BLE001 — never fail the item over craft
-        log.warning("craft failed for reel %s: %s", reel.id, e)
-        feats["craft_error"] = str(e)[:300]
+        return {"error": str(e)[:300]}
+
+
+def craft_step(session: Session, reel: Reel, storage: Storage, analyst: CraftAnalyst | None, shots_detector=None,
+               pending=None) -> None:
+    """Videos only. Never raises: craft is an extra layer, the item stays useful without it. `pending`: a Future of
+    craft_compute started on the side lane while the notes were written (CraftStep.begin); None = compute here."""
+    if pending is not None:
+        try:
+            out = pending.result()
+        except Exception as e:  # noqa: BLE001
+            out = {"error": str(e)[:300]}
+    else:
+        inputs = craft_inputs(session, reel, storage, analyst, shots_detector)
+        if inputs is None:
+            return
+        out = craft_compute(**inputs)
+    feats = dict(reel.features or {})
+    if "craft" in out:
+        feats["craft"], feats["craft_key"] = out["craft"], out["key"]
+        feats.pop("craft_error", None)
+    else:
+        log.warning("craft failed for reel %s: %s", reel.id, out["error"])
+        feats["craft_error"] = out["error"]
+        feats.pop("craft_key", None)
     reel.features = feats
     session.flush()

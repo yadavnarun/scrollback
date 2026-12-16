@@ -14,7 +14,7 @@ An engine is an object (or class / zero-argument factory) with
     description: str                                  # one line for Settings › Pipeline / docs
     def available(self) -> str | None                 # None = usable on this machine, else why not
     def create(self, options, cleaner) -> Transcriber # options = the transcribe step's options;
-                                                      # cleaner = the shared AudioCleaner (Demucs + VAD), or ignore it
+                                                      # cleaner = the shared AudioCleaner (VAD + Demucs), or ignore it
 
 registered under the `scrollback.transcribers` entry-point group (docs/extending.md). Built-in names can't be reused.
 A Transcriber has `transcribe(wav: Path) -> Transcript`; subclass `app.pipeline.transcribe.SpeechRegionTranscriber`
@@ -191,7 +191,7 @@ class ConfiguredTranscriber:
     def _transcriber(self):
         opts = self._current_options()
         self.cleaner.device = getattr(opts, "device", None)
-        self.cleaner.separate = getattr(opts, "separate_vocals", True)
+        self.cleaner.separate = getattr(opts, "separate_vocals", "auto")
         key = tuple(getattr(opts, k, None) for k in self._REBUILD)
         with self._lock:
             if self._impl is None or key != self._key:
@@ -201,6 +201,10 @@ class ConfiguredTranscriber:
             impl = self._impl
         if hasattr(impl, "language"):
             impl.language = getattr(opts, "language", None)
+        if hasattr(impl, "temperatures"):
+            from app.pipeline.transcribe import whisper_temperatures
+
+            impl.temperatures = whisper_temperatures(getattr(opts, "temperature_fallback", 1))
         return impl
 
     def transcribe(self, wav: Path):

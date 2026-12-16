@@ -89,7 +89,7 @@ pipeline:
     transcribe:
       model: small             # or base; large-v3-turbo is the default
       beam_size: 1             # greedy decoding
-      separate_vocals: false   # skip Demucs (music under speech then reaches Whisper)
+      separate_vocals: "off"   # skip Demucs (already the default without an NVIDIA GPU)
 ```
 
 Or hand transcription to a service and skip local Whisper entirely (`engine: api`, see

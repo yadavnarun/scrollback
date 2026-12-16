@@ -31,7 +31,7 @@ Scrollback asks for three kinds of work:
 |---|---|---|
 | `pipeline` | Understanding each saved item (with its frames), craft notes | Your strongest vision model |
 | `ask` | Ask answers, topic "What you know", creator analysis, your profile | Strong, good writer |
-| `fast` | Query planning, Hinglish translation, links between items, topic tidy-up, fact checks | Small and cheap |
+| `fast` | Query planning, Hinglish translation, links between items, topic tidy-up, fact checks, Deeper notes | Small and cheap |
 
 Which model is used for a task, first match wins:
 
@@ -67,6 +67,11 @@ first real call; if it fails, the item's error says exactly what to run.
 | `gemini-cli` | In the prompt, then validated | Passed as `@file` references | Whole answer at once |
 | `copilot-cli` | In the prompt, then validated | Yes: `--attachment` | Whole answer at once |
 | `api` | Via [instructor](https://python.useinstructor.com/): native strict `json_schema` when LiteLLM says the model supports it, else JSON mode with the schema in the system prompt (fenced JSON if the backend rejects `response_format`), then validated | Yes, as base64 data URLs, if the model supports vision (else text only, with a log warning) | Token by token |
+
+Prompt caching (`api` with Claude models on Anthropic, Bedrock, Vertex AI or Azure AI): the system message — the
+instructions, and the schema in JSON mode — is marked as a cache breakpoint, so repeated calls of the same kind read
+it from Anthropic's cache instead of paying for it again. Prompts under the model's minimum (about 1–2k tokens) just
+aren't cached. Other backends get no markers (OpenAI, Gemini and DeepSeek cache long prefixes automatically).
 
 Every reply is checked against the JSON schema. If it doesn't match, Scrollback asks once more with the error
 ("repair retry"); if that also fails, the item fails with a "try a stronger model" message and can be retried.

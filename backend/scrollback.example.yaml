@@ -27,7 +27,7 @@ ai:
     default: null      # one model for every task (AI_MODEL)
     pipeline: null     # understanding each save, craft notes — your strongest vision model (AI_MODEL_PIPELINE)
     ask: null          # Ask answers, topic write-ups, creator analysis, your profile (AI_MODEL_ASK)
-    fast: null         # query planning, translation, links, tidy-ups, fact checks — small and cheap (AI_MODEL_FAST)
+    fast: null         # query planning, translation, links, tidy-ups, fact checks, Deeper notes — small and cheap (AI_MODEL_FAST)
   timeout_s: 300       # seconds before one AI call is abandoned (AI_TIMEOUT_S / CLAUDE_TIMEOUT_S)
   api_base: null       # `api` provider only: custom endpoint, e.g. http://my-box:11434 for a remote Ollama (AI_API_BASE)
   bins:                # where the CLIs are, if not on the service's PATH (CLAUDE_BIN, CODEX_BIN, …)
@@ -39,8 +39,12 @@ ai:
 
 pipeline:
   long_video_s: 900    # videos longer than this keep only frames + thumbnail, not the file (LONG_VIDEO_S)
-  # Steps run in this order. Every step has `enabled`; fetch can't be turned off. Plugin steps (docs/extending.md)
-  # appear here under their own name.
+  # Side by side within a save: frames + OCR while it's transcribed, the edit analysis while its notes are written.
+  # false = one step at a time (less memory, easier to debug).
+  overlap: true
+  # Steps run in this order. Notes (understand) come as soon as the transcript and frames are in, so a save shows
+  # its summary early and is then checked, its edit analysed and filed. Every step has `enabled`; fetch can't be
+  # turned off. Plugin steps (docs/extending.md) appear here under their own name.
   steps:
     fetch:             # download the post, video, page, document or upload
       enabled: true
@@ -53,14 +57,12 @@ pipeline:
       max_audio_mb: 300          # largest audio/video file read from a link (podcasts); uploads are capped at 95 MB
       gitea_hosts: [codeberg.org, gitea.com]   # Gitea/Forgejo servers read through their API (add your own)
       gitlab_hosts: [gitlab.com]               # GitLab servers read through their API (add self-hosted ones)
+      # YouTube videos longer than this (seconds) without creator subtitles use YouTube's automatic captions instead
+      # of being transcribed here (Whisper is more accurate, but costs minutes on an hour-long video). 0 = never.
+      youtube_auto_captions_over_s: 900
     media:             # thumbnail, audio track, small 480p copy of videos
       enabled: true
-    visual:            # shot detection, keyframes, on-screen text (OCR)
-      enabled: true
-      max_keyframes: 10          # most frames / attached images kept per save and shown to the AI (MAX_KEYFRAMES)
-      ocr_languages: [en, hi]    # EasyOCR languages (OCR_LANGUAGES); Latin text is read by RapidOCR either way
-      device: auto               # where shot detection + EasyOCR run: auto (NVIDIA GPU > Apple GPU > CPU) | cpu | cuda | mps
-    transcribe:        # speech to text with Whisper (vocals only, speech regions only)
+    transcribe:        # speech to text with Whisper (speech regions only; no speech in the mix = nothing decoded)
       enabled: true
       # auto = MLX Whisper on an Apple Silicon Mac, faster-whisper everywhere else (Linux, Docker, NVIDIA GPUs);
       # or mlx-whisper | faster-whisper | api (a transcription service, below) | an installed engine plugin
@@ -70,12 +72,18 @@ pipeline:
       device: auto               # where Demucs + faster-whisper run: auto | cpu | cuda | mps (MLX always uses the Apple GPU)
       compute_type: auto         # faster-whisper: auto (float16 on a GPU, int8 on the CPU) | int8_float16 | float32 | …
       beam_size: 5               # faster-whisper: 1 = fastest (greedy), 5 = more accurate
-      separate_vocals: true      # remove music first (Demucs); false is much faster on a CPU
+      # Remove music before Whisper (Demucs), once speech is found in the original mix: auto = only on an NVIDIA GPU
+      # (cheap there); on a CPU or Apple GPU it made Whisper ~3x slower and less accurate. on | off to force it.
+      separate_vocals: auto
+      temperature_fallback: 1    # Whisper re-decodes a bad stretch at +0.2 temperature at most this many times (0-5)
       api_model: openai/whisper-1   # engine: api — LiteLLM model, e.g. groq/whisper-large-v3-turbo (key: GROQ_API_KEY, …)
       api_base: null             # engine: api — an OpenAI-compatible endpoint, e.g. a self-hosted Whisper server
       api_timeout_s: 300
-    craft:             # videos: how it was made (editing, transitions, effects) and how to recreate it
+    visual:            # shot detection, keyframes, on-screen text (OCR); runs alongside transcribe
       enabled: true
+      max_keyframes: 10          # most frames / attached images kept per save and shown to the AI (MAX_KEYFRAMES)
+      ocr_languages: [en, hi]    # EasyOCR languages (OCR_LANGUAGES); Latin text is read by RapidOCR either way
+      device: auto               # where shot detection + EasyOCR run: auto (NVIDIA GPU > Apple GPU > CPU) | cpu | cuda | mps
     understand:        # the AI writes title, summary, key points, Recall questions, topics and tags
       enabled: true
       max_key_points: 8          # most key points per save
@@ -94,6 +102,8 @@ pipeline:
       rewrite_below_score: 55    # re-write when the check scores the notes below this (0-100) …
       rewrite_unsupported_fraction: 0.3   # … or when more than this share of key points is unsupported
       rewrite_timeout_s: 150     # cap on the re-write; the first draft is kept if it takes longer
+    craft:             # videos: how it was made (editing, transitions, effects); starts alongside understand
+      enabled: true
     index:             # embeddings for search, Ask and related saves
       enabled: true
   # Skip steps for one kind of save: instagram, youtube, x, reddit, hn, web, document, audio, image, video, note
@@ -130,6 +140,8 @@ research:
   sources_per_node: 3        # web pages read for each thing
   daily_limit: 40            # most saves researched automatically per day (0 = none; Go deeper is never limited)
   refresh_days: 90           # reuse a thing researched for an earlier save for this long
+  writer: fast               # model that writes each note: fast (ai.models.fast) | pipeline (strongest, slower, dearer)
+  concurrency: 3             # things researched at the same time (1 = one after another)
   engine: ddgs               # ddgs (no key; rotates across public engines), searxng (your own instance) or a searcher plugin
   searxng_url: null          # e.g. http://localhost:8888 (engine: searxng; enable JSON output there)
 

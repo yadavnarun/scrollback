@@ -41,7 +41,7 @@ def test_put_round_trip_preserves_comments_and_backs_up(authed, conf):
     d = r.json()
     assert d["config"]["recall"]["daily_limit"] == 8 and d["config"]["digest"]["weekday"] == "friday"
     assert d["origins"]["recall.daily_limit"]["source"] == "yaml"
-    assert d["steps"][4]["name"] == "craft" and d["steps"][4]["enabled"] is False
+    assert d["steps"][6]["name"] == "craft" and d["steps"][6]["enabled"] is False
     text = conf.read_text()
     assert "# my notes about this file" in text and "# six is plenty" in text and "daily_limit: 8" in text
     assert (conf.parent / "scrollback.yaml.bak").read_text().count("daily_limit: 6") == 1

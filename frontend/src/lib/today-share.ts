@@ -1,7 +1,7 @@
 /** Pure helpers for the Share confirmation screen's live progress and mini result. */
 import type { InsightT } from "./api";
 
-const STEPS = ["fetch", "media", "visual", "transcribe", "craft", "understand", "verify", "index"] as const;
+const STEPS = ["fetch", "media", "transcribe", "visual", "understand", "verify", "craft", "index"] as const;
 const LABEL: Record<string, string> = {
   fetch: "Fetching", media: "Preparing", visual: "Reading the screen", transcribe: "Transcribing",
   craft: "Studying the edit", understand: "Understanding", verify: "Double-checking", index: "Filing it away",
@@ -15,6 +15,13 @@ export function pipelineProgress(status: string, step: string | null): { label: 
   const i = STEPS.indexOf((step || "fetch") as (typeof STEPS)[number]);
   const idx = i < 0 ? 0 : i;
   return { label: LABEL[STEPS[idx]] ?? "Processing", frac: (idx + 0.5) / STEPS.length };
+}
+
+/** Whether the share screen can show the result: ready, or still refining (checking, analysing the edit, filing)
+ *  but already with a summary or key points — notes land well before the item is marked ready. */
+export function hasNotes(r: { status: string; summary?: string | null; insights?: InsightT[] } | null | undefined): boolean {
+  if (!r || r.status === "failed" || r.status === "queued") return false;
+  return r.status === "ready" || !!r.summary?.trim() || (r.insights?.length ?? 0) > 0;
 }
 
 /** Up to `n` key points, core first, keeping the original order within each weight. */

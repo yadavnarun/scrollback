@@ -130,7 +130,7 @@
             }
           ],
           "default": null,
-          "description": "Query planning, translation, links between saves, tidy-ups, fact checks. Small and cheap.",
+          "description": "Query planning, translation, links between saves, tidy-ups, fact checks, Deeper notes. Small and cheap.",
           "title": "Fast"
         }
       },
@@ -251,6 +251,13 @@
           },
           "title": "Gitlab Hosts",
           "type": "array"
+        },
+        "youtube_auto_captions_over_s": {
+          "default": 900,
+          "description": "YouTube videos longer than this (seconds) without creator subtitles use YouTube's automatic captions instead of being transcribed here (minutes of Whisper per hour of video). Shorter videos are always transcribed, which is more accurate. 0 = never use them.",
+          "minimum": 0,
+          "title": "Youtube Auto Captions Over S",
+          "type": "integer"
         }
       },
       "title": "FetchOptions",
@@ -436,6 +443,12 @@
           "title": "Long Video S",
           "type": "integer"
         },
+        "overlap": {
+          "default": true,
+          "description": "Run independent work side by side within a save: frames and OCR while it is transcribed, the edit analysis while its notes are written. false = one step at a time (less memory, easier to debug).",
+          "title": "Overlap",
+          "type": "boolean"
+        },
         "steps": {
           "$ref": "#/$defs/PipelineSteps",
           "description": "Pipeline steps in the order they run: `enabled` plus each step's options."
@@ -461,20 +474,15 @@
           "description": "Thumbnail, audio track and a small 480p copy of videos.",
           "title": "Preparing video"
         },
-        "visual": {
-          "$ref": "#/$defs/VisualOptions",
-          "description": "Shot detection, keyframes and on-screen text (OCR).",
-          "title": "Reading images"
-        },
         "transcribe": {
           "$ref": "#/$defs/TranscribeOptions",
-          "description": "Speech to text (vocals only, speech regions only) with Whisper: MLX, faster-whisper or a service.",
+          "description": "Speech to text (speech regions only) with Whisper: MLX, faster-whisper or a service.",
           "title": "Transcribing"
         },
-        "craft": {
-          "$ref": "#/$defs/StepOptions",
-          "description": "For videos: how it was made — editing, transitions, effects — and how to recreate it.",
-          "title": "Analysing the edit"
+        "visual": {
+          "$ref": "#/$defs/VisualOptions",
+          "description": "Shot detection, keyframes and on-screen text (OCR). Runs alongside transcription.",
+          "title": "Reading images"
         },
         "understand": {
           "$ref": "#/$defs/UnderstandOptions",
@@ -485,6 +493,11 @@
           "$ref": "#/$defs/VerifyOptions",
           "description": "A second, cheaper model fact-checks the notes against the save's own sources.",
           "title": "Checking notes"
+        },
+        "craft": {
+          "$ref": "#/$defs/StepOptions",
+          "description": "For videos: how it was made — editing, transitions, effects — and how to recreate it. Starts alongside the notes and lands after them.",
+          "title": "Analysing the edit"
         },
         "index": {
           "$ref": "#/$defs/StepOptions",
@@ -593,6 +606,24 @@
           "title": "Refresh Days",
           "type": "integer"
         },
+        "writer": {
+          "default": "fast",
+          "description": "Which model writes each Deeper note from its sources: fast (ai.models.fast — summarising a few pages into a cited note doesn't need more) or pipeline (your strongest model, slower and dearer: one call per thing researched).",
+          "enum": [
+            "fast",
+            "pipeline"
+          ],
+          "title": "Writer",
+          "type": "string"
+        },
+        "concurrency": {
+          "default": 3,
+          "description": "Things researched at the same time (reading pages, writing notes). 1 = one after another.",
+          "maximum": 8,
+          "minimum": 1,
+          "title": "Concurrency",
+          "type": "integer"
+        },
         "engine": {
           "default": "ddgs",
           "description": "Web search: ddgs (no key; rotates across public engines), searxng (your own SearXNG), or an installed searcher plugin (scrollback.searchers entry point).",
@@ -692,11 +723,11 @@
             "enum": [
               "fetch",
               "media",
-              "visual",
               "transcribe",
-              "craft",
+              "visual",
               "understand",
               "verify",
+              "craft",
               "index"
             ],
             "type": "string"
@@ -832,10 +863,23 @@
           "type": "integer"
         },
         "separate_vocals": {
-          "default": true,
-          "description": "Remove music before transcribing (Demucs). Off is much faster on a CPU, but music under speech then reaches Whisper.",
+          "default": "auto",
+          "description": "Remove music before transcribing (Demucs), once speech has been found in the original mix. auto = only on an NVIDIA GPU, where it is cheap; on a CPU or Apple GPU it made Whisper about 3x slower and less accurate on real saves. on = always (true), off = never (false).",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ],
           "title": "Separate Vocals",
-          "type": "boolean"
+          "type": "string"
+        },
+        "temperature_fallback": {
+          "default": 1,
+          "description": "Whisper retries a stretch it decoded badly at a higher temperature (0.2 more each time): at most this many retries. Each retry decodes the stretch again, and late retries mostly add made-up text.",
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Temperature Fallback",
+          "type": "integer"
         },
         "api_model": {
           "default": "openai/whisper-1",

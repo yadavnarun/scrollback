@@ -239,3 +239,82 @@ def test_auto_research_respects_mode_and_daily_cap(db_session, monkeypatch):
     monkeypatch.setattr(cfg, "daily_limit", 5)
     monkeypatch.setattr(cfg, "mode", "manual")
     assert not auto_research_due(db_session, r2)
+
+
+class ConcurrentResearcher(FakeResearcher):
+    """Counts how many seeds are being gathered and written at once."""
+
+    def __init__(self, plans, delay=0.15, fail: set[str] = frozenset()):
+        super().__init__(plans)
+        import threading
+
+        self.lock, self.now, self.peak, self.delay, self.fail = threading.Lock(), 0, 0, delay, set(fail)
+        self.writes = 0
+
+    def _busy(self, fn):
+        import time
+
+        with self.lock:
+            self.now += 1
+            self.peak = max(self.peak, self.now)
+        try:
+            time.sleep(self.delay)
+            return fn()
+        finally:
+            with self.lock:
+                self.now -= 1
+
+    def gather(self, seed, n):
+        if seed.name in self.fail:
+            raise RuntimeError("search engine down")
+        return self._busy(lambda: FakeResearcher.gather(self, seed, n))
+
+    def write(self, seed, sources):
+        self.writes += 1
+        return self._busy(lambda: FakeResearcher.write(self, seed, sources))
+
+
+def test_seeds_are_researched_side_by_side_with_bounded_calls(db_session, monkeypatch):
+    import time
+
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings().research, "concurrency", 3)
+    t = [Seed(f"Thing {i}", "concept", f"mention {i}") for i in range(5)]
+    r = _reel(db_session, "C1", "Five things")
+    # max_nodes (5) seeds: Thing 0 twice (researched once), Thing 3's search fails
+    fake = ConcurrentResearcher({"Five things": [t[0], t[4], Seed("Thing 0", "concept", "again"), t[1], t[3], t[2]]},
+                                fail={"Thing 3"})
+    t0 = time.monotonic()
+    assert research_item(db_session, r.id, fake) == 3  # one seed failed; the others still land
+    took = time.monotonic() - t0
+    assert fake.peak == 3  # research.concurrency at once, never more
+    assert fake.writes == 3  # one note (AI call) per thing found; plan + notes = 4 calls for this save
+    assert took < 0.8  # serially: 3 gathers + 3 writes at 0.15 s each = 0.9 s
+    links = db_session.scalars(select(ReelNode).where(ReelNode.reel_id == r.id).order_by(ReelNode.position)).all()
+    assert [l.node.name for l in links] == ["Thing 0", "Thing 4", "Thing 1"]  # the plan's order
+    assert r.features["research"]["status"] == "done"
+
+
+def test_concurrency_one_is_serial(db_session, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings().research, "concurrency", 1)
+    r = _reel(db_session, "C2", "Two things")
+    fake = ConcurrentResearcher({"Two things": [Seed("A", "concept"), Seed("B", "concept")]}, delay=0.01)
+    assert research_item(db_session, r.id, fake) == 2 and fake.peak == 1
+
+
+def test_notes_are_written_by_the_fast_model_unless_configured(monkeypatch):
+    import app.ai
+    from app.config import get_settings
+    from app.research import Researcher
+
+    seen = []
+    monkeypatch.setattr(app.ai, "structured", lambda prompt, schema, **kw: seen.append(kw["task"]) or {})
+    src = [Source("About X", "https://example.org/x", "X is a thing.", "example.org")]
+    Researcher(searcher=object(), web=object()).write(Seed("X", "concept"), src)
+    monkeypatch.setattr(get_settings().research, "writer", "pipeline")
+    Researcher(searcher=object(), web=object()).write(Seed("X", "concept"), src)
+    assert seen == ["fast", "pipeline"]
+    assert get_settings().research.mode == "auto"  # Deeper's default mode is unchanged

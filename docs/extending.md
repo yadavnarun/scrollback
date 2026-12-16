@@ -171,7 +171,7 @@ Adding a built-in host is the same object appended to `BUILTIN_HOSTS` in `hosts.
 
 ## Step plugins
 
-The pipeline (`fetch → media → visual → transcribe → craft → understand → verify → index`) is a registry of step
+The pipeline (`fetch → media → transcribe → visual → understand → verify → craft → index`) is a registry of step
 objects (`backend/app/pipeline/registry.py`). The worker builds each save's step list from the registry plus the
 config (`pipeline.steps.<name>.enabled`, `pipeline.per_source.<kind>.skip`; see [configuration.md](configuration.md)),
 so a plugin step can be switched on/off, configured and skipped per kind like a built-in one, in YAML and in
@@ -191,7 +191,15 @@ Options: type[StepOptions]      # pydantic model of its options → pipeline.ste
 failure: str                    # what the owner sees if it raises (optional)
 def applies_to(self, item, options) -> bool   # optional; checked right before it runs
 def run(self, ctx: StepContext) -> None       # do the work; raise to fail the save at this step (Retry resumes here)
+starts_with: str | None = None  # optional: when that earlier step starts, call `begin` …
+def begin(self, ctx) -> Future | None         # … to start the database-free part early (e.g. on
+                                              #     registry.side_lane()); `run` then gets it as ctx.pending
 ```
+
+Built-ins use `starts_with` to overlap work (`visual` with `transcribe`, `craft` with `understand`; config
+`pipeline.overlap`). `begin` must not touch the database: read what it needs from `ctx.item` first and hand plain
+values to the background work; `run` writes the result. With overlap off, or when the item resumes at the step,
+`ctx.pending` is `None` and `run` does everything itself.
 
 `StepContext` has `session` (SQLAlchemy; the worker commits after the step), `item` (the `Reel` row),
 `storage` (files under `data/reels/<id>/`), `deps` (fetchers, transcriber, OCR, AI clients, embedder),

@@ -83,21 +83,21 @@ def plugins(monkeypatch):
 
 
 def test_builtin_order():
-    assert names(registry.all_steps()) == STEP_ORDER == ["fetch", "media", "visual", "transcribe", "craft",
-                                                         "understand", "verify", "index"]
+    assert names(registry.all_steps()) == STEP_ORDER == ["fetch", "media", "transcribe", "visual", "understand",
+                                                         "verify", "craft", "index"]
 
 
 def test_configured_steps_follow_enabled_flags_skips_and_requires(cfg):
     s = cfg("pipeline:\n  steps:\n    craft: {enabled: false}\n  per_source:\n    web: {skip: [transcribe, media]}\n")
-    assert names(configured_steps("instagram", s)) == ["fetch", "media", "visual", "transcribe", "understand", "verify", "index"]
+    assert names(configured_steps("instagram", s)) == ["fetch", "media", "transcribe", "visual", "understand", "verify", "index"]
     assert names(configured_steps("web", s)) == ["fetch", "visual", "understand", "verify", "index"]
     s = cfg("pipeline:\n  steps:\n    understand: {enabled: false}\n")
     assert "verify" not in names(configured_steps("youtube", s))  # verify requires understand
 
 
 def test_plugin_steps_are_ordered_validated_and_configurable(plugins, cfg):
-    assert names(registry.all_steps()) == ["fetch", "media", "visual", "transcribe", "craft", "understand", "tldr",
-                                           "verify", "index"]  # clash, bad name, broken and the cycle are dropped
+    assert names(registry.all_steps()) == ["fetch", "media", "transcribe", "visual", "understand", "tldr", "verify",
+                                           "craft", "index"]  # clash, bad name, broken and the cycle are dropped
     s = cfg("pipeline:\n  steps:\n    tldr: {words: 5}\n")
     assert s.pipeline.step("tldr").words == 5
     with pytest.raises(ConfigError, match="pipeline.steps.tldr.wrods: unknown key"):
@@ -176,7 +176,7 @@ def test_item_api_lists_its_steps(cfg, authed, db_session):
     r = authed.post("/api/reels", json={"text": "https://example.com/an-article"})
     rid = r.json()["id"]
     item = authed.get(f"/api/reels/{rid}").json()
-    assert item["steps"] == ["fetch", "media", "visual", "transcribe", "understand", "verify", "index"]
+    assert item["steps"] == ["fetch", "media", "transcribe", "visual", "understand", "verify", "index"]
 
 
 def test_unknown_reprocess_step_rejected(db_session):

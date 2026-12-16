@@ -47,12 +47,13 @@ flowchart LR
    - When web search comes back thin, Wikipedia's own search fills in.
    - Claims also get abstracts of the most relevant studies.
    - Social feeds are skipped as sources.
-4. **Write.** The pipeline model writes the note using only those sources, with `[n]` citations. It also writes the
-   check against what the save said, and leads for going deeper. If none of the sources is really about the thing,
-   no node is made.
+4. **Write.** The fast model (`writer: fast`; `pipeline` for your strongest one) writes the note using only those
+   sources, with `[n]` citations. It also writes the check against what the save said, and leads for going deeper. If
+   none of the sources is really about the thing, no node is made.
 
-Research runs as a low-priority background job, after the save is ready, so it never slows a save down. It takes
-about 30–60 seconds per save.
+Things are gathered and written side by side, `concurrency` (3) at a time. Research runs as a low-priority background
+job, after the save is ready, so it never slows a save down. It used to take about 90 seconds per save, one thing after
+another with the pipeline model; with the defaults it's about a quarter of that.
 
 ## Configure
 
@@ -65,6 +66,8 @@ research:
   sources_per_node: 3 # web pages read for each thing
   daily_limit: 40     # most saves researched automatically per day (Go deeper is never limited)
   refresh_days: 90    # how long a node is reused before it is looked up again
+  writer: fast        # model that writes each note: fast (ai.models.fast) or pipeline (your strongest)
+  concurrency: 3      # things researched at the same time (1 = one after another)
   engine: ddgs        # ddgs (no key), searxng, or a searcher plugin's name
   searxng_url: null   # your SearXNG, with JSON output enabled
 ```
@@ -78,8 +81,9 @@ engines that [ddgs](https://github.com/deedy5/ddgs) rotates through) and to Open
 pages it finds. To send web searches through your own [SearXNG](https://github.com/searxng/searxng) instead, set
 `engine: searxng` (OpenAlex and Wikipedia are still asked). To send nothing, set `mode: off`.
 
-**Cost.** Each researched save uses one call to the fast model and one call to the pipeline model per node. With the
-defaults that is up to 6 calls per save.
+**Cost.** Each researched save uses one call to plan and one per node, all with the fast model by default
+(`writer: pipeline` moves the notes to the pipeline model). With the defaults that is up to 6 calls per save, none of
+them to the strongest model.
 
 ## Extend
 

@@ -1,5 +1,6 @@
 import logging
 import time
+from concurrent.futures import Future
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -177,6 +178,51 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
     reel.status, reel.error, reel.error_code, reel.error_detail = "processing", None, None, None
     session.commit()
     planned_kind = reel.kind
+    side: dict[str, Future] = {}  # work later steps started early on the side lane (Step.begin / starts_with)
+    try:
+        if not _run_steps(session, reel_id, deps, settings, plan, start, planned_kind, side, first_time):
+            return
+    finally:
+        _settle(side)
+    _finish(session, reel_id, deps, first_time)
+
+
+def _begin_alongside(session: Session, reel: Reel, deps: Deps, settings, step: str, later: list,
+                     side: dict[str, Future]) -> None:
+    """Start the background part of later steps that run alongside `step` (pipeline.overlap)."""
+    for nx in later:
+        if getattr(nx, "starts_with", None) != step or nx.name in side or not callable(getattr(nx, "begin", None)):
+            continue
+        options = settings.pipeline.step(nx.name)
+        try:
+            if not nx.applies_to(reel, options):
+                continue
+            fut = nx.begin(StepContext(session=session, item=reel, storage=deps.storage, deps=deps, options=options,
+                                       settings=settings))
+        except Exception:  # noqa: BLE001 — it runs (and fails, if it must) in its own turn instead
+            log.warning("reel %s: couldn't start %s early; it'll run in its turn", reel.id, nx.name, exc_info=True)
+            session.rollback()  # nothing pending (current_step was just committed); clears a failed query
+            continue
+        if fut is not None:
+            side[nx.name] = fut
+
+
+def _settle(side: dict[str, Future]) -> None:
+    """Wait for side-lane work nobody collected (the item failed or was deleted meanwhile): the next job must not
+    start while it still runs. Its result or error is dropped."""
+    for fut in side.values():
+        if not fut.cancel():
+            try:
+                fut.result()
+            except Exception:  # noqa: BLE001
+                pass
+    side.clear()
+
+
+def _run_steps(session: Session, reel_id: int, deps: Deps, settings, plan: list, start: int, planned_kind: str,
+               side: dict[str, Future], first_time: bool) -> bool:
+    """Run the plan from `start`. True = every step done; False = the item failed or is gone (already recorded)."""
+    overlap = getattr(settings.pipeline, "overlap", True)
     i = start
     while i < len(plan):
         st = plan[i]
@@ -185,7 +231,7 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
         fresh = session.get(Reel, reel_id, populate_existing=True)  # pick up edits made meanwhile (e.g. a note)
         if fresh is None:  # deleted while processing — stop quietly and tidy its files
             _discard_files(deps, reel_id)
-            return
+            return False
         reel = fresh
         reel.current_step = step
         session.commit()
@@ -194,9 +240,12 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
             options = settings.pipeline.step(step)
             if not st.applies_to(reel, options):
                 log.info("reel %s %s skipped (doesn't apply)", reel_id, step)
+                _settle({step: side.pop(step)} if step in side else {})
                 continue
+            if overlap:
+                _begin_alongside(session, reel, deps, settings, step, plan[i:], side)
             st.run(StepContext(session=session, item=reel, storage=deps.storage, deps=deps, options=options,
-                               settings=settings))
+                               settings=settings, pending=side.pop(step, None)))
             session.commit()
             log.info("reel %s %s %.1fs", reel_id, step, time.monotonic() - t0)
             if reel.kind != planned_kind:  # a link turned out to be a document/audio file: follow that kind's plan
@@ -209,7 +258,7 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
             reel = session.get(Reel, reel_id)
             if reel is None:  # deleted while processing
                 _discard_files(deps, reel_id)
-                return
+                return False
             reel.status, reel.current_step = "failed", step
             reel.error = friendly_error(reel.kind, step, e, deps.storage.cookies_path.exists())[:2000]
             reel.error_detail = error_detail(step, e)
@@ -233,7 +282,15 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
 
                 safe_notify(deps.notifier, session, f"Couldn't process a {reel.kind} save",
                             reel.error or "Tap to see what went wrong.", f"/reels/{reel.id}", user_ids=savers(reel))
-            return
+            return False
+    return True
+
+
+def _finish(session: Session, reel_id: int, deps: Deps, first_time: bool) -> None:
+    """Every step done: mark it ready, then the bonuses (connections, Deeper, topic write-ups, the notification)."""
+    reel = session.get(Reel, reel_id)
+    if reel is None:
+        return
     reel.status, reel.current_step, reel.processed_at = "ready", None, datetime.now(timezone.utc)
     if (reel.features or {}).get("auto_retries"):
         reel.features = {**reel.features, "auto_retries": 0}
@@ -280,6 +337,15 @@ def process_reel(session: Session, reel_id: int, deps: Deps) -> None:
                     user_ids=savers(reel))
 
 
+def _forget_reuse(features: dict | None, from_step: str | None) -> dict:
+    """Asked to redo the edit analysis itself: don't let craft reuse its last result (it does when the video and
+    words are unchanged, so reprocessing the notes doesn't pay for craft again)."""
+    feats = dict(features or {})
+    if from_step == "craft":
+        feats.pop("craft_key", None)
+    return feats
+
+
 def retry_reel(session: Session, reel_id: int, from_step: str | None = None) -> Reel | None:
     reel = session.get(Reel, reel_id)
     if reel is None:
@@ -287,7 +353,7 @@ def retry_reel(session: Session, reel_id: int, from_step: str | None = None) -> 
     if from_step:
         reel.current_step = from_step
     reel.status, reel.error, reel.error_code, reel.error_detail = "queued", None, None, None
-    reel.features = {**(reel.features or {}), "auto_retries": 0}
+    reel.features = {**_forget_reuse(reel.features, from_step), "auto_retries": 0}
     jobs.enqueue(session, reel.id, run_after=datetime.now(timezone.utc))  # runs now, even during an auto-retry wait
     session.commit()
     return reel
@@ -299,6 +365,8 @@ def reprocess_all(session: Session, from_step: str = "understand") -> int:
     reels = session.scalars(select(Reel).where(Reel.status == "ready")).all()
     for r in reels:
         r.status, r.current_step = "queued", from_step
+        if from_step == "craft":
+            r.features = _forget_reuse(r.features, from_step)
         jobs.enqueue(session, r.id)
     session.commit()
     return len(reels)

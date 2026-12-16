@@ -466,9 +466,27 @@ def ocr_frames(ocr: OcrEngine, paths: list[Path]) -> list[list[str]]:
     return [list(by_index[s]) for s in src]
 
 
-def visual_step(session: Session, reel: Reel, storage: Storage, shots: ShotDetector, ocr: OcrEngine,
-                max_frames: int = 10, long_video_s: float = 900) -> None:
-    d = storage.reel_dir(reel.id)
+@dataclass
+class VisualResult:
+    """What visual_compute found, for visual_apply to write onto the item."""
+    lines: list[list[str]]                  # OCR lines of every candidate frame
+    shots: list[tuple[float, float]]
+    kept: int                               # frames written to frames/
+    thumb: Path | None = None               # a thumbnail made from the first image (when the item had none)
+
+
+def visual_inputs(reel: Reel, storage: Storage, max_frames: int = 10) -> dict:
+    """Plain values for visual_compute, read from the item on the job thread (the compute itself never touches the
+    database, so it can run on the side lane)."""
+    return {"d": storage.reel_dir(reel.id),
+            "video": storage.absolute(reel.video_path) if reel.video_path else None,
+            "images": [storage.absolute(rel) for rel in (reel.images or [])[:max_frames]],
+            "kind": reel.kind, "need_thumb": not reel.thumb_path, "max_frames": max_frames}
+
+
+def visual_compute(d: Path, video: Path | None, images: list[Path], kind: str, need_thumb: bool, shots: ShotDetector,
+                   ocr: OcrEngine, max_frames: int = 10) -> VisualResult:
+    """Shots, candidate frames, OCR and the kept keyframes (files under d/frames). No database access."""
     work, frames_dir = d / "candidates", d / "frames"
     for p in (work, frames_dir):
         shutil.rmtree(p, ignore_errors=True)
@@ -476,8 +494,8 @@ def visual_step(session: Session, reel: Reel, storage: Storage, shots: ShotDetec
 
     cands: list[Candidate] = []
     shot_list: list[tuple[float, float]] = []
-    if reel.video_path:
-        video = storage.absolute(reel.video_path)
+    thumb = None
+    if video is not None:
         shot_list = shots.detect(video) or [(0.0, duration(video))]
         extracted = extract_frames(video, candidate_times(shot_list), work)
         all_lines = ocr_frames(ocr, [p for _, p in extracted])
@@ -486,9 +504,9 @@ def visual_step(session: Session, reel: Reel, storage: Storage, shots: ShotDetec
             cands.append(Candidate(t=t, path=path, hash=_phash(path), lines=lines, shot=shot))
         kept = select_keyframes(cands, max_frames=max_frames)
     else:
-        converted = [p for p in (_to_jpeg(storage.absolute(rel), work / f"c_{i:03d}.jpg")
-                                 for i, rel in enumerate((reel.images or [])[:max_frames])) if p is not None]
-        if reel.kind == "image" and reel.images and not converted:
+        converted = [p for p in (_to_jpeg(src, work / f"c_{i:03d}.jpg") for i, src in enumerate(images[:max_frames]))
+                     if p is not None]
+        if kind == "image" and images and not converted:
             from app.pipeline.steps import UnreadableMedia  # an uploaded "image" that isn't one: fail, don't make junk
 
             raise UnreadableMedia("Couldn't open this image — the file may be damaged or not really an image. "
@@ -496,9 +514,9 @@ def visual_step(session: Session, reel: Reel, storage: Storage, shots: ShotDetec
         for i, (path, lines) in enumerate(zip(converted, ocr_frames(ocr, converted))):
             cands.append(Candidate(t=float(i), path=path, hash=None, lines=lines, shot=i))
         kept = cands
-        if kept and not reel.thumb_path:
-            _thumb_from(kept[0].path, d / "thumb.jpg")
-            reel.thumb_path = storage.relative(d / "thumb.jpg")
+        if kept and need_thumb:
+            thumb = d / "thumb.jpg"
+            _thumb_from(kept[0].path, thumb)
 
     meta = []
     for n, c in enumerate(kept):
@@ -507,14 +525,21 @@ def visual_step(session: Session, reel: Reel, storage: Storage, shots: ShotDetec
         meta.append({"file": name, "t": c.t, "shot": c.shot, "text": [_norm(l) for l in c.lines]})
     (frames_dir / "frames.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1))
     shutil.rmtree(work, ignore_errors=True)
+    return VisualResult(lines=[c.lines for c in cands], shots=shot_list, kept=len(kept), thumb=thumb)
 
-    reel.frames_dir = storage.relative(frames_dir) if kept else None
-    text = merge_lines([c.lines for c in cands])
-    if text or cands:
+
+def visual_apply(session: Session, reel: Reel, storage: Storage, res: VisualResult, long_video_s: float = 900) -> None:
+    """Write what visual_compute found onto the item (job thread)."""
+    d = storage.reel_dir(reel.id)
+    if res.thumb is not None and not reel.thumb_path:
+        reel.thumb_path = storage.relative(res.thumb)
+    reel.frames_dir = storage.relative(d / "frames") if res.kept else None
+    text = merge_lines(res.lines)
+    if text or res.lines:
         reel.screen_text = text
-    if shot_list:
-        reel.features = {**(reel.features or {}), "shot_count": len(shot_list),
-                         "shots": [[round(s, 2), round(e, 2)] for s, e in shot_list]}
+    if res.shots:
+        reel.features = {**(reel.features or {}), "shot_count": len(res.shots),
+                         "shots": [[round(s, 2), round(e, 2)] for s, e in res.shots]}
     if reel.thumb_path and storage.absolute(reel.thumb_path).exists():
         from PIL import Image
 
@@ -525,3 +550,11 @@ def visual_step(session: Session, reel: Reel, storage: Storage, shots: ShotDetec
         storage.absolute(reel.video_path).unlink(missing_ok=True)  # long videos: keep frames + thumb, link out
         reel.video_path = None
     session.flush()
+
+
+def visual_step(session: Session, reel: Reel, storage: Storage, shots: ShotDetector, ocr: OcrEngine,
+                max_frames: int = 10, long_video_s: float = 900, pending=None) -> None:
+    """`pending`: a Future of visual_compute started early on the side lane (VisualStep.begin); None = compute here."""
+    res = pending.result() if pending is not None else visual_compute(
+        **visual_inputs(reel, storage, max_frames), shots=shots, ocr=ocr)
+    visual_apply(session, reel, storage, res, long_video_s)

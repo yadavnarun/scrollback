@@ -13,7 +13,7 @@ import { fileKind, filesNoun } from "../lib/files";
 import { isUnreachable } from "../lib/outbox";
 import { kindLabel, SHARE_CACHE, takeAndUpload } from "../lib/share";
 import { isHindi } from "../lib/today";
-import { pipelineProgress, topInsights } from "../lib/today-share";
+import { hasNotes, pipelineProgress, topInsights } from "../lib/today-share";
 import { extractShareUrl } from "../lib/util";
 import { cn } from "../lib/utils";
 import { buzz, ERROR_TITLE } from "../lib/ux";
@@ -79,6 +79,7 @@ export default function Share() {
   const started = useRef(-1);
   const [item, setItem] = useState<ReelDetail | null>(null);
   const [steps, setSteps] = useState<string[]>([]);
+  const buzzed = useRef(false);
   // what the shared files are (the service worker says: image, video, document, audio, or mixed; older workers: images)
   const filesKind = params.get("fk") ?? "image";
   const kind = nFiles ? (filesKind === "mixed" ? "image" : filesKind) : guessKind(shared);
@@ -154,10 +155,10 @@ export default function Share() {
           if (r.status === "processing" && r.current_step) {
             setSteps((s) => (s[s.length - 1] === r.current_step ? s : [...s.filter((x) => x !== r.current_step), r.current_step!]));
           }
-          if (r.status === "ready" || r.status === "failed") {
-            if (r.status === "ready") buzz([8, 40, 12]);
-            return;
-          }
+          // The notes land before the item is ready (it's still checked, its edit analysed, filed): buzz once, then
+          // keep polling so the result refines in place.
+          if (hasNotes(r) && !buzzed.current) { buzzed.current = true; buzz([8, 40, 12]); }
+          if (r.status === "ready" || r.status === "failed") return;
         } catch { /* try again on the next tick */ }
       }
       if (alive) timer = window.setTimeout(tick, 2500);
@@ -191,7 +192,7 @@ export default function Share() {
   ) : null;
 
   const status = item?.status ?? "queued";
-  const ready = state.kind === "saved" && item?.status === "ready";
+  const showResult = state.kind === "saved" && hasNotes(item);
 
   return (
     <div className="mx-auto -mb-8 flex min-h-dvh w-full max-w-[460px] flex-col">
@@ -258,13 +259,16 @@ export default function Share() {
           </>}
 
           {state.kind === "saved" && <>
-            <Hero tone={item?.status === "failed" ? "danger" : "ok"} compact={ready}
+            <Hero tone={item?.status === "failed" ? "danger" : "ok"} compact={showResult}
               icon={item?.status === "failed" ? <AlertTriangle /> : <DrawnCheck />}
               title={item?.status === "failed" ? "Saved, but stuck" : state.retried ? "Trying again" : state.duplicate ? "Already saved" : state.count > 1 ? `Saved ${filesNoun(state.count, filesKind)}` : nFiles ? "Saved" : `Saved · ${kindLabel(kind)}`}>
-              {!ready && preview}
+              {!showResult && preview}
             </Hero>
 
-            {item?.status === "ready" ? <Result r={item} />
+            {showResult && item ? <>
+                <Result r={item} />
+                {item.status !== "ready" && <Refining status={item.status} step={item.current_step ?? null} />}
+              </>
               : item?.status === "failed" ? (
                 <div role="status" className="mt-6 rounded-2xl bg-destructive/8 px-4 py-3.5 text-center">
                   <p className="font-semibold text-destructive">{ERROR_TITLE[item.error_code || ""] || "Couldn't finish this one"}</p>
@@ -395,6 +399,17 @@ function Progress({ status, step, steps, hint }: { status: string; step: string 
       </ol>
       <p className="mt-3 text-meta font-medium text-subtle-foreground">{hint}</p>
     </div>
+  );
+}
+
+/** Under an early result: the notes are in, the rest (checking, the edit, filing) is still going. Quiet on purpose. */
+function Refining({ status, step }: { status: string; step: string | null }) {
+  const p = pipelineProgress(status, step);
+  return (
+    <p role="status" aria-live="polite" className="mt-3 flex items-center justify-center gap-2 text-meta font-medium text-subtle-foreground">
+      <i aria-hidden className="size-1.5 animate-blink rounded-full bg-primary" />
+      <span>{p.label}… the notes may sharpen in a moment.</span>
+    </p>
   );
 }
 

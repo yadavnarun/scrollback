@@ -3,9 +3,12 @@ web, and write a cited note — a *node* — that hangs off the save. Nodes are 
 paper meet at one node. Any node can be expanded again ("Go deeper"), growing the graph from its leads.
 
 Flow for one save (`research_item`):
-  plan (LLM: what's worth looking up) → for each seed: reuse a fresh node with the same key, else gather sources
-  (paper index + web search + reading the pages with the normal link reader) → write (LLM: cited note, facts,
-  how the sources compare with what the save said, leads) → link → re-index the save so Search and Ask find it.
+  plan (fast LLM: what's worth looking up) → for each seed: reuse a fresh node with the same key, else gather sources
+  (paper index + web search + reading the pages with the normal link reader) → write (LLM, `research.writer`, fast by
+  default: cited note, facts, how the sources compare with what the save said, leads) → link → re-index the save so
+  Search and Ask find it. Seeds are gathered and written side by side (`research.concurrency` at once, on a small
+  thread pool); every database read and write stays on the job thread. Calls per save: 1 plan + at most
+  `max_nodes` notes.
 
 Jobs: `research:<item id>` and `research_node:<node id>` (app.jobs), low priority so saves are never kept waiting.
 Config: the `research` section (mode auto/manual/off, limits, search engine). See docs/research.md.
@@ -13,6 +16,8 @@ Config: the `research` section (mode auto/manual/off, limits, search engine). Se
 import logging
 import re
 import tempfile
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -213,8 +218,8 @@ class Researcher:
         from app.ai import structured
         from app.prompts import render
 
-        return structured(render("research_node", seed=seed, sources=sources), NODE_SCHEMA, task="pipeline",
-                          system=render("research_node_system"), timeout=300)
+        return structured(render("research_node", seed=seed, sources=sources), NODE_SCHEMA,
+                          task=get_settings().research.writer, system=render("research_node_system"), timeout=300)
 
 
 # ---------- identity ----------
@@ -308,20 +313,19 @@ def _sources_out(sources: list[Source]) -> list[dict]:
     return [{"n": i + 1, "title": s.title, "url": _web_url(s.url), "site": s.site} for i, s in enumerate(sources)]
 
 
-def research_seed(session: Session, seed: Seed, researcher, n_sources: int) -> tuple[Node | None, dict | None]:
-    """The node for a seed (reused when fresh, else researched), and how its sources compare with the mention."""
-    key = seed_key(seed)
-    node = _find(session, key)
-    if _fresh(node):
-        return node, None
-    gathered = researcher.gather(seed, n_sources)
-    if gathered.key and gathered.key != key and _fresh(existing := _find(session, gathered.key)):
-        return existing, None  # found under its stronger identity (the paper's DOI, the Wikipedia article)
-    if not gathered.sources:
-        return None, None
-    note = researcher.write(seed, gathered.sources)
+def _reusable(session: Session, seed: Seed, gathered: Gathered) -> Node | None:
+    """A fresh node found under the stronger identity gathering turned up (the paper's DOI, the Wikipedia article)."""
+    if gathered.key and gathered.key != seed_key(seed) and _fresh(existing := _find(session, gathered.key)):
+        return existing
+    return None
+
+
+def _store(session: Session, seed: Seed, gathered: Gathered, note: dict) -> tuple[Node | None, dict | None]:
+    """Save a written note as the seed's node (new, or refreshing the stale one)."""
     if not note.get("found", True) or not (note.get("body") or "").strip():
         return None, None
+    key = seed_key(seed)
+    node = _find(session, key)
     final_key = gathered.key or key
     if (same := _find(session, final_key)) is not None:
         node = same
@@ -346,6 +350,56 @@ def research_seed(session: Session, seed: Seed, researcher, n_sources: int) -> t
     if check and check.get("verdict") not in VERDICTS:
         check = None
     return node, check
+
+
+def research_seeds(session: Session, seeds: list[Seed], researcher, n_sources: int,
+                   found: Callable[[int, Seed, Node, dict | None], None], workers: int | None = None) -> None:
+    """Research several seeds side by side and call `found(index, seed, node, check)` for each node, on this thread,
+    as it is ready. Gathering (web, paper index) and writing (one AI call per seed) run on a pool of `workers`
+    (research.concurrency) threads; finding, reusing and storing nodes stays here, on the job's database session.
+    A seed that fails is logged and skipped. Seeds naming the same thing are researched once."""
+    workers = max(1, workers or get_settings().research.concurrency)
+    todo: list[tuple[int, Seed]] = []
+    keys: set[str] = set()
+    for i, seed in enumerate(seeds):
+        key = seed_key(seed)
+        if key in keys:
+            continue
+        keys.add(key)
+        if _fresh(node := _find(session, key)):
+            found(i, seed, node, None)
+        else:
+            todo.append((i, seed))
+    if not todo:
+        return
+
+    def failed(seed: Seed, what: str) -> None:
+        log.warning("research: %s %r failed", what, seed.name, exc_info=True)
+        session.rollback()
+
+    with ThreadPoolExecutor(max_workers=min(workers, len(todo)), thread_name_prefix="research") as pool:
+        gathering = {pool.submit(researcher.gather, seed, n_sources): (i, seed) for i, seed in todo}
+        writing = {}
+        for fut in as_completed(gathering):
+            i, seed = gathering[fut]
+            try:
+                gathered = fut.result()
+                if (existing := _reusable(session, seed, gathered)) is not None:
+                    found(i, seed, existing, None)
+                    continue
+            except Exception:  # noqa: BLE001 — one thing failing shouldn't lose the others
+                failed(seed, "gathering")
+                continue
+            if gathered.sources:
+                writing[pool.submit(researcher.write, seed, gathered.sources)] = (i, seed, gathered)
+        for fut in as_completed(writing):
+            i, seed, gathered = writing[fut]
+            try:
+                node, check = _store(session, seed, gathered, fut.result())
+                if node is not None:
+                    found(i, seed, node, check)
+            except Exception:  # noqa: BLE001
+                failed(seed, "writing")
 
 
 def _link(session: Session, reel_id: int, node: Node, position: int, mention: str, check: dict | None,
@@ -384,17 +438,13 @@ def research_item(session: Session, reel_id: int, researcher, embedder=None) -> 
     try:
         seeds = researcher.plan(item_text(reel), cfg.max_nodes)
         start = session.scalar(select(func.coalesce(func.max(ReelNode.position), -1)).where(ReelNode.reel_id == reel.id)) + 1
-        for i, seed in enumerate(seeds):
-            try:
-                node, check = research_seed(session, seed, researcher, cfg.sources_per_node)
-            except Exception:  # noqa: BLE001 — one thing failing shouldn't lose the others
-                log.exception("research: %r failed for item %s", seed.name, reel.id)
-                session.rollback()
-                reel = session.get(Reel, reel_id)
-                continue
-            if node is not None:
-                _link(session, reel.id, node, start + i, seed.mention, check)
-                session.commit()  # each node shows up as soon as it's written
+
+        def found(i: int, seed: Seed, node: Node, check: dict | None) -> None:
+            _link(session, reel_id, node, start + i, seed.mention, check)
+            session.commit()  # each node shows up as soon as it's written
+
+        research_seeds(session, seeds, researcher, cfg.sources_per_node, found)
+        reel = session.get(Reel, reel_id)
     except Exception as e:
         session.rollback()
         reel = session.get(Reel, reel_id)
@@ -425,20 +475,18 @@ def research_node(session: Session, node_id: int, researcher, embedder=None) -> 
             seeds = researcher.plan(node_text(node), cfg.max_nodes, parent={"name": node.name, "kind": node.kind})
         reel_ids = [r for r in session.scalars(select(ReelNode.reel_id).where(ReelNode.node_id == node.id))]
         found = 0
-        for seed in seeds:
-            try:
-                child, check = research_seed(session, seed, researcher, cfg.sources_per_node)
-            except Exception:  # noqa: BLE001
-                log.exception("research: lead %r of node %s failed", seed.name, node_id)
-                session.rollback()
-                continue
-            if child is None or child.id == node_id:
-                continue
+
+        def linked(_i: int, seed: Seed, child: Node, _check: dict | None) -> None:
+            nonlocal found
+            if child.id == node_id:
+                return
             found += 1
             for rid in reel_ids:
                 pos = session.scalar(select(func.coalesce(func.max(ReelNode.position), -1)).where(ReelNode.reel_id == rid)) + 1
                 _link(session, rid, child, pos, seed.mention, None, via=node_id)
             session.commit()
+
+        research_seeds(session, seeds, researcher, cfg.sources_per_node, linked)
         node = session.get(Node, node_id)
         node.meta = {**(node.meta or {}), "expanding": False,
                      "expanded_at": datetime.now(timezone.utc).isoformat()}

@@ -465,6 +465,53 @@ def test_api_falls_back_to_fenced_json_when_response_format_is_rejected(lm):
     assert "response_format" in lm.calls[0] and "response_format" not in lm.calls[1]
 
 
+def test_api_marks_the_system_prompt_for_caching_on_claude_only(lm, monkeypatch):
+    import app.ai.litellm_api as api
+    from app.ai.litellm_api import LiteLLMProvider
+
+    # (the `lm` fixture fakes LiteLLM's model map, so decide support here; the real decision is tested below)
+    monkeypatch.setattr(api, "cache_kwargs", lambda model, system: (
+        {"cache_control_injection_points": api.CACHE_SYSTEM} if system and "claude" in model else {}))
+    lm.replies = ['{"answer": "a"}', '{"answer": "b"}', '{"answer": "c"}']
+    LiteLLMProvider(settings(ai_model="anthropic/claude-sonnet-4-5")).structured("q", SCHEMA, task="fast", system="SYS")
+    LiteLLMProvider(settings(ai_model="openai/gpt-4.1-mini")).structured("q", SCHEMA, task="fast", system="SYS")
+    LiteLLMProvider(settings(ai_model="anthropic/claude-sonnet-4-5")).structured("q", SCHEMA, task="fast", system="")
+    assert lm.calls[0]["cache_control_injection_points"] == [{"location": "message", "role": "system"}]
+    assert "cache_control_injection_points" not in lm.calls[1] and "cache_control_injection_points" not in lm.calls[2]
+    "".join(LiteLLMProvider(settings(ai_model="anthropic/claude-sonnet-4-5")).stream("q", task="ask", system="SYS"))
+    assert lm.calls[3]["cache_control_injection_points"] == api.CACHE_SYSTEM
+
+
+def test_cache_markers_follow_litellm_support():
+    from app.ai.litellm_api import cache_kwargs
+
+    for claude in ("anthropic/claude-sonnet-4-5", "anthropic/claude-haiku-4-5", "vertex_ai/claude-sonnet-4-5"):
+        assert cache_kwargs(claude, "SYS") == {"cache_control_injection_points": [{"location": "message", "role": "system"}]}
+    for other in ("openai/gpt-4.1-mini", "ollama/llama3.2", "gemini/gemini-2.5-flash"):
+        assert cache_kwargs(other, "SYS") == {}  # no explicit markers: they cache (or don't) on their own
+    assert cache_kwargs("anthropic/claude-sonnet-4-5", "") == {}
+
+
+def test_litellm_turns_the_marker_into_cache_control_on_the_system_message(monkeypatch):
+    """LiteLLM's own hook (no network: mock_response) puts cache_control on the system message for Claude."""
+    from litellm.integrations.custom_logger import CustomLogger
+
+    import app.ai.litellm_api as api
+
+    litellm = api._litellm()
+    seen = []
+
+    class Spy(CustomLogger):
+        def log_pre_api_call(self, model, messages, kwargs):
+            seen.append(messages)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
+    monkeypatch.setattr(litellm, "callbacks", [Spy()])
+    litellm.completion(model="anthropic/claude-sonnet-4-5", mock_response="ok",
+                       messages=[{"role": "system", "content": "SYS"}, {"role": "user", "content": "q"}],
+                       **api.cache_kwargs("anthropic/claude-sonnet-4-5", "SYS"))
+    assert seen and seen[0][0]["cache_control"] == {"type": "ephemeral"} and "cache_control" not in seen[0][1]
+
+
 def test_api_stream_and_errors(lm):
     from app.ai.litellm_api import LiteLLMProvider
 

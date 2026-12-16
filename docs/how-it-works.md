@@ -7,7 +7,8 @@ flowchart LR
   q --> w["Workers"]
   subgraph pipeline["Pipeline (per save)"]
     direction LR
-    f[fetch] --> m[media] --> v[visual] --> t[transcribe] --> c[craft] --> u[understand] --> vf[verify] --> i[index]
+    f[fetch] --> m[media] --> t[transcribe] & v[visual] --> u[understand] --> vf[verify] --> c[craft] --> i[index]
+    u -. "notes shown" .-> app
   end
   w --> pipeline
   i --> db[("Postgres + pgvector")]
@@ -16,15 +17,23 @@ flowchart LR
 
 ## The pipeline
 
+Notes come first. As soon as the transcript and the frames are in, the model writes the summary and key points, and
+the save shows them (on the share screen too) while it is still being refined: the notes are checked, the edit is
+analysed and everything is filed, then it's marked ready. Two things run side by side within a save
+(`pipeline.overlap`, on by default): frames and OCR on a second worker thread while Whisper transcribes on the main
+one, and the edit analysis (craft) while the notes are written. On a Mac, with the measured step times (110 saves),
+that puts the notes on screen after about 35–40 s instead of ~70 s, and the save is ready after about 60 s instead of
+~86 s; saves without speech skip Whisper entirely.
+
 | Step | What happens |
 |---|---|
 | **fetch** | yt-dlp for Instagram and YouTube, fxtwitter for X, the Reddit and HN APIs, trafilatura for pages (optionally rendered with Playwright), public APIs for GitHub, GitLab, Gitea, arXiv, Wikipedia and Google Docs, markitdown / pdfminer.six / pypdf for documents. Links are routed by what the server actually sends back. |
 | **media** | ffmpeg normalises the video. Long videos keep only frames. |
-| **visual** | TransNetV2 finds shot cuts, perceptual hashes drop duplicate frames, and OCR runs where on-screen text changes (RapidOCR; EasyOCR for Devanagari). |
-| **transcribe** | Demucs separates voice from music, Silero VAD finds speech, Whisper large-v3-turbo transcribes (MLX on a Mac, faster-whisper elsewhere). Hindi is kept and translated. |
-| **craft** | Optical flow, cut rate and audio onsets, plus contact sheets the model reads, become named editing techniques with evidence. |
-| **understand** | The model writes the summary, key points, Recall questions, topics and tags as schema-checked JSON, steered by your profile. Long documents are summarised in parts first. |
+| **transcribe** | Silero VAD looks for speech in the original audio; with none (music, ambience) nothing is transcribed. Otherwise Whisper large-v3-turbo transcribes just the speech (MLX on a Mac, faster-whisper elsewhere), with at most one temperature retry. Demucs vocal separation runs only on an NVIDIA GPU by default (`separate_vocals`). YouTube videos over 15 minutes without creator subtitles use YouTube's automatic captions instead. Hindi is kept and translated. |
+| **visual** | Alongside transcribe: TransNetV2 finds shot cuts, perceptual hashes drop duplicate frames, and OCR runs where on-screen text changes (RapidOCR; EasyOCR for Devanagari). |
+| **understand** | The model writes the summary, key points, Recall questions, topics and tags as schema-checked JSON, steered by your profile. Long documents are summarised in parts first. The save shows these right away. |
 | **verify** | A fast model checks each key point against the source and drops what it can't support. |
+| **craft** | Started alongside understand: optical flow, cut rate and audio onsets, plus contact sheets the model reads, become named editing techniques with evidence. Reprocessing a save's notes reuses it when the video and words haven't changed. |
 | **index** | Chunks are embedded with multilingual-e5 into pgvector, next to Postgres full-text. |
 | **deeper** | After a save is ready, a background job looks up what it mentions (OpenAlex, web search, Wikipedia) and writes a cited note per thing. [research.md](research.md) |
 | **themes** | Every few saves, near-duplicate tags are merged and the library graph is clustered into named themes. [graph.md](graph.md) |
@@ -48,14 +57,15 @@ recordings.
 | Action | Calls |
 |---|---|
 | A save | 4–5: notes, a check with the fast model, links to related saves, and for videos how it was made. One more if the check finds the notes misleading. |
-| Deeper research (automatic) | Up to 6 more per save: one to plan, one per thing researched (at most 5). |
+| Deeper research (automatic) | Up to 6 more per save, all with the fast model: one to plan, one per thing researched (at most 5, three at a time). |
 | A long document | Up to `max_chunks` + 1 (9 by default) to write its notes, when it's over 60,000 characters. |
 | An Ask question | 2: plan the search, then answer. |
 | A topic summary or weekly digest | 1 each. |
 
 So budget about 10 calls per save. To halve it, set `research.mode: manual` (Settings › Pipeline › Deeper) and
 research only when you tap **Go deeper**. With a CLI provider these count against your plan's limits; with `api` they
-are billed per token.
+are billed per token, and with Claude models the instructions part of each prompt is cached (repeat calls pay a tenth
+for it).
 
 ## Privacy
 

@@ -27,7 +27,7 @@ class Transcriber(Protocol):
     def transcribe(self, wav: Path) -> Transcript: ...
 
 
-MIN_SPEECH_S = 1.5  # less than this (after removing music) is treated as "no speech"
+MIN_SPEECH_S = 1.5  # less speech than this (found in the original mix) is treated as "no speech"
 
 
 def merge_regions(regions: list[tuple[float, float]], pad: float, join_gap: float, duration: float) -> list[tuple[float, float]]:
@@ -91,18 +91,38 @@ def separate_in_windows(stereo, sr: int, window_s: int, separate) -> "np.ndarray
     return np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32)
 
 
+def whisper_temperatures(fallbacks: int) -> tuple[float, ...]:
+    """Whisper's decoding temperatures: 0, then up to `fallbacks` retries at +0.2 each (Whisper's own default is five
+    retries up to 1.0, which on hard audio mostly re-decodes the same stretch and adds made-up text)."""
+    return tuple(round(0.2 * k, 1) for k in range(max(0, fallbacks) + 1))
+
+
 class AudioCleaner:
-    """Separates vocals from music (Demucs htdemucs) and finds speech regions (Silero VAD).
+    """Finds speech regions (Silero VAD) and, when asked, separates vocals from music (Demucs htdemucs).
 
-    `device` (None / "auto" = best available, or cpu / cuda / mps) runs Demucs; `separate=False` skips Demucs and
-    finds speech in the original mix (much faster on a CPU, but music under speech then reaches Whisper)."""
+    Speech is first looked for in the original mix: no speech there (music, ambience) = nothing to transcribe, and
+    Demucs never runs. (Separating first made Whisper hear "vocals" in instrumentals and invent lyrics.) With
+    speech found and separation on, Demucs runs and the regions are re-found on the vocals.
 
-    def __init__(self, device: str | None = None, separate: bool = True):
+    `separate`: "on" | "off" | "auto" (or True / False). auto = only when Demucs would run on an NVIDIA GPU: on a CPU
+    or Apple GPU it made Whisper ~3x slower and less accurate on real saves (its artefacts triggered Whisper's
+    temperature retries). `device` (None / "auto" = best available, or cpu / cuda / mps) runs Demucs."""
+
+    def __init__(self, device: str | None = None, separate: bool | str = "auto"):
         self._lock = Lock()
         self._sep = None
         self._vad = None
         self.device = device
         self.separate = separate
+
+    def separating(self) -> bool:
+        if self.separate == "auto":
+            from app.pipeline.devices import torch_device
+
+            return torch_device(self.device) == "cuda"
+        if isinstance(self.separate, str):
+            return self.separate == "on"
+        return bool(self.separate)
 
     def _load_vad(self):
         if self._vad is None:
@@ -122,7 +142,7 @@ class AudioCleaner:
         import torch
         from demucs.apply import apply_model
 
-        from app.pipeline.devices import empty_cache, torch_device
+        from app.pipeline.devices import empty_cache, gpu_section, torch_device
 
         self._load()
         dev = torch_device(self.device)
@@ -140,29 +160,40 @@ class AudioCleaner:
             del src
             empty_cache(dev)
             return out
-        vocals = separate_in_windows(stereo, 44100, 300, separate)
+        with gpu_section(dev):  # the visual step may be using the same torch GPU on the side lane
+            vocals = separate_in_windows(stereo, 44100, 300, separate)
         del stereo
         v44 = d / "v44.wav"
         _write_pcm(v44, vocals, 44100)
         return v44
 
-    def speech(self, wav: Path):
-        """Returns (vocals — or the whole mix with separate=False — as 16 kHz mono float32, [(start_s, end_s), ...])."""
-        import tempfile
+    @staticmethod
+    def _mono16(src: Path, d: Path, name: str):
+        out = Path(d) / name
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-ac", "1", "-ar", "16000", str(out)],
+                       check=True)
+        return _read_pcm(out)[0]
 
+    def _regions(self, audio) -> list[tuple[float, float]]:
         import torch
         from silero_vad import get_speech_timestamps
+
+        ts = get_speech_timestamps(torch.from_numpy(audio), self._vad, sampling_rate=16000, min_speech_duration_ms=300)
+        return [(x["start"] / 16000, x["end"] / 16000) for x in ts]
+
+    def speech(self, wav: Path):
+        """Returns (16 kHz mono float32 audio — the vocals when separated, else the mix — and [(start_s, end_s), ...])."""
+        import tempfile
 
         with self._lock:
             self._load_vad()
             with tempfile.TemporaryDirectory() as d:
-                src = self._vocals(wav, Path(d)) if self.separate else wav
-                v16 = Path(d) / "v16.wav"
-                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-ac", "1", "-ar", "16000", str(v16)],
-                               check=True)
-                audio = _read_pcm(v16)[0]
-            ts = get_speech_timestamps(torch.from_numpy(audio), self._vad, sampling_rate=16000, min_speech_duration_ms=300)
-        return audio, [(x["start"] / 16000, x["end"] / 16000) for x in ts]
+                audio = self._mono16(wav, Path(d), "mix16.wav")
+                regions = self._regions(audio)
+                if sum(e - s for s, e in regions) < MIN_SPEECH_S or not self.separating():
+                    return audio, regions  # no speech in the mix: skip Demucs (and, upstream, Whisper)
+                audio = self._mono16(self._vocals(wav, Path(d)), Path(d), "v16.wav")
+            return audio, self._regions(audio)
 
 
 def _read_pcm(path: Path):
@@ -202,12 +233,13 @@ def finish_transcript(segments: list[dict], language: str | None, speech_s: floa
 
 
 class SpeechRegionTranscriber:
-    """Base for engines: vocals only (Demucs), speech regions only (Silero VAD), then `_recognise` on those regions,
-    then hallucination filtering. Subclasses implement `_recognise(audio, clips) -> (segments, language)` where
+    """Base for engines: speech regions only (Silero VAD; nothing is decoded when the mix has no speech), optionally
+    vocals only (Demucs), then `_recognise` on those regions, then hallucination filtering. Subclasses implement `_recognise(audio, clips) -> (segments, language)` where
     `audio` is 16 kHz mono float32, `clips` [(start_s, end_s)], and each segment a dict with start, end, text and,
     when the engine has them, avg_logprob / no_speech_prob (used to drop low-confidence segments)."""
 
     language: str | None = None
+    temperatures: tuple[float, ...] = whisper_temperatures(1)  # pipeline.steps.transcribe.temperature_fallback
 
     def __init__(self, cleaner=None, language: str | None = None):
         self.cleaner = cleaner
@@ -269,7 +301,7 @@ class MlxWhisperTranscriber(SpeechRegionTranscriber):
 
         out = mlx_whisper.transcribe(
             audio, path_or_hf_repo=mlx_repo(self.model), task="transcribe", verbose=None,
-            condition_on_previous_text=False,
+            condition_on_previous_text=False, temperature=tuple(self.temperatures),
             clip_timestamps=",".join(f"{s:.2f},{e:.2f}" for s, e in clips),
             no_speech_threshold=0.6, compression_ratio_threshold=2.4, logprob_threshold=-1.0,
             **({"language": self.language} if self.language else {}))
@@ -326,6 +358,7 @@ class FasterWhisperTranscriber(SpeechRegionTranscriber):
         segs, info = model.transcribe(
             audio, task="transcribe", language=self.language or None, beam_size=self.beam_size,
             condition_on_previous_text=False, clip_timestamps=[t for c in clips for t in c],
+            temperature=list(self.temperatures),
             no_speech_threshold=0.6, compression_ratio_threshold=2.4, log_prob_threshold=-1.0)
         out = [{"start": s.start, "end": s.end, "text": s.text, "avg_logprob": s.avg_logprob,
                 "no_speech_prob": s.no_speech_prob} for s in segs]  # a generator: decoding happens here
@@ -357,7 +390,7 @@ class ApiTranscriber(SpeechRegionTranscriber):
     """Whisper as a service through LiteLLM's `transcription` (OpenAI-compatible /audio/transcriptions): OpenAI
     (`openai/whisper-1`), Groq (`groq/whisper-large-v3-turbo`), Azure, Deepgram, or any OpenAI-compatible server with
     `api_base` (e.g. a local faster-whisper-server / Speaches). Keys come from the environment (OPENAI_API_KEY,
-    GROQ_API_KEY, …). Music is still removed and only speech regions are sent: everything else is silenced, and long
+    GROQ_API_KEY, …). Only speech regions are sent (everything else is silenced; music too when separate_vocals is on), and long
     audio goes in windows of `WINDOW_S` (the services cap uploads at ~25 MB)."""
 
     WINDOW_S = 600

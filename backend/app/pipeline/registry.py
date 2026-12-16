@@ -7,12 +7,15 @@ A step is any object (or class / zero-argument factory) with
     label: str                        # shown in the app ("Reading images")
     description: str                  # one line for Settings › Pipeline
     order: int = 100                  # position hint; built-ins use 10..80 (fetch=10 … index=80)
+    starts_with: str | None = None    # optional: start this step's background work when that earlier step starts
     after: tuple[str, ...] = ()       # must run after these steps (when they exist)
     before: tuple[str, ...] = ()      # must run before these steps
     requires: tuple[str, ...] = ()    # skipped for an item when one of these is turned off/skipped for it
     Options: type[StepOptions]        # pydantic model of its options (config key pipeline.steps.<name>)
     def applies_to(self, item, options) -> bool    # checked right before it runs; False = skip for this item
     def run(self, ctx: StepContext) -> None        # do the work; raise to fail the item at this step
+    def begin(self, ctx) -> Future | None          # optional, with starts_with: start the database-free part early
+                                                   # (e.g. on side_lane()); `run` then gets it as ctx.pending
 
 registered under the `scrollback.steps` entry-point group (see docs/extending.md). Built-in names can't be reused.
 """
@@ -20,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import re
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib.metadata import entry_points
@@ -55,10 +59,24 @@ class StepContext:
     deps: Any                 # app.pipeline.steps.Deps: fetchers, transcriber, OCR, AI clients, embedder, …
     options: StepOptions      # this step's options from the config
     settings: "Settings"      # the whole config, as of the start of this job
+    pending: Future | None = None  # what this step's `begin` started early (None: it didn't, so do it all in `run`)
 
     @property
     def reel(self) -> "Reel":
         return self.item
+
+
+_SIDE_LANE: ThreadPoolExecutor | None = None
+
+
+def side_lane() -> ThreadPoolExecutor:
+    """The worker's second thread, for step work that overlaps the job thread (frames and OCR while Whisper runs,
+    the edit analysis while notes are written). One long-lived thread, so the models used there always run on the
+    same thread (as the job thread does for MLX Whisper), and at most one side job runs at a time."""
+    global _SIDE_LANE
+    if _SIDE_LANE is None:
+        _SIDE_LANE = ThreadPoolExecutor(max_workers=1, thread_name_prefix="reel-side")
+    return _SIDE_LANE
 
 
 class Step:
@@ -72,6 +90,7 @@ class Step:
     after: ClassVar[tuple[str, ...]] = ()
     before: ClassVar[tuple[str, ...]] = ()
     requires: ClassVar[tuple[str, ...]] = ()
+    starts_with: ClassVar[str | None] = None
     required: ClassVar[bool] = False             # can't be turned off (fetch)
     builtin: ClassVar[bool] = False
     Options: ClassVar[type[StepOptions]] = StepOptions
@@ -107,6 +126,10 @@ class FetchOptions(StepOptions):
     gitea_hosts: list[str] = Field(["codeberg.org", "gitea.com"], description="Gitea/Forgejo servers whose repositories, files and "
                                    "issues are read through their public API (add your self-hosted one, e.g. git.example.org).")
     gitlab_hosts: list[str] = Field(["gitlab.com"], description="GitLab servers read through their public API (add self-hosted ones).")
+    youtube_auto_captions_over_s: int = Field(
+        900, ge=0, description="YouTube videos longer than this (seconds) without creator subtitles use YouTube's automatic "
+                               "captions instead of being transcribed here (minutes of Whisper per hour of video). "
+                               "Shorter videos are always transcribed, which is more accurate. 0 = never use them.")
 
     @field_validator("render_js", mode="before")
     @classmethod
@@ -154,22 +177,40 @@ class VisualOptions(StepOptions):
 
 
 class VisualStep(Step):
-    name, label, order, builtin = "visual", "Reading images", 30, True
-    description = "Shot detection, keyframes and on-screen text (OCR)."
+    name, label, order, builtin = "visual", "Reading images", 40, True
+    description = "Shot detection, keyframes and on-screen text (OCR). Runs alongside transcription."
     doing = "reading its images"
     failure = "Couldn't read this item's images or video frames. Tap Retry, or delete it."
     Options = VisualOptions
+    starts_with = "transcribe"  # frames and OCR on the side lane while Whisper runs on the job thread
 
     def applies_to(self, item, options):
         return item.kind != "audio"  # nothing to look at (cover art is just the thumbnail)
 
+    def _prepare(self, ctx) -> int:
+        _set_ocr_languages(ctx.deps.ocr, ctx.options.ocr_languages)
+        _set_torch_device(ctx.deps, getattr(ctx.options, "device", "auto"))
+        return getattr(ctx.deps, "max_keyframes", None) or ctx.options.max_keyframes
+
+    def begin(self, ctx):
+        from app.pipeline.devices import gpu_section, torch_device
+        from app.pipeline.visual import visual_compute, visual_inputs
+
+        frames = self._prepare(ctx)
+        inputs = visual_inputs(ctx.item, ctx.storage, frames)  # read on this thread; the side lane never sees the DB
+        device = torch_device(getattr(ctx.options, "device", "auto"))
+
+        def work():
+            with gpu_section(device):  # never alongside Demucs on the same GPU
+                return visual_compute(**inputs, shots=ctx.deps.shots, ocr=ctx.deps.ocr)
+        return side_lane().submit(work)
+
     def run(self, ctx):
         from app.pipeline.visual import visual_step
 
-        _set_ocr_languages(ctx.deps.ocr, ctx.options.ocr_languages)
-        _set_torch_device(ctx.deps, getattr(ctx.options, "device", "auto"))
-        frames = getattr(ctx.deps, "max_keyframes", None) or ctx.options.max_keyframes
-        visual_step(ctx.session, ctx.item, ctx.storage, ctx.deps.shots, ctx.deps.ocr, frames, _long_video_s(ctx))
+        frames = self._prepare(ctx)
+        visual_step(ctx.session, ctx.item, ctx.storage, ctx.deps.shots, ctx.deps.ocr, frames, _long_video_s(ctx),
+                    pending=ctx.pending)
 
 
 def _set_ocr_languages(ocr: Any, languages: list[str]) -> None:
@@ -210,12 +251,23 @@ class TranscribeOptions(StepOptions):
     compute_type: str = Field("auto", description="faster-whisper precision: auto (float16 on a GPU, int8 on the CPU), or a CTranslate2 "
                                                   "type such as int8_float16 or float32.")
     beam_size: int = Field(5, ge=1, le=10, description="faster-whisper beam size: 1 is fastest (greedy), 5 is more accurate.")
-    separate_vocals: bool = Field(True, description="Remove music before transcribing (Demucs). Off is much faster on a CPU, "
-                                                    "but music under speech then reaches Whisper.")
+    separate_vocals: Literal["auto", "on", "off"] = Field(
+        "auto", description="Remove music before transcribing (Demucs), once speech has been found in the original mix. "
+                            "auto = only on an NVIDIA GPU, where it is cheap; on a CPU or Apple GPU it made Whisper about 3x "
+                            "slower and less accurate on real saves. on = always (true), off = never (false).")
+    temperature_fallback: int = Field(1, ge=0, le=5, description="Whisper retries a stretch it decoded badly at a higher "
+                                      "temperature (0.2 more each time): at most this many retries. Each retry decodes "
+                                      "the stretch again, and late retries mostly add made-up text.")
     api_model: str = Field("openai/whisper-1", description="engine: api — the LiteLLM transcription model, e.g. openai/whisper-1, "
                                                           "groq/whisper-large-v3-turbo. Keys come from the environment (OPENAI_API_KEY, GROQ_API_KEY, …).")
     api_base: str | None = Field(None, description="engine: api — a custom OpenAI-compatible endpoint (e.g. a self-hosted Whisper server).")
     api_timeout_s: int = Field(300, ge=10, le=3600, description="engine: api — seconds before one transcription request is abandoned.")
+
+    @field_validator("separate_vocals", mode="before")
+    @classmethod
+    def _separate_bool(cls, v):
+        # true/false from older configs (and YAML 1.1's unquoted on/off) mean on/off
+        return {True: "on", False: "off"}.get(v, v) if isinstance(v, bool) else v
 
     @field_validator("engine")
     @classmethod
@@ -229,8 +281,8 @@ class TranscribeOptions(StepOptions):
 
 
 class TranscribeStep(Step):
-    name, label, order, builtin = "transcribe", "Transcribing", 40, True
-    description = "Speech to text (vocals only, speech regions only) with Whisper: MLX, faster-whisper or a service."
+    name, label, order, builtin = "transcribe", "Transcribing", 30, True
+    description = "Speech to text (speech regions only) with Whisper: MLX, faster-whisper or a service."
     doing = "transcribing its audio"
     failure = "Couldn't transcribe this item's audio. Tap Retry."
     Options = TranscribeOptions
@@ -249,21 +301,6 @@ class TranscribeStep(Step):
         transcribe_step(ctx.session, ctx.item, ctx.storage, t)
 
 
-class CraftStep(Step):
-    name, label, order, builtin = "craft", "Analysing the edit", 50, True
-    description = "For videos: how it was made — editing, transitions, effects — and how to recreate it."
-    doing = "analysing its video"
-    failure = "Couldn't analyse how this video was made. Tap Retry."
-
-    def applies_to(self, item, options):
-        return item.kind != "audio"
-
-    def run(self, ctx):
-        from app.pipeline.craft import craft_step
-
-        craft_step(ctx.session, ctx.item, ctx.storage, ctx.deps.craft, ctx.deps.shots)
-
-
 class UnderstandOptions(StepOptions):
     max_key_points: int = Field(8, ge=1, le=30, description="Most key points written per save.")
     max_key_points_long: int = Field(12, ge=1, le=30, description="Most key points for long saves (transcript + text over long_chars).")
@@ -278,7 +315,7 @@ class UnderstandOptions(StepOptions):
 
 
 class UnderstandStep(Step):
-    name, label, order, builtin = "understand", "Writing notes", 60, True
+    name, label, order, builtin = "understand", "Writing notes", 50, True
     description = "The AI writes the title, summary, key points, Recall questions, topics and tags."
     doing = "writing its notes"
     failure = "Couldn't write notes for this item. Tap Retry."
@@ -300,7 +337,7 @@ class VerifyOptions(StepOptions):
 
 
 class VerifyStep(Step):
-    name, label, order, builtin = "verify", "Checking notes", 70, True
+    name, label, order, builtin = "verify", "Checking notes", 60, True
     description = "A second, cheaper model fact-checks the notes against the save's own sources."
     doing = "checking its notes"
     failure = "Couldn't check this item's notes. Tap Retry."
@@ -318,6 +355,31 @@ class VerifyStep(Step):
                     options=ctx.options)
 
 
+class CraftStep(Step):
+    name, label, order, builtin = "craft", "Analysing the edit", 70, True
+    description = "For videos: how it was made — editing, transitions, effects — and how to recreate it. Starts " \
+                  "alongside the notes and lands after them."
+    doing = "analysing its video"
+    failure = "Couldn't analyse how this video was made. Tap Retry."
+    starts_with = "understand"  # motion, contact sheets and the craft AI call overlap the notes being written
+
+    def applies_to(self, item, options):
+        return item.kind != "audio"
+
+    def begin(self, ctx):
+        from app.pipeline.craft import craft_compute, craft_inputs
+
+        inputs = craft_inputs(ctx.session, ctx.item, ctx.storage, ctx.deps.craft, ctx.deps.shots)
+        if inputs is None:  # nothing to do (no video, no analyst, or already analysed from the same inputs)
+            return None
+        return side_lane().submit(craft_compute, **inputs)
+
+    def run(self, ctx):
+        from app.pipeline.craft import craft_step
+
+        craft_step(ctx.session, ctx.item, ctx.storage, ctx.deps.craft, ctx.deps.shots, pending=ctx.pending)
+
+
 class IndexStep(Step):
     name, label, order, builtin = "index", "Adding to search", 80, True
     description = "Embed everything for meaning-based search, Ask and related saves."
@@ -330,8 +392,10 @@ class IndexStep(Step):
         index_step(ctx.session, ctx.item, ctx.deps.embedder)
 
 
-BUILTIN_STEPS: tuple[type[Step], ...] = (FetchStep, MediaStep, VisualStep, TranscribeStep, CraftStep, UnderstandStep,
-                                         VerifyStep, IndexStep)
+# Notes first: understand runs as soon as the text is in (transcript + frames, read side by side), so a save shows
+# its summary and key points early; verify, craft and index then refine it in place before it's marked ready.
+BUILTIN_STEPS: tuple[type[Step], ...] = (FetchStep, MediaStep, TranscribeStep, VisualStep, UnderstandStep, VerifyStep,
+                                         CraftStep, IndexStep)
 BUILTIN_NAMES = tuple(s.name for s in BUILTIN_STEPS)
 
 

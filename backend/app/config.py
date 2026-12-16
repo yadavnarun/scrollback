@@ -75,7 +75,7 @@ class AiModels(Section):
     default: str | None = Field(None, description="One model for every task (AI_MODEL). Empty = the provider's default.")
     pipeline: str | None = Field(None, description="Understanding each save, with its frames; craft notes. Your strongest vision model.")
     ask: str | None = Field(None, description="Ask answers, topic write-ups, creator analysis, your profile.")
-    fast: str | None = Field(None, description="Query planning, translation, links between saves, tidy-ups, fact checks. Small and cheap.")
+    fast: str | None = Field(None, description="Query planning, translation, links between saves, tidy-ups, fact checks, Deeper notes. Small and cheap.")
 
 
 class AiBins(Section):
@@ -108,6 +108,9 @@ class PerSourceConfig(Section):
 
 class PipelineConfig(Section):
     long_video_s: int = Field(900, ge=30, description="Videos longer than this keep only frames and a thumbnail, not the file (LONG_VIDEO_S).")
+    overlap: bool = Field(True, description="Run independent work side by side within a save: frames and OCR while it is "
+                                            "transcribed, the edit analysis while its notes are written. false = one step "
+                                            "at a time (less memory, easier to debug).")
     steps: dict[str, Any] = Field(default_factory=dict, description="Per step: `enabled` plus that step's options.")
     per_source: dict[str, PerSourceConfig] = Field(default_factory=dict, description="Per kind of save (instagram, youtube, web, …): steps to skip.")
 
@@ -211,6 +214,12 @@ class ResearchConfig(Section):
     sources_per_node: int = Field(3, ge=1, le=6, description="Web pages read for each thing researched.")
     daily_limit: int = Field(40, ge=0, le=1000, description="Most saves researched automatically per day (Go deeper is never limited). 0 = no automatic research.")
     refresh_days: int = Field(90, ge=1, le=3650, description="A thing researched for an earlier save is reused for this many days before it is looked up again.")
+    writer: Literal["fast", "pipeline"] = Field(
+        "fast", description="Which model writes each Deeper note from its sources: fast (ai.models.fast — summarising a "
+                            "few pages into a cited note doesn't need more) or pipeline (your strongest model, slower and "
+                            "dearer: one call per thing researched).")
+    concurrency: int = Field(3, ge=1, le=8, description="Things researched at the same time (reading pages, writing notes). "
+                                                        "1 = one after another.")
     engine: str = Field("ddgs", json_schema_extra=_searcher_enum,
                         description="Web search: ddgs (no key; rotates across public engines), searxng (your own SearXNG), "
                                     "or an installed searcher plugin (scrollback.searchers entry point).")
@@ -625,6 +634,7 @@ def _schema_model_cached(step_key: tuple, kinds: tuple) -> type[BaseModel]:
     Pipeline = create_model(  # noqa: N806
         "Pipeline", __config__=strict,
         long_video_s=(int, PipelineConfig.model_fields["long_video_s"]),
+        overlap=(bool, PipelineConfig.model_fields["overlap"]),
         steps=(Steps, Field(default_factory=Steps, description="Pipeline steps in the order they run: `enabled` plus each step's options.")),
         per_source=(PerSource, Field(default_factory=PerSource, description=PipelineConfig.model_fields["per_source"].description)),
     )
@@ -665,7 +675,7 @@ def effective_config(settings: Settings | None = None) -> dict:
     for name in SECTIONS:
         v = getattr(s, name)
         if name == "pipeline":
-            out[name] = {"long_video_s": v.long_video_s,
+            out[name] = {"long_video_s": v.long_video_s, "overlap": v.overlap,
                          "steps": {k: o.model_dump(mode="json") for k, o in v.steps.items()},
                          "per_source": {k: c.model_dump(mode="json") for k, c in v.per_source.items()}}
         elif name == "sources":

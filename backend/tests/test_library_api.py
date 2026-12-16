@@ -78,7 +78,7 @@ def test_topics_list_rename_merge(authed, db_session):
 
 def test_stats(authed, db_session):
     _seed(db_session)
-    s = authed.get("/api/stats").json(); s.pop("worker_alive")
+    s = authed.get("/api/stats").json(); s.pop("worker_alive"); s.pop("models")  # models: test_model_warmup.py
     assert s == {"total": 2, "ready": 1, "processing": 0, "failed": 1}
 
 

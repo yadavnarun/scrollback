@@ -91,6 +91,8 @@ jobs:
           "$PG/pg_ctl" -D "$RUNNER_TEMP/pg" -o "-p 5433" -l "$RUNNER_TEMP/pg.log" start
           "$PG/createdb" -p 5433 -U reel reel
       - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.11.6"   # same as the Dockerfile, so uv.lock keeps its format
       - name: Install backend
         working-directory: backend
         run: uv sync --frozen
@@ -126,6 +128,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - uses: astral-sh/setup-uv@v5
         with:
+          version: "0.11.6"   # same as the Dockerfile, so uv.lock keeps its format
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Install backend

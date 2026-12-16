@@ -77,3 +77,29 @@ def test_listing_by_someone_elses_collection_shows_nothing(authed, db_session, m
     assert [x["id"] for x in authed.get(f"/api/reels?collection_id={mine.id}").json()["items"]] == [r.id]
     assert bob.get(f"/api/reels?collection_id={mine.id}").json()["items"] == []
     assert personal_vault_id(db_session, bob_user.id)  # bob is a normal member with his own vault
+
+
+def test_linked_images_and_videos_are_size_capped(tmp_path, monkeypatch):
+    """An image/video URL taken from a saved page or post is streamed with a cap, not read whole into memory."""
+    import httpx
+
+    from app.pipeline import fetchers
+
+    monkeypatch.setattr(fetchers, "MAX_IMAGE_BYTES", 1000)
+    monkeypatch.setattr(fetchers, "MAX_VIDEO_BYTES", 1000)
+
+    def handler(request):
+        body = b"\x89PNG" + b"0" * (5000 if request.url.path.startswith("/big") else 100)
+        if request.url.path == "/big-chunked":  # no content-length: only the streamed count can catch it
+            return httpx.Response(200, headers={"content-type": "image/png"}, content=iter([body[:600], body[600:]]))
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=body)
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    assert fetchers.save_image(http, "https://x.test/small.png", tmp_path, "ok") == tmp_path / "ok.png"
+    assert (tmp_path / "ok.png").stat().st_size == 104
+    assert fetchers.save_image(http, "https://x.test/big.png", tmp_path, "big") is None
+    assert fetchers.save_image(http, "https://x.test/big-chunked", tmp_path, "chunked") is None
+    assert not (tmp_path / "chunked.png").exists()
+    assert fetchers.save_video(http, "https://x.test/big-chunked", tmp_path / "v.mp4") is None
+    assert not (tmp_path / "v.mp4").exists()
+    assert fetchers.save_video(http, "https://x.test/small", tmp_path / "s.mp4") == tmp_path / "s.mp4"

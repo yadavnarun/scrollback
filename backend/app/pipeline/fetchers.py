@@ -46,34 +46,50 @@ def _strip_html(s: str | None) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", s)).strip()
 
 
+def _stream_to(r: httpx.Response, dest: Path, limit: int) -> bool:
+    """Write the body to `dest`, giving up (and removing it) past `limit` bytes — these URLs come from the saved page
+    or post, so a huge or endless "image" must not fill the disk or the worker's memory."""
+    if int(r.headers.get("content-length") or 0) > limit:
+        return False
+    size = 0
+    with open(dest, "wb") as f:
+        for chunk in r.iter_bytes():
+            size += len(chunk)
+            if size > limit:
+                break
+            f.write(chunk)
+    if size > limit:
+        dest.unlink(missing_ok=True)
+        return False
+    return True
+
+
 def save_image(http: httpx.Client, url: str, dest_dir: Path, name: str) -> Path | None:
     try:
-        r = http.get(url)
+        with http.stream("GET", url) as r:
+            ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
+            if r.status_code != 200 or ctype not in IMG_EXT:
+                return None
+            path = Path(dest_dir) / f"{name}{IMG_EXT[ctype]}"
+            return path if _stream_to(r, path, MAX_IMAGE_BYTES) else None
     except httpx.HTTPError:
         return None
-    ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
-    if r.status_code != 200 or ctype not in IMG_EXT:
-        return None
-    path = Path(dest_dir) / f"{name}{IMG_EXT[ctype]}"
-    path.write_bytes(r.content)
-    return path
 
 
-def save_video(http: httpx.Client, url: str, dest: Path) -> Path | None:
+def save_video(http: httpx.Client, url: str, dest: Path, limit: int | None = None) -> Path | None:
     try:
         with http.stream("GET", url) as r:
             if r.status_code != 200:
                 return None
-            with open(dest, "wb") as f:
-                for chunk in r.iter_bytes():
-                    f.write(chunk)
+            return dest if _stream_to(r, dest, limit or MAX_VIDEO_BYTES) else None
     except httpx.HTTPError:
+        Path(dest).unlink(missing_ok=True)
         return None
-    return dest
 
 
 _FILENAME = re.compile(r"filename\*\s*=\s*(?:UTF-8|utf-8)?'[^']*'([^;]+)|filename\s*=\s*\"?([^\";]+)\"?", re.I)
 MAX_IMAGE_BYTES = 25 * 1024 * 1024
+MAX_VIDEO_BYTES = 1024 * 1024 * 1024  # a post's video (X, Reddit): far beyond any real one
 THIN_CHARS = 80
 _JS_HINTS = ("enable javascript", "requires javascript", "need javascript", "javascript is required",
              "javascript is disabled", "turn on javascript", "javascript to run this app", "please enable js")

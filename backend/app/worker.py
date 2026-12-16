@@ -108,6 +108,10 @@ async def run(helper: bool) -> None:
             if n := await recover_stalled_jobs(queue):
                 log.warning("recovered %s job(s) of crashed workers", n)
         await tasks.on_job_thread(tasks.get_deps)  # load the models before taking jobs
+        if os.environ.get("REEL_WARMUP", "1") == "1":
+            from app import model_warmup
+
+            model_warmup.start()  # downloads the models in the background, with progress for the app; never blocks
         if not helper:  # chores once at start-up too, as the old worker did when it first went idle
             try:
                 await queue.configure_task(name="maintenance", queue=MAINTENANCE_QUEUE,

@@ -9,6 +9,7 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.backup import last_backup
 from app.jobs import worker_alive
+from app.model_warmup import read_status as model_status
 from app.models import Reel, User
 from app.vaults import resolve_scope, visible
 from app.storage import Storage
@@ -102,4 +103,5 @@ def stats(scope: str = "all", user: User = Depends(current_user), session: Sessi
     counts = dict(session.execute(select(Reel.status, func.count()).where(visible(sc)).group_by(Reel.status)).all())
     return {"total": sum(counts.values()), "ready": counts.get("ready", 0),
             "processing": counts.get("processing", 0) + counts.get("queued", 0), "failed": counts.get("failed", 0),
-            "worker_alive": worker_alive(get_settings().data_dir)}
+            "worker_alive": worker_alive(get_settings().data_dir),
+            "models": model_status(get_settings().data_dir)}  # the worker's model download (app.model_warmup)

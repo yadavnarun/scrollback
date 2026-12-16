@@ -298,8 +298,11 @@ class EasyOcrEngine:
         key = (tuple(self.languages), device)
         with self._lock:
             if key not in self._readers:
-                self._readers[key] = easyocr.Reader(list(self.languages), gpu=False if device == "cpu" else device,
-                                                    verbose=False)
+                from app.model_warmup import model_lock
+
+                with model_lock("easyocr"):  # the worker's warm-up may be downloading these very files
+                    self._readers[key] = easyocr.Reader(list(self.languages), gpu=False if device == "cpu" else device,
+                                                        verbose=False)
             results = self._readers[key].readtext(str(image), detail=1, paragraph=False)
         results.sort(key=lambda r: (min(p[1] for p in r[0]), min(p[0] for p in r[0])))  # top-to-bottom, left-to-right
         return [text for _, text, conf in results if conf >= self.min_confidence and text.strip()]

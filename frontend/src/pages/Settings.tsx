@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Bell, Blocks, ChevronDown, ChevronRight, Cpu, DatabaseBackup, Download, Globe, HardDrive, LogOut, PencilLine, RefreshCw,
-  RotateCcw, Smartphone, Sparkles, Upload, UserRound, UsersRound, Vault as VaultIcon, Wand2, Workflow,
+  RotateCcw, Smartphone, Sparkles, Upload, UserRound, UsersRound, Vault as VaultIcon, Wand2, Workflow, FolderInput,
 } from "lucide-react";
 import { Avatar, useMe, useScopeLabel } from "../components/vaults";
 import { hasShared } from "../lib/vaults";
@@ -225,6 +225,9 @@ export default function Settings() {
           <Row icon={<VaultIcon />} title="Vaults" to="/settings/vaults"
             badge={shared.length ? <span className="tabular text-meta font-semibold text-subtle-foreground">{shared.length} shared</span> : undefined}>
             {shared.length ? "Libraries you share — their people, roles and what each one is for." : "Share a library with your team, family or study group."}
+          </Row>
+          <Row icon={<FolderInput />} title="Import many" to="/import">
+            Bring in Instagram saved posts, YouTube playlists, browser bookmarks, Pocket, Raindrop or Readwise.
           </Row>
           {owner && me.data && (
             <Row icon={<UsersRound />} title="Members" to="/settings/members">

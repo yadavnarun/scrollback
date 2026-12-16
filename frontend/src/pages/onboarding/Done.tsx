@@ -16,6 +16,7 @@ export function Done({ platform }: { platform: PlatformKey }) {
     { icon: <Sparkles />, hue: "tc-tangerine", title: "Today", body: "What just got understood, and what's due for Recall." },
     { icon: <Search />, hue: "tc-sky", title: "Search", body: "Look things up by what was said or shown." },
     { icon: <MessageCircle />, hue: "tc-orchid", title: "Ask", body: "Questions answered from your own library, with sources." },
+    { icon: <Check />, hue: "tc-lime", title: "Already saving elsewhere?", body: "Settings › Import many brings in Instagram saves, YouTube playlists and bookmarks." },
   ];
   return (
     <div className="pt-2 md:pt-6">

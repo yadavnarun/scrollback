@@ -30,6 +30,8 @@
 | Hundreds of saves over months | **Answers with sources:** ask "how do I get my first users?" and get a reply that cites the exact saves |
 | Anything you want to remember | **A one-minute daily Recall** of questions from your own saves, spaced so they stick |
 
+- **Brings in what you already saved:** your Instagram saved posts, YouTube playlists, browser bookmarks, Pocket,
+  Raindrop and Readwise, hundreds at a time. [More](docs/importing.md)
 - **Private by default:** it runs on your machine. Your library never leaves it; your AI provider only sees what
   it's asked to summarise.
 - **Uses the AI you already have:** your Claude or ChatGPT plan (on a Mac), any API key, or a local Ollama.

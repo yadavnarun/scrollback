@@ -36,6 +36,7 @@ const VaultPage = lazy(() => import("./pages/Vault"));
 const VaultsSettings = lazy(() => import("./pages/settings/Vaults"));
 const AccountSettings = lazy(() => import("./pages/settings/Account"));
 const MembersSettings = lazy(() => import("./pages/settings/Members"));
+const ImportPage = lazy(() => import("./pages/Import"));
 
 const HUE_TOPICS = ["topics", { scope: "all" }];
 
@@ -118,6 +119,7 @@ export default function App() {
           <Route path="/settings/vaults" element={<VaultsSettings />} />
           <Route path="/settings/account" element={<AccountSettings />} />
           <Route path="/settings/members" element={<MembersSettings />} />
+          <Route path="/import" element={<ImportPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
         </Suspense>

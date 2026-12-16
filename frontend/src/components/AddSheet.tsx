@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ClipboardPaste, FileUp } from "lucide-react";
+import { ClipboardPaste, FileUp, FolderInput } from "lucide-react";
 import { api, ApiError, type ShareReply } from "../lib/api";
 import { UPLOAD_ACCEPT } from "../lib/files";
 import { useScope } from "../lib/scope";
@@ -112,6 +112,10 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
         </span>
       </button>
       {fileError && <p role="alert" className="mt-3 text-sm font-medium text-destructive">{fileError}</p>}
+      <button type="button" disabled={busy} onClick={() => { onClose(); nav("/import"); }}
+        className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-muted-foreground press hover:bg-muted/60 hover:text-foreground">
+        <FolderInput className="size-[18px]" />Import many… <span className="font-normal">bookmarks, Instagram saves, playlists</span>
+      </button>
     </Sheet>
   );
 }

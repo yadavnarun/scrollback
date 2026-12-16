@@ -91,3 +91,26 @@ export function Partial({ onRetry }: { onRetry: () => void }) {
     </section>
   );
 }
+
+/** A quick-imported save (Import › Quick): its text is searchable, but the AI hasn't written notes yet. */
+export function QuickImported({ onUnderstand, canEdit }: { onUnderstand: () => void; canEdit: boolean }) {
+  return (
+    <section className="mt-6 rounded-2xl bg-muted p-4">
+      <div className="flex items-start gap-3">
+        <Info className="mt-0.5 size-5 flex-none text-muted-foreground" />
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-base leading-[22px] font-semibold">Imported quickly — no notes yet</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Its text is in search already. Understanding it writes the summary, key points and Recall questions, and
+            connects it to the rest of your library.
+          </p>
+          {canEdit && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button size="sm" variant="ink" onClick={onUnderstand}>Understand this</Button>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

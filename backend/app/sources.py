@@ -32,6 +32,7 @@ def _youtube(host: str, path: str, query: dict) -> str | None:
 
 
 _ARXIV = re.compile(r"^/(?:abs|pdf|html)/((?:\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?)(?:\.pdf)?/?$")
+_BSKY = re.compile(r"^/profile/((?:did:[a-z]+:[A-Za-z0-9._:%-]+)|[A-Za-z0-9.-]+)/post/([A-Za-z0-9._~:-]+)/?$")
 _GOOGLE_FILE = re.compile(r"^/(document|presentation|spreadsheets)/d/([A-Za-z0-9_-]{20,})")
 
 
@@ -108,6 +109,13 @@ def parse_source(text: str) -> ParsedSource:
         if (mm := re.match(r"^/r/([^/]+)/s/([A-Za-z0-9]+)", path)):
             return ParsedSource("reddit", f"reddit-share:{mm.group(2)}",
                                 f"https://www.reddit.com/r/{mm.group(1)}/s/{mm.group(2)}")
+
+    if host.removeprefix("www.") in ("bsky.app", "main.bsky.dev") and (mm := _BSKY.match(path)):
+        # Keyed by the author as written in the link (handle or DID) + the post's record key. A DID never changes and a
+        # handle can, but turning a handle into its DID takes a network call, and parse_source stays offline (it runs
+        # on every share and on whole imports). Links shared from the app use the handle, so the same post dedupes.
+        ident, rkey = mm.group(1).lower(), mm.group(2)
+        return ParsedSource("bluesky", f"bluesky:{ident}/{rkey}", f"https://bsky.app/profile/{ident}/post/{rkey}")
 
     if host == "news.ycombinator.com" and path == "/item" and query.get("id", "").isdigit():
         return ParsedSource("hn", f"hn:{query['id']}", f"https://news.ycombinator.com/item?id={query['id']}")

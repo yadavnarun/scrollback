@@ -352,6 +352,17 @@
           ],
           "default": null
         },
+        "bluesky": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "web": {
           "anyOf": [
             {
@@ -755,6 +766,9 @@
           "$ref": "#/$defs/SourceConfig"
         },
         "hn": {
+          "$ref": "#/$defs/SourceConfig"
+        },
+        "bluesky": {
           "$ref": "#/$defs/SourceConfig"
         },
         "web": {

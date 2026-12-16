@@ -170,6 +170,7 @@ class YtDlpDownloader:
 PROFILE_URLS = {
     "instagram": "https://www.instagram.com/{h}/", "youtube": "https://www.youtube.com/@{h}",
     "x": "https://x.com/{h}", "reddit": "https://www.reddit.com/user/{h}", "hn": "https://news.ycombinator.com/user?id={h}",
+    "bluesky": "https://bsky.app/profile/{h}",
 }
 
 

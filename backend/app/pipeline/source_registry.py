@@ -52,7 +52,8 @@ class SourcePlugin(Protocol):
 
 def _builtin_factories() -> dict[str, Callable[[SourceContext], Downloader]]:
     from app.pipeline.fetch import YtDlpDownloader
-    from app.pipeline.fetchers import HnFetcher, ImageNoop, InstagramFetcher, RedditFetcher, StoredFileFetcher, XFetcher
+    from app.pipeline.fetchers import (BlueskyFetcher, HnFetcher, ImageNoop, InstagramFetcher, RedditFetcher,
+                                       StoredFileFetcher, XFetcher)
 
     return {
         "instagram": lambda c: InstagramFetcher(YtDlpDownloader(), c.http),
@@ -60,6 +61,7 @@ def _builtin_factories() -> dict[str, Callable[[SourceContext], Downloader]]:
         "x": lambda c: XFetcher(c.http),
         "reddit": lambda c: RedditFetcher(c.http, c.settings.reddit_client_id, c.settings.reddit_client_secret, None, c.web),
         "hn": lambda c: HnFetcher(c.http, c.web),
+        "bluesky": lambda c: BlueskyFetcher(c.http, YtDlpDownloader(max_height=720)),
         "web": lambda c: c.web,
         "document": lambda c: StoredFileFetcher(c.web),  # PDFs, Office files, e-books… (uploaded, or a link that is one)
         "audio": lambda c: StoredFileFetcher(c.web),     # podcasts and other audio files
@@ -69,8 +71,8 @@ def _builtin_factories() -> dict[str, Callable[[SourceContext], Downloader]]:
     }
 
 
-BUILTIN_KINDS = ("instagram", "youtube", "x", "reddit", "hn", "web", "document", "audio", "image", "video", "note",
-                 "creator")
+BUILTIN_KINDS = ("instagram", "youtube", "x", "reddit", "hn", "bluesky", "web", "document", "audio", "image", "video",
+                 "note", "creator")
 
 
 @lru_cache

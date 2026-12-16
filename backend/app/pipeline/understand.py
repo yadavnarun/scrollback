@@ -133,7 +133,8 @@ def reel_schema() -> dict:
 
 
 KIND_LABEL = {"instagram": "Instagram reel", "youtube": "YouTube video", "x": "X (Twitter) post",
-              "reddit": "Reddit post with top comments", "hn": "Hacker News discussion", "web": "web page / article",
+              "reddit": "Reddit post with top comments", "hn": "Hacker News discussion",
+              "bluesky": "Bluesky post (with the author's own thread replies)", "web": "web page / article",
               "document": "document (PDF, paper, report, slides, spreadsheet or e-book)",
               "audio": "audio recording (podcast episode, talk or voice memo) — its transcript",
               "image": "screenshot or image", "video": "video file or screen recording",

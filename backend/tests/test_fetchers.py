@@ -4,8 +4,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app.pipeline.fetch import DownloadFailed
-from app.pipeline.fetchers import HnFetcher, RedditFetcher, WebFetcher, XFetcher
+from app.pipeline.fetch import DownloadFailed, DownloadResult
+from app.pipeline.fetchers import BlueskyFetcher, HnFetcher, RedditFetcher, WebFetcher, XFetcher
 
 FIX = Path(__file__).parent / "fixtures"
 JPEG = b"\xff\xd8\xff\xe0fakejpeg"
@@ -56,6 +56,173 @@ def test_x_missing_post(tmp_path):
     f = XFetcher(client({"https://api.fxtwitter.com/": httpx.Response(404, json={"code": 404})}))
     with pytest.raises(DownloadFailed, match="deleted or private"):
         f.download("https://x.com/a/status/9", tmp_path, None)
+
+
+DID = "did:plc:abc123"
+BSKY = "https://public.api.bsky.app/xrpc/"
+RESOLVE = BSKY + "com.atproto.identity.resolveHandle"
+THREAD = BSKY + "app.bsky.feed.getPostThread"
+IMG = {"content-type": "image/jpeg"}
+
+
+def _bsky_post(rkey: str, text: str, *, did: str = DID, handle: str = "alice.bsky.social", embed: dict | None = None,
+               created: str = "2026-11-18T17:05:26.596Z", facets: list | None = None) -> dict:
+    record = {"$type": "app.bsky.feed.post", "text": text, "createdAt": created}
+    if facets:
+        record["facets"] = facets
+    post = {"uri": f"at://{did}/app.bsky.feed.post/{rkey}", "cid": "bafy" + rkey,
+            "author": {"did": did, "handle": handle, "displayName": "Alice"}, "record": record,
+            "likeCount": 12, "repostCount": 3, "replyCount": 4, "quoteCount": 1, "indexedAt": created}
+    if embed:
+        post["embed"] = embed
+    return post
+
+
+def _node(post: dict, replies: list[dict] | None = None) -> dict:
+    return {"$type": "app.bsky.feed.defs#threadViewPost", "post": post, "replies": replies or []}
+
+
+def _bsky_client(thread: dict | None, extra: dict | None = None, seen: list | None = None):
+    def thread_route(req):
+        if seen is not None:
+            seen.append(str(req.url))
+        return httpx.Response(200, json={"thread": thread}) if thread else httpx.Response(
+            400, json={"error": "NotFound", "message": "Post not found"})
+    return client({RESOLVE: httpx.Response(200, json={"did": DID}), THREAD: thread_route, **(extra or {})})
+
+
+class FakeVideo:
+    def __init__(self, fail: bool = False): self.calls, self.fail = [], fail
+
+    def download(self, url, dest, cookies):
+        self.calls.append(url)
+        if self.fail:
+            raise DownloadFailed("no video", detail="yt-dlp: boom")
+        path = Path(dest) / "original.mp4"
+        path.write_bytes(b"mp4")
+        return DownloadResult(video_path=path)
+
+
+def test_bluesky_text_post_with_self_thread_and_link_card(tmp_path):
+    link = {"$type": "app.bsky.embed.external#view", "external": {
+        "uri": "https://example.com/essay", "title": "The essay", "description": "Why it matters"}}
+    first = _bsky_post("3aaa", "1/ Big thread about soil", facets=[{
+        "index": {"byteStart": 20, "byteEnd": 24},
+        "features": [{"$type": "app.bsky.richtext.facet#link", "uri": "https://soil.example.org/full-guide"}]}])
+    other = _bsky_post("3zzz", "great thread!", did="did:plc:someone", handle="bob.bsky.social")
+    second = _bsky_post("3bbb", "2/ Compost first", embed=link, created="2026-11-18T17:06:00Z")
+    late = _bsky_post("3bbc", "2b/ a later aside", created="2026-11-18T18:00:00Z")
+    third = _bsky_post("3ccc", "3/ Then mulch", created="2026-11-18T17:07:00Z")
+    thread = _node(first, [_node(other), _node(late), _node(second, [_node(third)])])
+    seen = []
+    f = BlueskyFetcher(_bsky_client(thread, seen=seen), NoVideo())
+    r = f.download("https://bsky.app/profile/alice.bsky.social/post/3aaa", tmp_path, None)
+    assert f"uri=at%3A%2F%2F{DID.replace(':', '%3A')}%2Fapp.bsky.feed.post%2F3aaa" in seen[0]
+    assert r.body_text.startswith("1/ Big thread about https://soil.example.org/full-guide")
+    assert "2/ Compost first" in r.body_text and "3/ Then mulch" in r.body_text
+    assert r.body_text.index("2/ Compost") < r.body_text.index("3/ Then")
+    assert "great thread" not in r.body_text and "later aside" not in r.body_text
+    assert "Link: The essay — Why it matters (https://example.com/essay)" in r.body_text
+    assert r.uploader_handle == "alice.bsky.social" and r.uploader_name == "Alice"
+    assert r.like_count == 12 and r.comment_count == 4 and r.video_path is None and r.image_paths == []
+    assert r.posted_at.isoformat() == "2026-11-18T17:05:26.596000+00:00"
+    assert r.raw["did"] == DID and r.raw["reposts"] == 3 and r.raw["thread_posts"] == 3
+
+
+def test_bluesky_images_and_quote_with_media(tmp_path):
+    embed = {"$type": "app.bsky.embed.recordWithMedia#view",
+             "media": {"$type": "app.bsky.embed.images#view", "images": [
+                 {"fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/a.jpg", "thumb": "x", "alt": "A chart"},
+                 {"fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/b.jpg", "thumb": "y", "alt": ""}]},
+             "record": {"record": {"$type": "app.bsky.embed.record#viewRecord", "author": {"handle": "carol.bsky.social"},
+                                   "value": {"text": "the original claim"}}}}
+    post = _bsky_post("3img", "Look at this", did="did:plc:zzz", embed=embed)
+    f = BlueskyFetcher(_bsky_client(_node(post), {
+        "https://cdn.bsky.app/img/feed_fullsize/plain/a.jpg": httpx.Response(200, content=JPEG, headers=IMG),
+        "https://cdn.bsky.app/img/feed_fullsize/plain/b.jpg": httpx.Response(200, content=JPEG, headers=IMG)}), NoVideo())
+    r = f.download("https://bsky.app/profile/did:plc:zzz/post/3img", tmp_path, None)
+    assert "Look at this" in r.body_text and "[Image: A chart]" in r.body_text
+    assert "Quoting @carol.bsky.social: the original claim" in r.body_text
+    assert [p.name for p in r.image_paths] == ["image_0.jpg", "image_1.jpg"]
+
+
+def test_bluesky_did_link_skips_handle_lookup(tmp_path):
+    post = _bsky_post("3did", "hi")
+    calls = []
+
+    def resolve(req):
+        calls.append(req)
+        return httpx.Response(500)
+    f = BlueskyFetcher(_bsky_client(_node(post), {RESOLVE: resolve}), NoVideo())
+    assert f.download(f"https://bsky.app/profile/{DID}/post/3did", tmp_path, None).body_text == "hi"
+    assert calls == []
+
+
+def test_bluesky_video_uses_downloader_and_keeps_thumbnail(tmp_path):
+    embed = {"$type": "app.bsky.embed.video#view", "playlist": "https://video.bsky.app/watch/x/playlist.m3u8",
+             "thumbnail": "https://video.bsky.app/watch/x/thumbnail.jpg", "alt": "A cat jumps"}
+    post = _bsky_post("3vid", "watch this", embed=embed)
+    video = FakeVideo()
+    f = BlueskyFetcher(_bsky_client(_node(post), {
+        "https://video.bsky.app/watch/x/thumbnail.jpg": httpx.Response(200, content=JPEG, headers=IMG)}), video)
+    r = f.download("https://bsky.app/profile/alice.bsky.social/post/3vid", tmp_path, None)
+    assert video.calls == [f"https://bsky.app/profile/{DID}/post/3vid"]
+    assert r.video_path == tmp_path / "original.mp4" and len(r.image_paths) == 1
+    assert "[Video: A cat jumps]" in r.body_text
+
+
+def test_bluesky_video_failure_falls_back_to_thumbnail(tmp_path):
+    embed = {"$type": "app.bsky.embed.video#view", "playlist": "https://video.bsky.app/watch/x/playlist.m3u8",
+             "thumbnail": "https://video.bsky.app/watch/x/thumbnail.jpg"}
+    f = BlueskyFetcher(_bsky_client(_node(_bsky_post("3vid", "watch", embed=embed)), {
+        "https://video.bsky.app/watch/x/thumbnail.jpg": httpx.Response(200, content=JPEG, headers=IMG)}),
+        FakeVideo(fail=True))
+    r = f.download("https://bsky.app/profile/alice.bsky.social/post/3vid", tmp_path, None)
+    assert r.video_path is None and len(r.image_paths) == 1 and r.body_text == "watch"
+
+
+def test_bluesky_quote_of_deleted_post(tmp_path):
+    embed = {"$type": "app.bsky.embed.record#view",
+             "record": {"$type": "app.bsky.embed.record#viewNotFound", "uri": "at://x", "notFound": True}}
+    f = BlueskyFetcher(_bsky_client(_node(_bsky_post("3q", "lol", embed=embed))), NoVideo())
+    r = f.download("https://bsky.app/profile/alice.bsky.social/post/3q", tmp_path, None)
+    assert "no longer available" in r.body_text
+
+
+def test_bluesky_deleted_post(tmp_path):
+    f = BlueskyFetcher(_bsky_client(None), NoVideo())
+    with pytest.raises(DownloadFailed, match="deleted or private"):
+        f.download("https://bsky.app/profile/alice.bsky.social/post/3gone", tmp_path, None)
+
+
+def test_bluesky_blocked_post(tmp_path):
+    thread = {"$type": "app.bsky.feed.defs#blockedPost", "uri": "at://x", "blocked": True}
+    f = BlueskyFetcher(_bsky_client(thread), NoVideo())
+    with pytest.raises(DownloadFailed, match="blocked"):
+        f.download("https://bsky.app/profile/alice.bsky.social/post/3b", tmp_path, None)
+
+
+def test_bluesky_unknown_handle(tmp_path):
+    f = BlueskyFetcher(client({RESOLVE: httpx.Response(400, json={"error": "InvalidRequest",
+                                                                  "message": "Unable to resolve handle"})}), NoVideo())
+    with pytest.raises(DownloadFailed, match="Couldn't find the Bluesky account @gone.bsky.social"):
+        f.download("https://bsky.app/profile/gone.bsky.social/post/3x", tmp_path, None)
+
+
+def test_bluesky_network_error(tmp_path):
+    def boom(req):
+        raise httpx.ConnectError("Connection refused", request=req)
+    f = BlueskyFetcher(client({RESOLVE: boom}), NoVideo())
+    with pytest.raises(DownloadFailed, match="Couldn't connect to Bluesky"):
+        f.download("https://bsky.app/profile/alice.bsky.social/post/3x", tmp_path, None)
+
+
+def test_bluesky_busy_is_temporary(tmp_path):
+    from app.pipeline.fetch import TemporaryFailure
+
+    f = BlueskyFetcher(client({RESOLVE: httpx.Response(200, json={"did": DID}), THREAD: httpx.Response(503)}), NoVideo())
+    with pytest.raises(TemporaryFailure):
+        f.download("https://bsky.app/profile/alice.bsky.social/post/3x", tmp_path, None)
 
 
 def _reddit_listing(post: dict, comments: list[dict]):

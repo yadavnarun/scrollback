@@ -31,7 +31,7 @@ router = APIRouter(prefix="/api/reels", dependencies=[Depends(require_auth)])
 
 
 _KIND_NAME = {"instagram": "Instagram", "youtube": "YouTube", "x": "X", "reddit": "Reddit", "hn": "Hacker News",
-              "web": "web page", "document": "document", "audio": "audio", "image": "image", "video": "video",
+              "bluesky": "Bluesky", "web": "web page", "document": "document", "audio": "audio", "image": "image", "video": "video",
               "note": "saved answer", "creator": "creator"}
 
 

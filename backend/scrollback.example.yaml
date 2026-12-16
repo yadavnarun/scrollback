@@ -106,7 +106,7 @@ pipeline:
       enabled: true
     index:             # embeddings for search, Ask and related saves
       enabled: true
-  # Skip steps for one kind of save: instagram, youtube, x, reddit, hn, web, document, audio, image, video, note
+  # Skip steps for one kind of save: instagram, youtube, x, reddit, hn, bluesky, web, document, audio, image, video, note
   # (+ plugin kinds).
   per_source: {}
   # per_source:
@@ -162,6 +162,7 @@ sources:
   x: {enabled: true}
   reddit: {enabled: true}
   hn: {enabled: true}
+  bluesky: {enabled: true}
   web: {enabled: true}
   document: {enabled: true}  # PDFs, Office/OpenDocument files, EPUB, RTF, text — uploaded, or a link that is one
   audio: {enabled: true}     # podcasts and other audio files (transcribed)

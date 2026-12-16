@@ -26,7 +26,7 @@ log = logging.getLogger("reel.pipeline")
 # (plugins, steps turned off, per-source skips): see configured_steps / item_steps.
 STEP_ORDER = [s.name for s in BUILTIN_STEPS]
 _SITE = {"instagram": "Instagram", "youtube": "YouTube", "x": "X", "reddit": "Reddit", "hn": "Hacker News",
-         "web": "The website", "document": "The website", "audio": "The website"}
+         "bluesky": "Bluesky", "web": "The website", "document": "The website", "audio": "The website"}
 
 
 def blocked_message(kind: str, cookies_uploaded: bool = True) -> str:

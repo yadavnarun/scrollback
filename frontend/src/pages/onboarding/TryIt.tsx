@@ -106,7 +106,7 @@ export function TryIt({ saved, onSaved }: { saved: FirstSave | null; onSaved: (s
       )}
       <VaultPicker className="mt-4" vaults={vaults} value={into} onChange={setPicked} disabled={busy} />
       <p className="mt-6 text-meta text-muted-foreground">
-        Works with Instagram, YouTube, Reddit, X, Hacker News and any web page. Screenshots can be added from the <b className="font-semibold text-foreground">+</b> button later.
+        Works with Instagram, YouTube, Reddit, X, Bluesky, Hacker News and any web page. Screenshots can be added from the <b className="font-semibold text-foreground">+</b> button later.
       </p>
       <SampleOffer />
     </div>

@@ -26,7 +26,11 @@ if [ "$(id -u)" = 0 ]; then
   for d in "$DATA_DIR" "$MODELS_DIR" "$(dirname "$SCROLLBACK_CONFIG")"; do
     mkdir -p "$d"
     # A folder Docker created for a bind mount belongs to root: hand it to the app (top level only).
-    if [ "$(stat -c %u "$d")" = 0 ]; then chown app:app "$d"; fi
+    owner="$(stat -c %u "$d")"
+    if [ "$owner" = 0 ]; then chown app:app "$d"; fi
+    # A named volume filled from the image (or by an earlier start) belongs to the image's uid 10001: with PUID set,
+    # hand it over whole, or the app can't write its own files (secrets.env, media, models) and crash-loops.
+    if [ "$owner" = 10001 ] && [ "$(id -u app)" != 10001 ]; then chown -R app:app "$d"; fi
   done
   exec setpriv --reuid=app --regid=app --init-groups "$0" "$@"
 fi
@@ -50,7 +54,8 @@ load_secrets() {
       python -c 'import secrets
 print("APP_TOKEN=" + secrets.token_urlsafe(12))
 print("SESSION_SECRET=" + secrets.token_urlsafe(32))' > "$tmp"
-      if ln "$tmp" "$SECRETS" 2>/dev/null || { [ ! -s "$SECRETS" ] && mv -f "$tmp" "$SECRETS"; }; then
+      if { ln "$tmp" "$SECRETS" 2>/dev/null || { [ ! -s "$SECRETS" ] && mv -f "$tmp" "$SECRETS"; }; } \
+          && [ -z "${APP_TOKEN:-}" ]; then  # with APP_TOKEN set in .env that one is the code, not the generated one
         echo "Created your access code: $(sed -n 's/^APP_TOKEN=//p' "$SECRETS")  (kept in $SECRETS; set APP_TOKEN in .env to choose your own)"
       fi
       rm -f "$tmp"

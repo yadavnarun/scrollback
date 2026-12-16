@@ -20,7 +20,7 @@ OLD_LABELS=()   # labels of earlier installs to clean up on install (none yet)
 LOG_DIR="$ROOT/data/logs"
 LOG="$LOG_DIR/scrollback.log"
 DOMAIN="gui/$(id -u)"
-PORT="$(grep -E '^APP_PORT=' "$ROOT/backend/.env" 2>/dev/null | cut -d= -f2)"; PORT="${PORT:-47613}"
+PORT="$(grep -E '^APP_PORT=' "$ROOT/backend/.env" 2>/dev/null | cut -d= -f2 || true)"; PORT="${PORT:-47613}"
 
 loaded() { launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; }
 

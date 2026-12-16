@@ -6,7 +6,7 @@ set -euo pipefail
 HOSTNAME="${1:?usage: create-tunnel.sh <hostname, e.g. reels.example.com>}"
 NAME="${TUNNEL_NAME:-scrollback}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PORT="$(grep -E '^APP_PORT=' "$ROOT/backend/.env" 2>/dev/null | cut -d= -f2)"; PORT="${PORT:-47613}"
+PORT="$(grep -E '^APP_PORT=' "$ROOT/backend/.env" 2>/dev/null | cut -d= -f2 || true)"; PORT="${PORT:-47613}"
 
 [ -f "$HOME/.cloudflared/cert.pem" ] || { echo "Run 'cloudflared tunnel login' first."; exit 1; }
 

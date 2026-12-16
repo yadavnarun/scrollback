@@ -59,7 +59,7 @@ EOT
   echo "Created backend/.env — your access code is: $TOKEN"
 fi
 mkdir -p "$ROOT/data"
-APP_PORT="$(grep -E '^APP_PORT=' "$ENV_FILE" | cut -d= -f2)"
+APP_PORT="$(grep -E '^APP_PORT=' "$ENV_FILE" | cut -d= -f2 || true)"
 APP_PORT="${APP_PORT:-47613}"
 
 DOCKER_SLOW="Docker didn't start within 2 minutes — open Docker Desktop and finish its setup, then re-run."

@@ -84,3 +84,25 @@ def test_instagram_share_link_resolved_and_rekeyed(db_session, tmp_path):
     process_reel(db_session, r.id, make_deps(tmp_path, fetchers={"instagram": InstagramFetcher(Video(), http)}))
     assert seen["url"] == "https://www.instagram.com/reel/RealCode9/"
     assert r.source_key == "ig:RealCode9" and r.url == "https://www.instagram.com/reel/RealCode9/"
+
+
+class TikTokFake:
+    def download(self, url, dest, cookies):
+        return DownloadResult(video_path=None, caption="c", raw={
+            "id": "7123456789012345678", "resolved_url": "https://www.tiktok.com/@a.b/video/7123456789012345678"})
+
+
+def test_tiktok_short_link_rekeyed_to_video_id(db_session, tmp_path):
+    r = Reel(kind="tiktok", source_key="tiktok-share:ZMh1", url="https://vm.tiktok.com/ZMh1/", status="queued",
+             current_step="fetch"); db_session.add(r); db_session.flush()
+    process_reel(db_session, r.id, make_deps(tmp_path, fetchers={"tiktok": TikTokFake()}))
+    assert r.source_key == "tiktok:7123456789012345678"
+    assert r.url == "https://www.tiktok.com/@a.b/video/7123456789012345678"
+
+
+def test_tiktok_rekey_skipped_when_video_already_saved(db_session, tmp_path):
+    db_session.add(Reel(kind="tiktok", source_key="tiktok:7123456789012345678", url="u", status="ready"))
+    r = Reel(kind="tiktok", source_key="tiktok-share:ZMh2", url="https://vm.tiktok.com/ZMh2/", status="queued",
+             current_step="fetch"); db_session.add(r); db_session.flush()
+    process_reel(db_session, r.id, make_deps(tmp_path, fetchers={"tiktok": TikTokFake()}))
+    assert r.source_key == "tiktok-share:ZMh2"

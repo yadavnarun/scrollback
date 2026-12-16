@@ -35,8 +35,8 @@ or card background, and never for large text.
   `registerTopics()`; each topic gets the least-used of the 9 topic hues (palette order, slate last) and keeps it on this
   device (localStorage). Up to 9 topics never share a hue; beyond that the doubles go to the smallest topics.
   Never hard-code `tc-sky` for a topic (e.g. onboarding mocks): call `topicHue(name)`.
-- **Source hues** (`.k-<kind>` → `--kh`): instagram orchid · youtube rose · x slate · reddit tangerine · hn lime ·
-  bluesky azure · web sky · image mint · video iris · note marker · answer cyan. No two sources share one.
+- **Source hues** (`.k-<kind>` → `--kh`): instagram orchid · youtube rose · tiktok plum · x slate · reddit tangerine ·
+  hn lime · bluesky azure · web sky · image mint · video iris · note marker · answer cyan. No two sources share one.
 
 ### One coral per screen
 
@@ -273,7 +273,7 @@ qc.setQueryData(["reel", id], (r) => r && { ...r, note });
 - `cn` lives in `@/lib/utils` and knows the custom text sizes (`text-display` etc.); always import it from there.
 - Icons: `import { Search } from "lucide-react"` (stroke 1.75 is the house weight; 2–2.25 for active/emphasis).
   `<Icon name>` remains for data-driven names (`kind`, `platform`) because it includes brand glyphs
-  (instagram, youtube, x, reddit, hn, bluesky).
+  (instagram, youtube, tiktok, x, reddit, hn, bluesky).
 
 ## 10. Members & vaults
 

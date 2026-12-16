@@ -27,7 +27,7 @@ that puts the notes on screen after about 35–40 s instead of ~70 s, and the sa
 
 | Step | What happens |
 |---|---|
-| **fetch** | yt-dlp for Instagram and YouTube, fxtwitter for X, Bluesky's public API (no account needed), the Reddit and HN APIs, trafilatura for pages (optionally rendered with Playwright), public APIs for GitHub, GitLab, Gitea, arXiv, Wikipedia and Google Docs, markitdown / pdfminer.six / pypdf for documents. Links are routed by what the server actually sends back. |
+| **fetch** | yt-dlp for Instagram, YouTube and TikTok, fxtwitter for X, Bluesky's public API (no account needed), the Reddit and HN APIs, trafilatura for pages (optionally rendered with Playwright), public APIs for GitHub, GitLab, Gitea, arXiv, Wikipedia and Google Docs, markitdown / pdfminer.six / pypdf for documents. Links are routed by what the server actually sends back. |
 | **media** | ffmpeg normalises the video. Long videos keep only frames. |
 | **transcribe** | Silero VAD looks for speech in the original audio; with none (music, ambience) nothing is transcribed. Otherwise Whisper large-v3-turbo transcribes just the speech (MLX on a Mac, faster-whisper elsewhere), with at most one temperature retry. Demucs vocal separation runs only on an NVIDIA GPU by default (`separate_vocals`). YouTube videos over 15 minutes without creator subtitles use YouTube's automatic captions instead. Hindi is kept and translated. |
 | **visual** | Alongside transcribe: TransNetV2 finds shot cuts, perceptual hashes drop duplicate frames, and OCR runs where on-screen text changes (RapidOCR; EasyOCR for Devanagari). |
@@ -40,10 +40,10 @@ that puts the notes on screen after about 35–40 s instead of ~70 s, and the sa
 
 ## What you can save
 
-Instagram reels, YouTube videos, X posts, Bluesky posts and threads, Reddit threads, Hacker News posts, web pages, PDFs, Word / PowerPoint /
-Excel / EPUB / OpenDocument / RTF / Markdown / CSV / JSON files, podcasts and other audio, GitHub / GitLab / Codeberg
-repos, issues and files, arXiv papers, Wikipedia articles, public Google Docs / Slides / Sheets, screenshots and screen
-recordings.
+Instagram reels, YouTube videos, TikTok videos (photo posts keep their caption and cover), X posts, Bluesky posts and
+threads, Reddit threads, Hacker News posts, web pages, PDFs, Word / PowerPoint / Excel / EPUB / OpenDocument / RTF /
+Markdown / CSV / JSON files, podcasts and other audio, GitHub / GitLab / Codeberg repos, issues and files, arXiv papers,
+Wikipedia articles, public Google Docs / Slides / Sheets, screenshots and screen recordings.
 
 - Scanned PDFs are OCR'd. Every page is searchable, and key points cite pages.
 - Old binary Office files (.doc, .xls, .ppt) aren't supported. Save them as .docx / .xlsx / .pptx or PDF.

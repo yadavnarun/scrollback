@@ -71,3 +71,29 @@ def test_youtube_handle_strips_at():
 
 def test_handle_never_numeric_only():
     assert pick_handle({"extractor_key": "Instagram", "uploader_id": "787132"}) is None
+
+
+def test_tiktok_handle_and_name():
+    from app.pipeline.fetch import pick_name
+
+    info = {"extractor_key": "TikTok", "uploader": "scout2015", "uploader_id": "6582536342634676230",
+            "channel": "Scout2015", "creator": "Scout"}
+    assert pick_handle(info) == "scout2015" and pick_name(info) == "Scout2015"
+    assert pick_handle({"extractor_key": "TikTok", "uploader_id": "658253", "channel": "лампочка(!)"}) is None
+    assert pick_name({"extractor_key": "Youtube", "uploader": "Jawed", "channel": "jawed"}) == "Jawed"
+
+
+def test_result_from_tiktok_info(tmp_path):
+    from app.pipeline.fetch import result_from_info
+
+    info = {"extractor_key": "TikTok", "id": "6718335390845095173", "title": "Scramble up ur name & I'll...",
+            "description": "Scramble up ur name & I'll try to guess it 😍❤️ #foryoupage", "uploader": "scout2015",
+            "uploader_id": "6582536342634676230", "channel": "Scout2015", "view_count": 1200, "like_count": 300,
+            "comment_count": 40, "repost_count": 5, "timestamp": 1564437153, "duration": 15,
+            "thumbnail": "https://p16-sign.tiktokcdn.com/cover.jpeg"}
+    r = result_from_info(info, tmp_path / "original.mp4")
+    assert r.caption.startswith("Scramble up ur name") and r.title is None
+    assert (r.uploader_handle, r.uploader_name) == ("scout2015", "Scout2015")
+    assert (r.view_count, r.like_count, r.comment_count, r.duration_s) == (1200, 300, 40, 15)
+    assert r.posted_at.isoformat() == "2019-07-29T21:52:33+00:00"
+    assert r.raw["thumbnail"] == "https://p16-sign.tiktokcdn.com/cover.jpeg" and r.raw["repost_count"] == 5

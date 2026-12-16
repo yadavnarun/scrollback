@@ -25,8 +25,9 @@ log = logging.getLogger("reel.pipeline")
 # The built-in steps in their default order. The real per-item list comes from app.pipeline.registry + the config
 # (plugins, steps turned off, per-source skips): see configured_steps / item_steps.
 STEP_ORDER = [s.name for s in BUILTIN_STEPS]
-_SITE = {"instagram": "Instagram", "youtube": "YouTube", "x": "X", "reddit": "Reddit", "hn": "Hacker News",
-         "bluesky": "Bluesky", "web": "The website", "document": "The website", "audio": "The website"}
+_SITE = {"instagram": "Instagram", "youtube": "YouTube", "tiktok": "TikTok", "x": "X", "reddit": "Reddit",
+         "hn": "Hacker News", "bluesky": "Bluesky", "web": "The website", "document": "The website",
+         "audio": "The website"}
 
 
 def blocked_message(kind: str, cookies_uploaded: bool = True) -> str:

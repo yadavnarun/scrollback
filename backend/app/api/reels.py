@@ -30,9 +30,9 @@ from app.vaults import (add_to_vaults, discard_files, get_visible_reel, remove_f
 router = APIRouter(prefix="/api/reels", dependencies=[Depends(require_auth)])
 
 
-_KIND_NAME = {"instagram": "Instagram", "youtube": "YouTube", "x": "X", "reddit": "Reddit", "hn": "Hacker News",
-              "bluesky": "Bluesky", "web": "web page", "document": "document", "audio": "audio", "image": "image", "video": "video",
-              "note": "saved answer", "creator": "creator"}
+_KIND_NAME = {"instagram": "Instagram", "youtube": "YouTube", "tiktok": "TikTok", "x": "X", "reddit": "Reddit",
+              "hn": "Hacker News", "bluesky": "Bluesky", "web": "web page", "document": "document", "audio": "audio",
+              "image": "image", "video": "video", "note": "saved answer", "creator": "creator"}
 
 
 def _check_source_enabled(kind: str) -> None:

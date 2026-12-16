@@ -51,7 +51,7 @@ MAX_UPLOAD = 20 * 1024 * 1024   # an export file (zip included)
 DRAFT_TTL = timedelta(days=1)
 QUICK_STEPS = ("fetch", "media", "index")  # quick import: download, thumbnail/audio, search index — no AI
 PRIVATE_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home", ".arpa")
-VIDEO_KINDS = ("instagram", "youtube", "x", "video")
+VIDEO_KINDS = ("instagram", "youtube", "tiktok", "x", "video")
 SOURCE_LABEL = {"text": "Pasted links", "bookmarks": "Browser bookmarks", "pocket": "Pocket export",
                 "raindrop": "Raindrop export", "readwise": "Readwise Reader export", "csv": "CSV file",
                 "instagram": "Instagram saved posts", "takeout": "YouTube (Google Takeout)",

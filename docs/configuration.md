@@ -72,7 +72,7 @@ Neovim autocomplete keys and flag mistakes as you type.
 | `pipeline.long_video_s` | Videos longer than this keep only frames and a thumbnail |
 | `pipeline.overlap` | `true`: run independent work side by side within a save (frames + OCR while it's transcribed, the edit analysis while its notes are written). `false` = one step at a time (less memory, easier to debug) |
 | `pipeline.steps.<name>` | `enabled` plus the step's own options (below) |
-| `pipeline.per_source.<kind>.skip` | Steps to skip for one kind of save (`instagram`, `youtube`, `x`, `reddit`, `hn`, `bluesky`, `web`, `document`, `audio`, `image`, `video`, `note`, plugin kinds) |
+| `pipeline.per_source.<kind>.skip` | Steps to skip for one kind of save (`instagram`, `youtube`, `tiktok`, `x`, `reddit`, `hn`, `bluesky`, `web`, `document`, `audio`, `image`, `video`, `note`, plugin kinds) |
 | `recall` | `daily_limit`, `desired_retention` (FSRS), `reminder_hour` |
 | `digest` | `enabled`, `weekday` (the day each digest week starts) |
 | `search` | `max_distance`, `related_max_distance`, `connect_max_distance`, `rerank_min_score`, `rerank_relative_gap`, `rerank_keyword_floor` |

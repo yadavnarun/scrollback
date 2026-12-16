@@ -75,7 +75,7 @@ def _cut(text: str | None, limit: int) -> str:
 
 
 SITE = {"instagram": "Instagram", "youtube": "YouTube", "x": "X (Twitter)", "reddit": "Reddit", "hn": "Hacker News",
-        "bluesky": "Bluesky", "web": "a website", "image": "a screenshot/image the owner uploaded",
+        "bluesky": "Bluesky", "tiktok": "TikTok", "web": "a website", "image": "a screenshot/image the owner uploaded",
         "video": "a video file (uploaded or linked)", "note": "an answer the owner saved from their own library",
         "document": "a document (PDF, Office file, e-book, …)", "audio": "an audio recording (podcast, talk, voice memo)"}
 CONTEXT_KEYS = ("item", "owner_note")  # facts about the item, not content: not counted as source text

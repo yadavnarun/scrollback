@@ -106,8 +106,8 @@ pipeline:
       enabled: true
     index:             # embeddings for search, Ask and related saves
       enabled: true
-  # Skip steps for one kind of save: instagram, youtube, x, reddit, hn, bluesky, web, document, audio, image, video, note
-  # (+ plugin kinds).
+  # Skip steps for one kind of save: instagram, youtube, tiktok, x, reddit, hn, bluesky, web, document, audio, image,
+  # video, note (+ plugin kinds).
   per_source: {}
   # per_source:
   #   web:
@@ -159,6 +159,7 @@ members:
 sources:
   instagram: {enabled: true}
   youtube: {enabled: true}
+  tiktok: {enabled: true}
   x: {enabled: true}
   reddit: {enabled: true}
   hn: {enabled: true}

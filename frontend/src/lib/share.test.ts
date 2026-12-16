@@ -22,6 +22,7 @@ describe("kindLabel", () => {
     expect(kindLabel("youtube")).toBe("YouTube");
     expect(kindLabel("hn")).toBe("Hacker News");
     expect(kindLabel("bluesky")).toBe("Bluesky");
+    expect(kindLabel("tiktok")).toBe("TikTok");
     expect(kindLabel("image")).toBe("Screenshot");
     expect(kindLabel("video")).toBe("Screen recording");
     expect(kindLabel("note")).toBe("Saved answer");

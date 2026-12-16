@@ -19,8 +19,9 @@ export function shareRedirect(fields: { title?: string | null; text?: string | n
 }
 
 const LABELS: Record<string, string> = {
-  instagram: "Instagram", youtube: "YouTube", x: "X", reddit: "Reddit", hn: "Hacker News", bluesky: "Bluesky", web: "Web",
-  image: "Screenshot", video: "Screen recording", note: "Saved answer", document: "Document", audio: "Audio",
+  instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok", x: "X", reddit: "Reddit", hn: "Hacker News",
+  bluesky: "Bluesky", web: "Web", image: "Screenshot", video: "Screen recording", note: "Saved answer",
+  document: "Document", audio: "Audio",
 };
 
 export function kindLabel(kind: string): string {

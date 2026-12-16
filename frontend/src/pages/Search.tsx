@@ -17,7 +17,7 @@ import { SearchRow } from "./search/SearchRow";
 import { track } from "../lib/track"; // self-learning signals
 import { ScopeSwitcher, useScopeLabel } from "../components/vaults";
 
-const KINDS = ["instagram", "youtube", "x", "reddit", "hn", "bluesky", "web", "document", "audio", "image"];
+const KINDS = ["instagram", "youtube", "tiktok", "x", "reddit", "hn", "bluesky", "web", "document", "audio", "image"];
 
 export default function Search() {
   const [params, setParams] = useSearchParams();

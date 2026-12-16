@@ -134,12 +134,13 @@ def reel_schema() -> dict:
 
 KIND_LABEL = {"instagram": "Instagram reel", "youtube": "YouTube video", "x": "X (Twitter) post",
               "reddit": "Reddit post with top comments", "hn": "Hacker News discussion",
-              "bluesky": "Bluesky post (with the author's own thread replies)", "web": "web page / article",
+              "bluesky": "Bluesky post (with the author's own thread replies)",
+              "tiktok": "TikTok video (or photo post: caption and cover image)", "web": "web page / article",
               "document": "document (PDF, paper, report, slides, spreadsheet or e-book)",
               "audio": "audio recording (podcast episode, talk or voice memo) — its transcript",
               "image": "screenshot or image", "video": "video file or screen recording",
               "note": "answer the owner saved from asking their own library (a synthesis of earlier saves)"}
-VIDEO_KINDS = {"instagram", "youtube"}
+VIDEO_KINDS = {"instagram", "youtube", "tiktok"}
 LONG_CHARS = 4000
 # Self-learning: who the owner is comes from app.profile (learned from behaviour), not a hard-coded persona.
 # Prompts: app/prompts/understand*.j2 (overridable with prompts.dir).

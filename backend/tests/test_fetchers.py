@@ -329,3 +329,122 @@ def test_web_dns_failure_is_plain_words(tmp_path):
         WebFetcher(http).download("https://no-such-host.invalid/x", tmp_path, None)
     assert str(e.value) == "That website couldn't be found — check the link."
     assert "Errno 8" in e.value.detail
+
+
+TT_VIDEO = "https://www.tiktok.com/@scout2015/video/6718335390845095173"
+TT_INFO = {"extractor_key": "TikTok", "id": "6718335390845095173", "description": "Scramble up ur name #fyp",
+           "uploader": "scout2015", "uploader_id": "6582536342634676230", "channel": "Scout2015", "view_count": 1200,
+           "like_count": 300, "comment_count": 40, "timestamp": 1564437153, "duration": 15,
+           "thumbnail": "https://p16-sign.tiktokcdn.com/cover.jpeg"}
+
+
+class FakeTikTok:
+    """Stands in for YtDlpDownloader: `download` saves a video (or finds none), `info` returns metadata only."""
+
+    def __init__(self, info: dict | None = None, no_video: bool = False, error: Exception | None = None):
+        self.info_dict, self.no_video, self.error = info or TT_INFO, no_video, error
+        self.downloads, self.infos = [], []
+
+    def download(self, url, dest, cookies):
+        from app.pipeline.fetch import NoVideo, result_from_info
+
+        self.downloads.append(url)
+        if self.error:
+            raise self.error
+        if self.no_video:
+            raise NoVideo("This post has no video")
+        path = Path(dest) / "original.mp4"
+        path.write_bytes(b"mp4")
+        return result_from_info(self.info_dict, path)
+
+    def info(self, url):
+        self.infos.append(url)
+        return self.info_dict
+
+
+def test_tiktok_video(tmp_path):
+    from app.pipeline.fetchers import TikTokFetcher
+
+    video = FakeTikTok()
+    r = TikTokFetcher(video, client({})).download(TT_VIDEO, tmp_path, None)
+    assert video.downloads == [TT_VIDEO] and r.video_path.read_bytes() == b"mp4"
+    assert r.caption == "Scramble up ur name #fyp"
+    assert (r.uploader_handle, r.uploader_name) == ("scout2015", "Scout2015")
+    assert (r.view_count, r.like_count, r.comment_count) == (1200, 300, 40) and r.posted_at.year == 2019
+    assert r.raw["resolved_url"] == TT_VIDEO and r.raw["thumbnail"].endswith("cover.jpeg")
+
+
+def test_tiktok_short_link_is_resolved(tmp_path):
+    from app.pipeline.fetchers import TikTokFetcher
+
+    seen = []
+
+    def short(req):
+        seen.append(req.method)
+        return httpx.Response(301, headers={"location": TT_VIDEO + "?_t=8abc&_r=1"})
+    video = FakeTikTok()
+    http = client({"https://vm.tiktok.com/ZMhvqZbXq/": short, TT_VIDEO: httpx.Response(200)})
+    r = TikTokFetcher(video, http).download("https://vm.tiktok.com/ZMhvqZbXq/", tmp_path, None)
+    assert seen == ["HEAD"] and video.downloads == [TT_VIDEO] and r.raw["resolved_url"] == TT_VIDEO
+
+
+def test_tiktok_short_link_unresolved_goes_to_ytdlp(tmp_path):
+    from app.pipeline.fetchers import TikTokFetcher
+
+    video = FakeTikTok()
+    r = TikTokFetcher(video, client({})).download("https://www.tiktok.com/t/ZTRC5xgJp/", tmp_path, None)
+    assert video.downloads == ["https://www.tiktok.com/t/ZTRC5xgJp/"]
+    assert r.raw["resolved_url"] == TT_VIDEO  # from yt-dlp's id + uploader, for the re-key
+
+
+def test_tiktok_photo_post_keeps_caption_and_cover(tmp_path):
+    from app.pipeline.fetchers import TikTokFetcher
+
+    info = {**TT_INFO, "id": "7234567890123456789", "description": "5 tips for sourdough", "duration": 30}
+    video = FakeTikTok(info)
+    http = client({"https://p16-sign.tiktokcdn.com/cover.jpeg": httpx.Response(200, content=JPEG, headers=IMG)})
+    photo = "https://www.tiktok.com/@scout2015/photo/7234567890123456789"
+    r = TikTokFetcher(video, http).download(photo, tmp_path, None)
+    assert video.downloads == [] and video.infos == ["https://www.tiktok.com/@scout2015/video/7234567890123456789"]
+    assert r.video_path is None and r.caption == "5 tips for sourdough" and r.duration_s is None
+    assert len(r.image_paths) == 1 and r.image_paths[0].read_bytes() == JPEG
+    assert r.raw["photo_post"] is True
+    assert r.raw["resolved_url"] == photo
+
+
+def test_tiktok_video_link_to_photo_post(tmp_path):
+    from app.pipeline.fetchers import TikTokFetcher
+
+    video = FakeTikTok(no_video=True)
+    r = TikTokFetcher(video, client({})).download(TT_VIDEO, tmp_path, None)  # cover download fails: caption is enough
+    assert video.downloads == [TT_VIDEO] and video.infos == [TT_VIDEO]
+    assert r.video_path is None and r.image_paths == [] and r.caption == "Scramble up ur name #fyp"
+
+
+def test_tiktok_photo_post_with_nothing_readable(tmp_path):
+    from app.pipeline.fetchers import TikTokFetcher
+
+    video = FakeTikTok({**TT_INFO, "description": "", "thumbnail": None})
+    with pytest.raises(DownloadFailed, match="photo post"):
+        TikTokFetcher(video, client({})).download("https://www.tiktok.com/@a/photo/7234567890123456789", tmp_path, None)
+
+
+def test_tiktok_region_block_is_explained(tmp_path):
+    from app.pipeline.fetchers import TikTokFetcher
+
+    video = FakeTikTok(error=DownloadFailed("Couldn't download this video.", detail="Unexpected response"))
+    http = client({TT_VIDEO: httpx.Response(302, headers={"location": "https://www.tiktok.com/in/about"})})
+    with pytest.raises(DownloadFailed, match="isn't available in the country") as e:
+        TikTokFetcher(video, http).download(TT_VIDEO, tmp_path, None)
+    assert e.value.detail == "Unexpected response"
+
+
+def test_tiktok_other_failures_pass_through(tmp_path):
+    from app.pipeline.fetch import TemporaryFailure
+    from app.pipeline.fetchers import TikTokFetcher
+
+    gone = DownloadFailed("This post isn't available any more", detail="Video not available, status code 10204")
+    with pytest.raises(DownloadFailed, match="isn't available any more"):
+        TikTokFetcher(FakeTikTok(error=gone), client({})).download(TT_VIDEO, tmp_path, None)
+    with pytest.raises(TemporaryFailure):
+        TikTokFetcher(FakeTikTok(error=TemporaryFailure("busy")), client({})).download(TT_VIDEO, tmp_path, None)

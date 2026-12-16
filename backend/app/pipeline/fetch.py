@@ -29,6 +29,10 @@ class TemporaryFailure(DownloadFailed):
     """Rate limit or a server hiccup — worth retrying automatically later."""
 
 
+class NoVideo(DownloadFailed):
+    """The link worked but the post has no video (e.g. a TikTok photo post, whose only "format" is its music)."""
+
+
 @dataclass
 class DownloadResult:
     video_path: Path | None
@@ -90,18 +94,46 @@ def unreachable(e: Exception, what: str = "That website") -> DownloadFailed:
 
 
 _RAW_KEYS = ("id", "title", "description", "uploader", "uploader_id", "channel", "timestamp", "duration",
-             "view_count", "like_count", "comment_count", "width", "height", "webpage_url", "tags")
+             "view_count", "like_count", "comment_count", "repost_count", "width", "height", "webpage_url", "tags",
+             "thumbnail")
 
 
 def pick_handle(info: dict) -> str | None:
-    """The creator's @handle. Instagram's uploader_id is a numeric account id; its username is in `channel`."""
+    """The creator's @handle. Instagram's uploader_id is a numeric account id; its username is in `channel`. TikTok's
+    username is `uploader` (`channel` is the display name, `uploader_id` a numeric id)."""
     key = (info.get("extractor_key") or "").lower()
-    order = ("channel", "uploader_id", "uploader") if key.startswith("instagram") else ("uploader_id", "channel", "uploader")
+    order = (("channel", "uploader_id", "uploader") if key.startswith("instagram") else ("uploader",)
+             if key.startswith("tiktok") else ("uploader_id", "channel", "uploader"))
     for field in order:
         value = str(info.get(field) or "").lstrip("@").strip()
         if value and not value.isdigit() and " " not in value:
             return value
     return None
+
+
+def pick_name(info: dict) -> str | None:
+    """The creator's display name: `uploader`, except on TikTok where that's the @handle and the name is `channel`."""
+    if (info.get("extractor_key") or "").lower().startswith("tiktok"):
+        return info.get("channel") or info.get("creator") or None
+    return info.get("uploader")
+
+
+def result_from_info(info: dict, video_path: Path | None) -> DownloadResult:
+    """A yt-dlp info dict as a DownloadResult (without subtitles)."""
+    ts = info.get("timestamp")
+    return DownloadResult(
+        video_path=video_path,
+        caption=info.get("description"),
+        title=info.get("title") if (info.get("extractor_key") or "").lower().startswith("youtube") else None,
+        uploader_handle=pick_handle(info),
+        uploader_name=pick_name(info),
+        posted_at=datetime.fromtimestamp(ts, tz=timezone.utc) if ts else None,
+        duration_s=info.get("duration"),
+        view_count=info.get("view_count"),
+        like_count=info.get("like_count"),
+        comment_count=info.get("comment_count"),
+        raw={k: info.get(k) for k in _RAW_KEYS if info.get(k) is not None},
+    )
 
 
 class YtDlpDownloader:
@@ -117,6 +149,17 @@ class YtDlpDownloader:
         automatic ones; (None, None, …) = transcribe it ourselves."""
         over = self.auto_captions_over_s
         return _fetch_captions(info, allow_auto=bool(over) and (info.get("duration") or 0) > over)
+
+    def info(self, url: str) -> dict:
+        """The post's metadata without downloading anything (for posts with no video, like TikTok photo posts)."""
+        import yt_dlp
+
+        opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "retries": 2, "skip_download": True}
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                return ydl.extract_info(url, download=False) or {}
+        except yt_dlp.utils.DownloadError as e:
+            raise classify_ytdlp_error(str(e)) from e
 
     def download(self, url: str, dest_dir: Path, cookies: Path | None) -> DownloadResult:
         import yt_dlp
@@ -146,31 +189,19 @@ class YtDlpDownloader:
         except yt_dlp.utils.DownloadError as e:
             raise classify_ytdlp_error(str(e)) from e
         if not info or info.get("vcodec") == "none" or not path or not path.exists():
-            raise DownloadFailed("This post has no video")
-        ts = info.get("timestamp")
-        captions, captions_lang, captions_kind = None, None, "manual"
+            if path and info and info.get("vcodec") == "none":
+                path.unlink(missing_ok=True)  # an audio-only "video" (a TikTok photo post's music): not kept
+            raise NoVideo("This post has no video")
+        result = result_from_info(info, path)
         if (info.get("extractor_key") or "").lower().startswith("youtube"):
-            captions, captions_lang, captions_kind = self.captions(info)
-        return DownloadResult(
-            captions=captions, captions_lang=captions_lang, captions_kind=captions_kind,
-            video_path=path,
-            caption=info.get("description"),
-            title=info.get("title") if info.get("extractor_key", "").lower().startswith("youtube") else None,
-            uploader_handle=pick_handle(info),
-            uploader_name=info.get("uploader"),
-            posted_at=datetime.fromtimestamp(ts, tz=timezone.utc) if ts else None,
-            duration_s=info.get("duration"),
-            view_count=info.get("view_count"),
-            like_count=info.get("like_count"),
-            comment_count=info.get("comment_count"),
-            raw={k: info.get(k) for k in _RAW_KEYS if info.get(k) is not None},
-        )
+            result.captions, result.captions_lang, result.captions_kind = self.captions(info)
+        return result
 
 
 PROFILE_URLS = {
     "instagram": "https://www.instagram.com/{h}/", "youtube": "https://www.youtube.com/@{h}",
     "x": "https://x.com/{h}", "reddit": "https://www.reddit.com/user/{h}", "hn": "https://news.ycombinator.com/user?id={h}",
-    "bluesky": "https://bsky.app/profile/{h}",
+    "bluesky": "https://bsky.app/profile/{h}", "tiktok": "https://www.tiktok.com/@{h}",
 }
 
 
@@ -232,6 +263,19 @@ def _rekey_instagram_share(session: Session, reel: Reel, raw: dict) -> None:
     reel.source_key, reel.url = key, f"https://www.instagram.com/reel/{m.group(1)}/"
 
 
+def _rekey_tiktok_share(session: Session, reel: Reel, raw: dict) -> None:
+    """A TikTok short link (vm.tiktok.com/<code>, tiktok.com/t/<code>) becomes the post's real key once resolved."""
+    if reel.kind != "tiktok" or not reel.source_key.startswith("tiktok-share:"):
+        return
+    if not str(raw.get("id") or "").isdigit():
+        return
+    key = f"tiktok:{raw['id']}"
+    if session.scalar(select(Reel.id).where(Reel.source_key == key)):
+        return
+    reel.source_key = key
+    reel.url = raw.get("resolved_url") or f"https://www.tiktok.com/@{raw.get('uploader') or ''}/video/{raw['id']}"
+
+
 # Kinds a link can move between once its real content type is known (a "web" link that serves a PDF becomes a
 # "document"). Plugin kinds and the other built-ins never change kind.
 CONVERTIBLE_KINDS = ("web", "document", "audio", "video")
@@ -266,6 +310,7 @@ def fetch_step(session: Session, reel: Reel, storage: Storage, downloader: Downl
         reel.raw_meta = result.raw
     _rekey_reddit_share(session, reel, result.raw or {})
     _rekey_instagram_share(session, reel, result.raw or {})
+    _rekey_tiktok_share(session, reel, result.raw or {})
     if (result.raw or {}).get("preview_only"):
         reel.features = {**(reel.features or {}), "partial": True}
     elif (reel.features or {}).get("partial"):

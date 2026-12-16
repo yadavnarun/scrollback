@@ -24,7 +24,7 @@ that isn't in `pyproject.toml`. In Docker, build a small image with your plugins
 
 ## Source plugins
 
-Built-in sources: Instagram, YouTube, X, Bluesky, Reddit, Hacker News, any web page (articles), documents (PDF, Office,
+Built-in sources: Instagram, YouTube, TikTok, X, Bluesky, Reddit, Hacker News, any web page (articles), documents (PDF, Office,
 EPUB, … from a link or an upload), audio files, plus uploaded images, videos and saved notes. Link parsing lives in `backend/app/sources.py`; download code in
 `backend/app/pipeline/fetchers.py`; the registry tying them together in `backend/app/pipeline/source_registry.py`.
 

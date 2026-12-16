@@ -1,13 +1,14 @@
 import { VaultDot } from "../../components/vaults";
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUp, ArrowUpRight, Bookmark, BookmarkCheck, CalendarDays, Lightbulb, MessageCircle, Trash2 } from "lucide-react";
-import { at, errorText, IconButton, Kbd, SectionLabel, Sheet, SheetHeading, Thumb, topicHue, useKeyboardOpen } from "../../components/kit";
+import { ArrowUp, ArrowUpRight, Bookmark, BookmarkCheck, Share, CalendarDays, Lightbulb, MessageCircle, Trash2 } from "lucide-react";
+import { at, errorText, toast, IconButton, Kbd, SectionLabel, Sheet, SheetHeading, Thumb, topicHue, useKeyboardOpen } from "../../components/kit";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Markdown } from "../../components/Markdown";
 import { Button } from "../../components/ui/button";
 import type { ChatMessage, Citation } from "../../lib/api";
 import { citedSources, type Suggestion } from "../../lib/ask";
+import { answerText, shareText } from "../../lib/export";
 import { langOf } from "../../lib/item";
 import { timeAgo } from "../../lib/util";
 import { cn } from "../../lib/utils";
@@ -61,10 +62,14 @@ export function Question({ text }: { text: string }) {
   );
 }
 
-export function Answer({ m, streaming, status, bounds, onCite, saved, onSave }: {
-  m: ChatMessage; streaming: boolean; status: string | null; bounds: number[]; onCite: (c: Citation) => void;
+export function Answer({ m, question, streaming, status, bounds, onCite, saved, onSave }: {
+  m: ChatMessage; question?: string | null; streaming: boolean; status: string | null; bounds: number[]; onCite: (c: Citation) => void;
   saved: boolean; onSave: () => void;
 }) {
+  async function share() {
+    try { if (await shareText(question || "An answer from my saves", answerText(question ?? null, m.content, m.citations)) === "copied") toast("Answer copied"); }
+    catch (e) { toast(`Couldn't copy it — ${errorText(e)}`); }
+  }
   return (
     <>
       {/* while it streams every candidate shows; once it's written, only the sources it cites */}
@@ -81,6 +86,7 @@ export function Answer({ m, streaming, status, bounds, onCite, saved, onSave }: 
             className={cn(saved && "text-success disabled:opacity-100")}>
             {saved ? <BookmarkCheck /> : <Bookmark />}{saved ? "Saved to library" : "Save to library"}
           </Button>
+          <Button size="sm" variant="ghost" onClick={share}><Share />Share</Button>
         </div>
       )}
     </>

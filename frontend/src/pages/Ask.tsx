@@ -264,7 +264,7 @@ export default function Ask() {
             }
             const streaming = busy && i === messages.length - 1;
             return (
-              <Answer key={i} m={m} streaming={streaming} status={status} bounds={bounds} onCite={setPeek}
+              <Answer key={i} m={m} question={messages[i - 1]?.role === "user" ? messages[i - 1].content : null} streaming={streaming} status={status} bounds={bounds} onCite={setPeek}
                 saved={!!m.id && saved.has(m.id)} onSave={() => m.id && saveAnswer(m.id)} />
             );
           })}

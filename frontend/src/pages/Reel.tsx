@@ -9,6 +9,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { api, type InsightT, type ReelDetail } from "../lib/api";
 import { entitiesOf, fmtDuration, langOf, originName, placeholderTitle, seedCard, updatePoint, type ItemDetail } from "../lib/item";
 import { kindLabel } from "../lib/share";
+import { itemNotes, shareText } from "../lib/export";
 import { timeAgo } from "../lib/util";
 import { cn } from "../lib/utils";
 import { buzz, smooth } from "../lib/ux";
@@ -125,6 +126,14 @@ export default function ReelPage() {
       else { await navigator.clipboard.writeText(url); toast("Link copied"); }
     } catch { /* cancelled */ }
   }
+  async function shareNotes() {
+    if (!r) return;
+    const title = card!.title || card!.source_title || "Notes";
+    const text = itemNotes({ title: card!.title || card!.source_title, url: card!.url, summary: r.summary, insights: r.insights,
+      techniques: craftOf(r)?.techniques });
+    try { if (await shareText(title, text) === "copied") toast("Notes copied"); }
+    catch (e) { toast(`Couldn't copy the notes — ${errorText(e)}`); }
+  }
   const retry = (msg = "Processing again") => act(() => api.retry(id), msg, reload);
   // No restore endpoint yet, so a real confirmation rather than an undo toast (see WAVE2 report).
   async function remove() {
@@ -170,7 +179,8 @@ export default function ReelPage() {
 
   // "Open on …" lives in the top bar (and the footer link), not a third time in the menu.
   const menu: MenuAction[] = [
-    { key: "share", label: "Share", icon: menuIcons.share, run: share },
+    ...(r && (r.insights.length || craft) ? [{ key: "notes", label: "Share notes", icon: menuIcons.notes, run: shareNotes }] : []),
+    { key: "share", label: "Share link", icon: menuIcons.share, run: share },
     ...(canEdit ? [
       { key: "retry", label: "Process again", icon: menuIcons.retry, run: () => retry() },
       { key: "delete", label: inShared || refs.length > 1 ? "Remove…" : "Delete", icon: menuIcons.delete, danger: true, run: remove },

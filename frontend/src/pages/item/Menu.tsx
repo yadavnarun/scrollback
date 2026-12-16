@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ArrowUpRight, Ellipsis, RotateCw, Share, Trash2 } from "lucide-react";
+import { ArrowUpRight, Ellipsis, NotebookText, RotateCw, Share, Trash2 } from "lucide-react";
 import { Sheet, SheetOption, useDesktop } from "../../components/kit";
 import { Button } from "../../components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../../components/ui/dropdown-menu";
@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 export type MenuAction = { key: string; label: string; icon: ReactNode; danger?: boolean; href?: string; run?: () => void };
 
 export const menuIcons = {
-  open: <ArrowUpRight />, share: <Share />, retry: <RotateCw />, delete: <Trash2 />,
+  open: <ArrowUpRight />, share: <Share />, notes: <NotebookText />, retry: <RotateCw />, delete: <Trash2 />,
 };
 
 /** The ••• menu: a bottom sheet on touch screens, a dropdown attached to the button on desktop. */

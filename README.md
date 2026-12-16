@@ -51,15 +51,14 @@ Wikipedia, Google Docs and screenshots ([full list](docs/how-it-works.md#what-yo
 
 ## Quick start (Docker)
 
-Runs on Linux (CPU or NVIDIA), Windows with WSL 2, or a Mac.
+Runs on Linux (CPU or NVIDIA), Windows with WSL 2, or a Mac. With Docker installed and running:
 
 ```bash
-git clone https://github.com/yadavnarun/scrollback && cd scrollback
-cp .env.example .env            # set AI_MODEL and its API key (or Ollama), and TZ
-docker compose up -d && docker compose exec api scrollback token    # prints your access code
+curl -fsSL https://raw.githubusercontent.com/yadavnarun/scrollback/main/install.sh | sh
 ```
 
-Open http://localhost:47613 and sign in with that code.
+It asks which AI to use and for its key, starts everything and prints your access code. Then open
+http://localhost:47613 and sign in. Prefer to do it by hand? See [docs/self-hosting.md](docs/self-hosting.md#quick-start-docker).
 
 > [!NOTE]
 > **Before you start**
@@ -68,7 +67,7 @@ Open http://localhost:47613 and sign in with that code.
 > - **AI:** in Docker you need an API key or a local Ollama. See [Bring your own AI](#bring-your-own-ai).
 > - **Instagram:** needs a `cookies.txt` from a spare account ([how](#instagram-downloads-cookies)).
 
-More (GPU image, HTTPS, backups, upgrades): [docs/self-hosting.md](docs/self-hosting.md).
+GPU image, HTTPS, backups and upgrades: [docs/self-hosting.md](docs/self-hosting.md).
 
 **On an Apple Silicon Mac**, the native setup is faster (it uses the Apple GPU) and works with your Claude, ChatGPT or
 Google plan: `./deploy/run.sh`. See [docs/mac-setup.md](docs/mac-setup.md).

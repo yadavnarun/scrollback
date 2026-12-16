@@ -1,5 +1,7 @@
 # Scrollback, self-hosted with Docker (Linux, Windows/WSL, or a Mac without the native setup).
 #
+#   curl -fsSL https://raw.githubusercontent.com/yadavnarun/scrollback/main/install.sh | sh    # does all of this
+# or by hand:
 #   cp .env.example .env          # pick your AI provider (API key or Ollama)
 #   docker compose up -d          # http://localhost:47613
 #   docker compose exec api scrollback token     # your access code
@@ -18,6 +20,8 @@ x-app: &app
   env_file:
     - path: .env
       required: false
+  extra_hosts:
+    - "host.docker.internal:host-gateway"          # lets the app reach Ollama on this machine (Linux too)
   environment:
     DATABASE_URL: postgresql+psycopg://reel:${POSTGRES_PASSWORD:-reel}@db:5432/reel
     DATA_DIR: /data

@@ -22,6 +22,7 @@ jobs:
       backend: ${{ steps.f.outputs.backend }}
       docker: ${{ steps.f.outputs.docker }}
       ci: ${{ steps.f.outputs.ci }}
+      scripts: ${{ steps.f.outputs.scripts }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -34,6 +35,30 @@ jobs:
             docker: ["Dockerfile", ".dockerignore", "deploy/docker/**", "docker-compose*.yml",
                      "backend/pyproject.toml", "backend/uv.lock", "frontend/package*.json"]
             ci: [".github/workflows/ci.yml"]
+            scripts: ["install.sh", "deploy/**", "docker-compose*.yml", ".env.example"]
+
+  scripts:
+    # Shell scripts lint clean, and the installer writes a working .env without starting anything.
+    needs: changes
+    if: needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -S warning install.sh deploy/run.sh deploy/create-tunnel.sh deploy/scrollback deploy/docker/entrypoint.sh
+      - name: Installer dry run
+        env:
+          SCROLLBACK_RAW: file://${{ github.workspace }}
+          SCROLLBACK_DIR: ${{ runner.temp }}/sb
+          SCROLLBACK_NO_START: "1"
+          SCROLLBACK_AI: anthropic
+          ANTHROPIC_API_KEY: test-key
+        run: |
+          cd "$RUNNER_TEMP" && sh "$GITHUB_WORKSPACE/install.sh" < /dev/null
+          cd "$SCROLLBACK_DIR"
+          grep -qx 'AI_MODEL=anthropic/claude-haiku-4-5' .env
+          grep -qx 'ANTHROPIC_API_KEY=test-key' .env
+          test "$(stat -c %a .env)" = 600
+          docker compose config -q
 
   frontend:
     needs: changes

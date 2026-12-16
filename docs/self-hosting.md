@@ -17,12 +17,23 @@ On an Apple Silicon Mac, the native setup is the fast one: Docker on a Mac can't
 ## Quick start (Docker)
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/yadavnarun/scrollback/main/install.sh | sh
+```
+
+The installer checks Docker, puts `docker-compose.yml` and `.env` in `~/scrollback`, asks which AI to use (OpenAI,
+Anthropic, Gemini or Ollama) and its key, starts the stack and prints your access code. Run it again to update; your
+`.env` is kept. Without prompts: `SCROLLBACK_AI=openai OPENAI_API_KEY=sk-... sh install.sh` (see the top of
+[install.sh](../install.sh) for the options).
+
+By hand, from a clone:
+
+```bash
 git clone https://github.com/yadavnarun/scrollback && cd scrollback
 cp .env.example .env              # set AI_MODEL and its key (e.g. OPENAI_API_KEY), and TZ
 docker compose up -d && docker compose exec api scrollback token
 ```
 
-Open http://localhost:47613 and sign in with the access code the last command printed. The first save downloads the
+Open http://localhost:47613 and sign in with the access code. The first save downloads the
 models (Whisper, Demucs, OCR, embeddings and reranker: about 6 GB) into the `models` volume, so it can take 10–20
 minutes; later saves start right away.
 
@@ -111,14 +122,9 @@ AI_MODEL_FAST=anthropic/claude-haiku-4-5
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-**Ollama on the same machine** (free, private): point `AI_API_BASE` at the host. Docker Desktop resolves
-`host.docker.internal` by itself; on Linux add it to the app services with a `docker-compose.override.yml`:
+**Ollama on the same machine** (free, private): point `AI_API_BASE` at the host. The Compose file maps
+`host.docker.internal` to the host on every platform, so this works on Linux too:
 
-```yaml
-services:
-  api: {extra_hosts: ["host.docker.internal:host-gateway"]}
-  worker: {extra_hosts: ["host.docker.internal:host-gateway"]}
-```
 ```bash
 # .env
 AI_MODEL_PIPELINE=ollama/qwen2.5vl

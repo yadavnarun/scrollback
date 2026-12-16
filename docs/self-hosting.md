@@ -33,9 +33,10 @@ cp .env.example .env              # set AI_MODEL and its key (e.g. OPENAI_API_KE
 docker compose up -d && docker compose exec api scrollback token
 ```
 
-Open http://localhost:47613 and sign in with the access code. The first save downloads the
-models (Whisper, Demucs, OCR, embeddings and reranker: about 6 GB) into the `models` volume, so it can take 10–20
-minutes; later saves start right away.
+Open http://localhost:47613 and sign in with the access code. When the worker starts it downloads the models
+(Whisper, Demucs, OCR, embeddings and reranker: about 6 GB) into the `models` volume in the background, which often
+takes 10–20 minutes. Today and the item page show the progress ("Getting ready: Downloading models: 2.1 / 6.0 GB");
+a save made meanwhile waits for the models it needs, then finishes by itself. Later saves start right away.
 
 `docker compose up -d` pulls the published image. If the pull says *unauthorized* or *not found*, Compose builds the
 image locally instead (10–30 minutes the first time). To build it from your checkout on purpose: `docker compose build`
@@ -77,8 +78,8 @@ to 10 GB or more (the API needs about 2–3.5 GB and one worker peaks at about 5
 
 Measured on 12 CPU cores (arm64, Docker), with models already downloaded: transcribing a 20-second clip with 19 s of
 speech takes about 18 s with the defaults (Demucs + large-v3-turbo, beam 5), and about 8 s with
-`separate_vocals: false` and `beam_size: 1`; shot detection and OCR (`visual`) take 20–50 s. The first save also
-downloads about 6 GB of models. A GPU or the native Mac setup is several times faster. To trade some accuracy for speed
+`separate_vocals: false` and `beam_size: 1`; shot detection and OCR (`visual`) take 20–50 s. A fresh install also
+downloads about 6 GB of models first. A GPU or the native Mac setup is several times faster. To trade some accuracy for speed
 on a small machine:
 
 ```yaml
@@ -312,6 +313,10 @@ docker compose -p scrollback-demo exec api scrollback token
 ```
 
 (`seed-demo` refuses to touch a database that already has items. Use different `APP_PORT`s if both stacks run.)
+
+To look around inside your own install instead, choose **Explore with a sample library** in the welcome steps (or
+Settings › Your library). The items go into your personal vault, each marked *Sample*, and **Remove sample library**
+in Settings takes them out again without touching your own saves.
 
 ## Troubleshooting
 

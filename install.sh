@@ -142,7 +142,8 @@ fi
 
 # ---- 4. Start ----------------------------------------------------------------------------------------------------
 bold ""
-bold "Downloading and starting Scrollback (the image is about 6 GB; this takes a few minutes the first time)…"
+bold "Downloading and starting Scrollback…"
+say "The image is about 6 GB: around 10 minutes on a fast connection the first time, longer on a slow one."
 docker compose pull --quiet 2>/dev/null || say "Couldn't pull the image; Compose will build it locally instead (10-30 minutes)."
 docker compose up -d
 
@@ -168,7 +169,9 @@ bold "Scrollback is running."
 say "  Open:         $url"
 if [ -n "$token" ]; then say "  Access code:  $token"; else say "  Access code:  cd $DIR && docker compose exec api scrollback token"; fi
 say ""
-say "  The first save downloads about 6 GB of models, so it takes 10-20 minutes. Later saves are quick."
+say "  It now downloads its models in the background: about 6 GB more, once (often 10-20 minutes)."
+say "  The app shows the progress. Saves made meanwhile wait for the models, then finish by themselves."
+say "  Want a look around first? Pick \"Explore with a sample library\" when you sign in."
 say "  Instagram reels need a cookies.txt: https://github.com/yadavnarun/scrollback#instagram-downloads-cookies"
 say "  Phone sharing needs HTTPS: https://github.com/yadavnarun/scrollback/blob/main/docs/self-hosting.md#https-for-your-phone"
 say "  Settings live in $DIR/.env (run \`docker compose up -d\` after editing)."

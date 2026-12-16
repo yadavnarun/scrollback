@@ -26,8 +26,9 @@ Open http://localhost:47613 and sign in with the access code. It's also in `back
 `run.sh` writes a random `APP_TOKEN` and `SESSION_SECRET` to `backend/.env`. The app won't start without both, so set
 them yourself if you write `.env` by hand.
 
-The first save downloads the models (Whisper, Demucs, OCR, embeddings, reranker), about 6 GB, so it takes 10–20
-minutes. Later saves start right away.
+When the workers start they download the models (Whisper, Demucs, OCR, embeddings, reranker), about 6 GB, in the
+background; it often takes 10–20 minutes. Today shows the progress, and a save made meanwhile finishes by itself once
+the models are in. Later saves start right away.
 
 ## Run it as a background service
 

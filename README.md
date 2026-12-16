@@ -67,7 +67,9 @@ http://localhost:47613 and sign in. Prefer to do it by hand? See [docs/self-host
 > [!NOTE]
 > **Before you start**
 > - **Resources:** 8 GB of free RAM (10 GB+ for Docker Desktop) and about 25 GB of disk.
-> - **First save is slow:** it downloads about 6 GB of models (10–20 minutes). Later saves start right away.
+> - **First run downloads models:** about 6 GB, in the background as soon as it starts (often 10–20 minutes). The app
+>   shows the progress, and saves made meanwhile finish by themselves once it's done. A removable sample library lets
+>   you look around in the meantime.
 > - **AI:** in Docker you need an API key or a local Ollama. See [Bring your own AI](#bring-your-own-ai).
 > - **Instagram:** needs a `cookies.txt` from a spare account ([how](#instagram-downloads-cookies)).
 
@@ -142,6 +144,9 @@ APP_TOKEN=demo SESSION_SECRET=demo COOKIE_SECURE=false uv run uvicorn app.main:a
 ```
 
 Open http://localhost:47699 and sign in with `demo`. These values are for the local demo only.
+
+Already installed? The welcome steps offer **Explore with a sample library**, which adds the same made-up items to
+your own library, each marked *Sample*. Remove them in Settings › Your library.
 
 ## Docs
 

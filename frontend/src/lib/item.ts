@@ -183,3 +183,14 @@ export function originName(card: Pick<ReelCard, "kind" | "url">, kindName: strin
   if (card.kind === "document" || card.kind === "audio") return hostOf(card.url) || "the web";
   return kindName;
 }
+
+/** A link that opens the original at second `t`, for hosts that support it (YouTube); else null. */
+export function momentUrl(url: string | null | undefined, t: number): string | null {
+  if (!url) return null;
+  let u: URL;
+  try { u = new URL(url); } catch { return null; }
+  const host = u.hostname.replace(/^(www|m|music)\./, "");
+  if (host !== "youtube.com" && host !== "youtu.be") return null;
+  u.searchParams.set("t", `${Math.max(0, Math.floor(t))}s`);
+  return u.toString();
+}

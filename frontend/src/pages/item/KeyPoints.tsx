@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { ArrowRight, Check, Play, Star, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Clock, Play, Star, X } from "lucide-react";
 import { Chip, errorText, toast } from "../../components/kit";
 import { Button } from "../../components/ui/button";
 import { req, type InsightT } from "../../lib/api";
-import { langOf, matchesFilter, pointFilters, pointOverline, type PointFilter } from "../../lib/item";
+import { langOf, matchesFilter, momentUrl, pointFilters, pointOverline, type PointFilter } from "../../lib/item";
 import { cn } from "../../lib/utils";
 import { buzz, fmtTime } from "../../lib/ux";
 
@@ -25,13 +25,29 @@ export function TimeChip({ t, onSeek, className }: { t: number; onSeek: (t: numb
   );
 }
 
+/** A point's moment when there's nothing to play here: a link to that second of the original
+ *  (YouTube), or a plain time label so a 40-minute episode still shows where each point is. */
+export function TimeLabel({ t, sourceUrl, className }: { t: number; sourceUrl?: string | null; className?: string }) {
+  const href = momentUrl(sourceUrl, t);
+  const cls = "relative inline-flex h-7 items-center gap-1.5 rounded-full bg-muted pr-2.5 pl-2 text-[12.5px] font-semibold text-foreground/80 tabular";
+  if (href) return (
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Open the original at ${fmtTime(t)}`}
+      className={cn(cls, className, "press after:absolute after:-inset-y-2 after:-inset-x-1 after:content-[''] hover:bg-secondary hover:text-foreground")}>
+      <Play className="size-2.5" fill="currentColor" strokeWidth={0} />{fmtTime(t)}<ArrowUpRight className="size-3 opacity-60" />
+    </a>
+  );
+  return <span className={cn(cls, className, "text-muted-foreground")} aria-label={`At ${fmtTime(t)}`}><Clock className="size-3" />{fmtTime(t)}</span>;
+}
+
 /** The centrepiece: numbered key points; starred ones wear the highlighter. "Not useful" ones fade back
  *  (and teach Scrollback what to skip — see app/profile.py). */
-export function KeyPoints({ points, onStar, onPractice, onSeek, onPatch, canEdit = true }: {
+export function KeyPoints({ points, onStar, onPractice, onSeek, sourceUrl, onPatch, canEdit = true }: {
   points: InsightT[];
   onStar: (p: InsightT) => void;
   onPractice: (p: InsightT) => void;
   onSeek?: (t: number) => void;
+  /** the original's link, for moments when there's no media to seek (see TimeLabel) */
+  sourceUrl?: string | null;
   /** optimistic local change to one point (the parent owns the cache) */
   onPatch: (id: number, patch: Partial<InsightT>) => void;
   /** false for a viewer: "not useful" changes the shared item, so it's hidden (stars stay — Recall is yours) */
@@ -95,9 +111,9 @@ export function KeyPoints({ points, onStar, onPractice, onSeek, onPatch, canEdit
                     "-mx-0.5 bg-[position:0_88%] px-0.5 transition-[background-size] duration-300 ease-out-quint",
                     p.in_recall && !meh ? "bg-[length:100%_0.8em]" : "bg-[length:0%_0.8em]")}>{p.text}</span>
                 </p>
-                {(p.at_s != null && onSeek) || meh ? (
+                {p.at_s != null || meh ? (
                   <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    {p.at_s != null && onSeek && <TimeChip t={p.at_s} onSeek={onSeek} />}
+                    {p.at_s != null && (onSeek ? <TimeChip t={p.at_s} onSeek={onSeek} /> : <TimeLabel t={p.at_s} sourceUrl={sourceUrl} />)}
                     {meh && canEdit && (
                       <button type="button" aria-pressed onClick={() => mark(p, null)}
                         className="relative text-[12.5px] font-semibold text-muted-foreground after:absolute after:-inset-x-1.5 after:-inset-y-3 after:content-[''] hover:text-foreground">

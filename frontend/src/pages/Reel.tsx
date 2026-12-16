@@ -230,9 +230,9 @@ export default function ReelPage() {
       {r?.document && <DocumentFacts doc={r.document} />}
 
       {!r ? <BodySkeleton /> : <>
-        {r.insights.length > 0 && <KeyPoints points={r.insights} onStar={star} onPractice={practice} onSeek={jump} onPatch={patchPoint} canEdit={canEdit} />}
+        {r.insights.length > 0 && <KeyPoints points={r.insights} onStar={star} onPractice={practice} onSeek={jump} sourceUrl={card.url} onPatch={patchPoint} canEdit={canEdit} />}
         {r.outline && r.outline.length > 0 && <Outline parts={r.outline} />}
-        {craft && <HowMade craft={craft} onSeek={jump} />}
+        {craft && <HowMade craft={craft} onSeek={jump} sourceUrl={card.url} />}
         {r.status === "ready" && <Deeper reelId={r.id} initial={r.deeper} canEdit={canEdit} />}
         <Connected items={related.data?.items ?? []} reelId={id} />
 

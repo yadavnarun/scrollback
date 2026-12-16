@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { documentFacts, entitiesOf, failedBody, fmtBytes, fmtDuration, fmtPublished, originName, splitPages, hostOf, langOf, placeholderTitle, rawError, matchesFilter, pointFilters, pointOverline, savedCount, seedCard, sourceTabs, topTopics, updatePoint } from "./item";
+import { documentFacts, entitiesOf, failedBody, fmtBytes, fmtDuration, fmtPublished, originName, splitPages, hostOf, langOf, placeholderTitle, rawError, matchesFilter, momentUrl, pointFilters, pointOverline, savedCount, seedCard, sourceTabs, topTopics, updatePoint } from "./item";
 import type { InsightT } from "./api";
 
 const P = (importance: InsightT["importance"], kind: InsightT["kind"], id = 1): InsightT =>
@@ -136,5 +136,17 @@ describe("documents", () => {
     const base = { body_text: "x", transcript_original: null, transcript_lang: null, transcript_en: null, screen_text: null, caption: null };
     expect(sourceTabs({ ...base, kind: "document" })[0].label).toBe("Full text");
     expect(sourceTabs({ ...base, kind: "web" })[0].label).toBe("Article");
+  });
+});
+
+describe("momentUrl", () => {
+  it("links YouTube to the moment", () => {
+    expect(momentUrl("https://www.youtube.com/watch?v=abc", 105.7)).toBe("https://www.youtube.com/watch?v=abc&t=105s");
+    expect(momentUrl("https://youtu.be/abc?t=3", 60)).toBe("https://youtu.be/abc?t=60s");
+  });
+  it("gives nothing for other hosts or bad urls", () => {
+    expect(momentUrl("https://zeroadbudget.fm/41", 60)).toBeNull();
+    expect(momentUrl("not a url", 60)).toBeNull();
+    expect(momentUrl(null, 60)).toBeNull();
   });
 });

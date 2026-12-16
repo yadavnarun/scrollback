@@ -5,7 +5,7 @@ import { ChevronDown, Sparkles } from "lucide-react";
 import { SectionLabel } from "../../components/kit";
 import { chipVariants } from "../../components/kit";
 import { cn } from "../../lib/utils";
-import { TimeChip } from "./KeyPoints";
+import { TimeChip, TimeLabel } from "./KeyPoints";
 
 export type Craft = {
   how_its_made: string; pacing: string; difficulty: string; style_tags: string[]; cuts_per_min?: number;
@@ -20,7 +20,7 @@ const CONF: Record<string, { label: string; cls: string }> = {
 };
 
 /** "How it's made": the editing / VFX craft of a video, with how to recreate each technique. */
-export function HowMade({ craft, onSeek }: { craft: Craft; onSeek?: (t: number) => void }) {
+export function HowMade({ craft, onSeek, sourceUrl }: { craft: Craft; onSeek?: (t: number) => void; sourceUrl?: string | null }) {
   const [full, setFull] = useState(false);
   const long = craft.how_its_made.length > 320;
   const techniques = [...craft.techniques].sort((a, b) => (ORDER[a.confidence] ?? 3) - (ORDER[b.confidence] ?? 3));
@@ -75,7 +75,8 @@ export function HowMade({ craft, onSeek }: { craft: Craft; onSeek?: (t: number) 
                     <div className="pb-4">
                       {t.evidence && (
                         <p className="text-sm leading-[21px] text-muted-foreground">
-                          {t.start_s >= 0 && onSeek && <TimeChip t={t.start_s} onSeek={onSeek} className="mr-2 align-[1px]" />}
+                          {t.start_s >= 0 && (onSeek ? <TimeChip t={t.start_s} onSeek={onSeek} className="mr-2 align-[1px]" />
+                            : <TimeLabel t={t.start_s} sourceUrl={sourceUrl} className="mr-2 align-[1px]" />)}
                           {t.evidence}
                         </p>
                       )}

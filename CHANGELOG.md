@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.5.0](https://github.com/yadavnarun/scrollback/compare/v0.4.0...v0.5.0) (2026-12-16)
+
+
+### Features
+
+* **ios:** a ready-made Shortcut instead of building one by hand ([328bd24](https://github.com/yadavnarun/scrollback/commit/328bd242734d87678215888590c4755f400662e1))
+* **recall:** a daily streak, and answers that survive a closing page ([50d00a4](https://github.com/yadavnarun/scrollback/commit/50d00a4d9c9a90346441d72e1e15f4c000ff0fdb))
+* **recall:** download your Recall cards for Anki ([47bf893](https://github.com/yadavnarun/scrollback/commit/47bf893170a3cc2e4651bcb685b54b8ea9bf89ad)), closes [#5](https://github.com/yadavnarun/scrollback/issues/5)
+* **search:** int8 search models by default (1.1 GB instead of 4.5 GB); installs keep theirs ([ab2c4d7](https://github.com/yadavnarun/scrollback/commit/ab2c4d733a1733c59f93ad4c498e49c53dd752bc))
+* **setup:** download the browser extension in one click, then paste an address and a key ([6d64ce9](https://github.com/yadavnarun/scrollback/commit/6d64ce957bab12d18a994fcdf6cbfa56395573c3))
+
+
+### Bug Fixes
+
+* **ios:** plainer Shortcut questions; say it asks twice the first time ([9049535](https://github.com/yadavnarun/scrollback/commit/9049535fcab9f79e896eed3704e493d56a7960bf))
+
+
+### Documentation
+
+* **readme:** the iPhone Shortcut is one tap now ([77108bc](https://github.com/yadavnarun/scrollback/commit/77108bcf98963c09ee339662ad1a88c89b87d84a))
+
 ## [0.4.0](https://github.com/yadavnarun/scrollback/compare/v0.3.0...v0.4.0) (2026-12-16)
 
 

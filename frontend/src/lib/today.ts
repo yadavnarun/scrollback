@@ -4,7 +4,7 @@ import { req, type PracticeT, type ReelCard } from "./api";
 export type CardWithInsight = ReelCard & { core_insight: string | null };
 export type PastCard = CardWithInsight & { on_this_day: boolean; unopened?: boolean };
 export type TodayData = {
-  recall: { due: number; next_due_at: string | null; total: number };
+  recall: { due: number; next_due_at: string | null; total: number; streak?: { days: number; today: boolean } };
   just_understood: CardWithInsight[];
   connection: { a: ReelCard; b: ReelCard; reason: string; created_at: string | null } | null;
   past: PastCard[];

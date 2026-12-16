@@ -109,6 +109,8 @@ def gather_inputs(session: Session, now: datetime | None = None, user_id: int | 
     accepted = dropped = 0
     for e in events:
         d = e.data or {}
+        if d.get("sample"):  # the sample library's made-up Recall history says nothing about you
+            continue
         if e.reel_id:
             if e.kind == "item_dwell":
                 secs = min(float(d.get("seconds") or 0), 600)

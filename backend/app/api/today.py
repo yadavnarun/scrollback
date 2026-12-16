@@ -14,7 +14,7 @@ from app.auth import current_user, require_auth
 from app.config import get_settings
 from app.db import get_session
 from app.models import Digest, Event, Insight, Reel, ReelLink, ReviewCard, User
-from app.review import _local_midnight, daily_limit, due_today
+from app.review import _local_midnight, daily_limit, due_today, streak
 from app.vaults import Scope, personal_vault_id, resolve_scope, visible
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
@@ -46,7 +46,7 @@ def _recall(session: Session, user_id: int) -> dict:
         .where(*mine, ReviewCard.due_at > end_of_day, Reel.status == "ready", Insight.question.is_not(None),
                visible(resolve_scope(session, user_id))))
     total = session.scalar(select(func.count()).select_from(ReviewCard).where(*mine)) or 0
-    return {"due": due, "next_due_at": nxt.isoformat() if nxt else None, "total": total}
+    return {"due": due, "next_due_at": nxt.isoformat() if nxt else None, "total": total, "streak": streak(session, user_id)}
 
 
 def _just_understood(session: Session, sc: Scope) -> list[dict]:

@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "motion/react";
-import { AlertCircle, Check, ChevronLeft, ChevronRight, Play, Sparkles } from "lucide-react";
+import { AlertCircle, Check, ChevronLeft, ChevronRight, Flame, Play, Sparkles } from "lucide-react";
 import { BottomBar, ErrorState, IconButton, Kbd, Thumb, toast, useBack } from "../components/kit";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import {
-  fmtInterval, GRADE_LABEL, GRADES, GradeQueue, inWords, keepCompounds, nextIntervalFor, recallApi, type DueCard, type Grade, type RecallToday,
+  fmtInterval, GRADE_LABEL, GRADES, GradeQueue, inWords, keepCompounds, nextIntervalFor, pendingGrades, recallApi, streakAfter, streakLabel, type DueCard, type Grade, type RecallToday,
 } from "../lib/recall";
 import { cn } from "../lib/utils";
 import { buzz, fmtTime } from "../lib/ux";
@@ -58,6 +58,8 @@ export default function Recall() {
     retryBusy.current = true; setRetrying(true);
     const res = await Promise.allSettled(list.map((u) => recallApi.grade(u.card.id, u.grade)));
     const saved = new Set(list.filter((_, n) => res[n].status === "fulfilled"));
+    const ids = new Set([...saved].map((u) => u.card.id));
+    pendingGrades.list().filter((p) => ids.has(p.id)).forEach((p) => pendingGrades.remove(p));
     setUnsaved((cur) => cur.filter((u) => !saved.has(u)));
     retryBusy.current = false; setRetrying(false);
     const left = list.length - saved.size;
@@ -73,7 +75,8 @@ export default function Recall() {
     setUnsaved((cur) => [...cur.filter((u) => u.card.id !== c.id), { card: c, grade: g }]);
     toast("Couldn't save that grade", { id: "recall-fail", action: { label: "Retry", onClick: () => retry.current() } });
   };
-  const queue = useMemo(() => new GradeQueue<DueCard>((c, g) => recallApi.grade(c.id, g), (c, g) => fail.current(c, g)), []);
+  const queue = useMemo(() => new GradeQueue<DueCard>((c, g, at) => recallApi.grade(c.id, g, at), (c, g) => fail.current(c, g), 4000, undefined,
+    { add: (c, grade, at) => pendingGrades.add({ id: c.id, grade, at }), remove: (c, at) => pendingGrades.remove({ id: c.id, at }) }), []);
   useEffect(() => {
     const on = () => retry.current();
     addEventListener("online", on);
@@ -283,6 +286,15 @@ function LoadingCard() {
   );
 }
 
+/** Days in a row with Recall done, on the finish screen. */
+function StreakChip({ label, className }: { label: string; className?: string }) {
+  return (
+    <span className={cn("inline-flex h-8 items-center gap-1.5 rounded-full bg-marker/35 px-3 text-[13.5px] font-semibold text-marker-ink", className)}>
+      <Flame className="size-[15px]" strokeWidth={2.25} />{label}
+    </span>
+  );
+}
+
 function Finish({ graded, data, unsaved, retrying, onRetry, onDone }: {
   graded: Done[]; data: RecallToday | null; unsaved: Unsaved[]; retrying: boolean; onRetry: () => void; onDone: () => void;
 }) {
@@ -304,6 +316,7 @@ function Finish({ graded, data, unsaved, retrying, onRetry, onDone }: {
     initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.42, ease: EASE, delay: 0.08 + n * 0.05 },
   });
   const notSaved = new Set(unsaved.map((u) => u.card.id));
+  const streak = streakLabel(streakAfter(data?.streak, graded.length - unsaved.length));
 
   const doneBtn = (
     <BottomBar className="mt-auto bg-gradient-to-b from-transparent to-background to-25% pt-8 pb-[max(16px,env(safe-area-inset-bottom))]">
@@ -322,6 +335,7 @@ function Finish({ graded, data, unsaved, retrying, onRetry, onDone }: {
               : "New saves add their key points here. Star any point on a save to add it."}
           </p>
           {next && <p className="mt-3 text-meta font-semibold text-muted-foreground">{next}</p>}
+          {before > 0 && streak && <StreakChip label={streak} className="mt-4" />}
         </motion.div>
         {doneBtn}
       </div>
@@ -351,6 +365,7 @@ function Finish({ graded, data, unsaved, retrying, onRetry, onDone }: {
         <h1 className="font-display text-display font-bold text-balance">{heading}</h1>
       </motion.div>
       <motion.div {...rise(2)} className="mt-4 flex flex-wrap gap-2">
+        {streak && <StreakChip label={streak} />}
         {tally.map((g) => (
           <span key={g} className="inline-flex h-8 items-center gap-2 rounded-full bg-muted px-3 text-[13.5px] font-semibold text-foreground/80">
             <i className={cn("size-2 rounded-[3px]", GRADE_DOT[g])} /><span className="tabular">{counts[g]}</span> {GRADE_LABEL[g].toLowerCase()}

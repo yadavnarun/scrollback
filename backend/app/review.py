@@ -161,3 +161,23 @@ def due_today(session: Session, user_id: int, limit: int | None = None) -> list[
         .where(ReviewCard.user_id == user_id, ReviewCard.suspended.is_(False), ReviewCard.due_at <= end_of_day,
                Reel.status == "ready", Insight.question.is_not(None), visible(scope))
         .order_by(ReviewCard.due_at, ReviewCard.id).limit(limit)))
+
+
+def streak(session: Session, user_id: int, now: datetime | None = None) -> dict:
+    """Days in a row with at least one Recall answer, in the owner's timezone (from the recall_grade events). A streak
+    is still alive until a whole day passes without one: `days` counts up to today if you've done Recall today
+    (`today` true), else up to yesterday."""
+    from app.models import Event
+
+    midnight = _local_midnight() if now is None else now.replace(hour=0, minute=0, second=0, microsecond=0)
+    tz = midnight.tzinfo
+    since = midnight - timedelta(days=400)
+    stamps = session.scalars(select(Event.created_at).where(Event.user_id == user_id, Event.kind == "recall_grade",
+                                                             Event.created_at >= since)).all()
+    days = {(s if s.tzinfo else s.replace(tzinfo=timezone.utc)).astimezone(tz).date() for s in stamps}
+    today = midnight.date()
+    done_today = today in days
+    day, n = (today if done_today else today - timedelta(days=1)), 0
+    while day in days:
+        n, day = n + 1, day - timedelta(days=1)
+    return {"days": n, "today": done_today}

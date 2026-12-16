@@ -11,7 +11,7 @@ from app.db import get_session
 from app.models import Event, Insight, Reel, ReviewCard, User
 from app.vaults import resolve_scope, visible
 from app.learning import record  # self-learning signals
-from app.review import _local_midnight, due_today, ensure_card, preview, schedule
+from app.review import _local_midnight, due_today, ensure_card, preview, schedule, streak
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
 REGRADE_GUARD = timedelta(seconds=60)  # a card graded again this soon is a double tap / retry, not a new review
@@ -49,11 +49,14 @@ def today(limit: int | None = None, user: User = Depends(current_user), session:
         # tomorrow waits for tomorrow's batch: never report a time in the past (or later today).
         next_due = max(next_due, midnight + timedelta(days=1))
     return {"cards": [_card_out(c) for c in cards], "reviewed_today": reviewed, "daily_limit": limit,
-            "next_due_at": next_due.isoformat() if next_due else None}
+            "next_due_at": next_due.isoformat() if next_due else None, "streak": streak(session, user.id)}
 
 
 class Grade(BaseModel):
     grade: Literal["forgot", "fuzzy", "good"]
+    # when it was answered on the device: a grade re-sent later (the app keeps unsent ones and retries on the next
+    # visit) that the card has already moved past is a duplicate, not a second review
+    at: datetime | None = None
 
 
 @router.post("/review/{card_id}")
@@ -62,6 +65,8 @@ def grade(card_id: int, body: Grade, user: User = Depends(current_user), session
     if card is None or card.user_id != user.id:
         raise HTTPException(status_code=404, detail="Card not found")
     last = card.last_reviewed_at
+    if last is not None and body.at is not None and _aware(last) >= _aware(body.at) - timedelta(seconds=5):
+        return {"id": card.id, "due_at": card.due_at.isoformat(), "interval_days": card.interval_days, "duplicate": True}
     if last is not None and datetime.now(timezone.utc) - _aware(last) < REGRADE_GUARD:
         prev = session.scalar(select(Event).where(Event.kind == "recall_grade", Event.insight_id == card.insight_id,
                                                   Event.user_id == user.id)

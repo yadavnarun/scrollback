@@ -8,15 +8,59 @@ export const GRADE_LABEL: Record<Grade, string> = { forgot: "Forgot", fuzzy: "Fu
 export type DueCard = RecallCard & {
   interval_days?: number; ease?: number; next_intervals?: Record<Grade, number>; at_s?: number | null; insight_kind?: string; has_video?: boolean; url?: string | null;
 };
-export type RecallToday = { cards: DueCard[]; reviewed_today?: number; daily_limit?: number; next_due_at?: string | null };
+/** Days in a row with a Recall answer; alive until a whole day is missed (`today`: done today already). */
+export type Streak = { days: number; today: boolean };
+export type RecallToday = { cards: DueCard[]; reviewed_today?: number; daily_limit?: number; next_due_at?: string | null; streak?: Streak };
+
+/** The streak once this session's answers count: today joins it if you answered anything. */
+export function streakAfter(s: Streak | undefined, answeredNow: number): number {
+  if (!s) return answeredNow ? 1 : 0;
+  return s.today || !answeredNow ? s.days : s.days + 1;
+}
+
+/** Words for a streak of `days` (counting today). */
+export function streakLabel(days: number): string | null {
+  return days >= 2 ? `${days}-day streak` : days === 1 ? "Day 1 of a streak" : null;
+}
 
 export const recallApi = {
   today: (limit = 5) => req<RecallToday>(`/api/review/today?limit=${limit}`),
-  grade: (cardId: number, grade: Grade) =>
+  /** `at`: when it was answered; the server treats a re-sent grade the card has moved past as a duplicate. */
+  grade: (cardId: number, grade: Grade, at?: string) =>
     req<{ id: number; due_at: string; interval_days: number }>(`/api/review/${cardId}`, {
-      method: "POST", body: JSON.stringify({ grade }), keepalive: true,
+      method: "POST", body: JSON.stringify(at ? { grade, at } : { grade }), keepalive: true,
     }),
 };
+
+/* ---------- grades not yet confirmed: kept on the device until the server has them ---------- */
+
+export type PendingGrade = { id: number; grade: Grade; at: string };
+const PENDING_KEY = "scrollback.recall-pending";
+
+function readPending(): PendingGrade[] {
+  try { return JSON.parse(localStorage.getItem(PENDING_KEY) || "[]"); } catch { return []; }
+}
+function writePending(list: PendingGrade[]) {
+  try { list.length ? localStorage.setItem(PENDING_KEY, JSON.stringify(list)) : localStorage.removeItem(PENDING_KEY); }
+  catch { /* private mode / full: the unload flush is all we have */ }
+}
+
+/** A leaving page can't be trusted to finish sending (iOS especially), so every answer is written down here first. */
+export const pendingGrades = {
+  list: readPending,
+  add(p: PendingGrade) { writePending([...readPending().filter((x) => !(x.id === p.id && x.at === p.at)), p]); },
+  remove(p: Pick<PendingGrade, "id" | "at">) { writePending(readPending().filter((x) => !(x.id === p.id && x.at === p.at))); },
+};
+
+/** Send answers a previous visit didn't confirm (the server ignores any it already has). Returns how many landed. */
+export async function replayPendingGrades(send: (id: number, g: Grade, at: string) => Promise<unknown> = recallApi.grade): Promise<number> {
+  let sent = 0;
+  for (const p of readPending()) {
+    try { await send(p.id, p.grade, p.at); pendingGrades.remove(p); sent++; }
+    catch (e) { if ((e as { status?: number })?.status === 404) pendingGrades.remove(p); /* else: next time */ }
+  }
+  return sent;
+}
 
 /* ---------- intervals ---------- */
 
@@ -102,17 +146,21 @@ const realTimers: Timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => 
  * A new grade (or flush) sends the held one first; undo() hands it back unsent.
  */
 export class GradeQueue<T> {
-  private held: { item: T; grade: Grade; timer: unknown } | null = null;
+  private held: { item: T; grade: Grade; at: string; timer: unknown } | null = null;
   constructor(
-    private send: (item: T, grade: Grade) => Promise<unknown>,
+    private send: (item: T, grade: Grade, at: string) => Promise<unknown>,
     private onFail: (item: T, grade: Grade, err: unknown) => void,
     private delay = 4000,
     private timers: Timers = realTimers,
+    /** told about each answer as it's made / undone / confirmed (see pendingGrades) */
+    private journal?: { add(item: T, grade: Grade, at: string): void; remove(item: T, at: string): void },
   ) {}
 
   push(item: T, grade: Grade) {
     this.flush();
-    this.held = { item, grade, timer: this.timers.set(() => this.flush(), this.delay) };
+    const at = new Date().toISOString();
+    this.journal?.add(item, grade, at);
+    this.held = { item, grade, at, timer: this.timers.set(() => this.flush(), this.delay) };
   }
 
   undo(): { item: T; grade: Grade } | null {
@@ -120,6 +168,7 @@ export class GradeQueue<T> {
     if (!h) return null;
     this.timers.clear(h.timer);
     this.held = null;
+    this.journal?.remove(h.item, h.at);
     return { item: h.item, grade: h.grade };
   }
 
@@ -128,7 +177,7 @@ export class GradeQueue<T> {
     if (!h) return;
     this.timers.clear(h.timer);
     this.held = null;
-    this.send(h.item, h.grade).catch((e) => this.onFail(h.item, h.grade, e));
+    this.send(h.item, h.grade, h.at).then(() => this.journal?.remove(h.item, h.at), (e) => this.onFail(h.item, h.grade, e));
   }
 
   get pending() { return this.held ? { item: this.held.item, grade: this.held.grade } : null; }

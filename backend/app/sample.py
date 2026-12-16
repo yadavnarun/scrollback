@@ -17,11 +17,11 @@ import random
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.models import (Chunk, Collection, Conversation, Creator, Digest, Insight, Message, MetricsSnapshot, Profile, Reel,
-                        ReelCollection, ReelLink, ReviewCard, Topic, TopicSynthesis, VaultItem)
+                        Event, ReelCollection, ReelLink, ReviewCard, Topic, TopicSynthesis, VaultItem)
 from app.pipeline.index import index_step
 from app.sample_content import COLLECTED, CONVERSATIONS, DIGEST, ITEMS, LINKS, PHOTOS, PROFILE, SYNTHESES, TOPICS
 
@@ -180,7 +180,7 @@ def _fill(s: Session, embedder, data_dir: Path, user_id: int, vault_id: int, *, 
         s.flush()
         index_step(s, r, embedder or _NoVectors())
         by_title[title] = r
-    _review_history(reviewed)
+    _review_history(s, reviewed)
     for a, b, reason in LINKS:
         s.add(ReelLink(reel_id=by_title[a].id, other_id=by_title[b].id, reason=reason, score=0.9, kind="same_idea"))
     cols = {c.name: c for c in s.scalars(select(Collection).where(Collection.user_id == user_id))}
@@ -215,10 +215,11 @@ def _fill(s: Session, embedder, data_dir: Path, user_id: int, vault_id: int, *, 
     return by_title
 
 
-def _review_history(cards: list[tuple[ReviewCard, datetime]]) -> None:
+def _review_history(s: Session, cards: list[tuple[ReviewCard, datetime]]) -> None:
     """Make Recall look lived-in: replay a daily Recall habit over the cards of the older saves, one session each
     morning up to yesterday (never today, so today's limit is untouched), with the real FSRS scheduler and daily limit.
-    What's left due is today's batch, with the cards of the items saved in the last hours."""
+    What's left due is today's batch, with the cards of the items saved in the last hours. Each answer is logged like a
+    real one (a recall_grade event, marked sample), so the Recall streak shows; removing the sample removes them."""
     from app.review import _local_midnight, daily_limit, schedule
 
     if not cards:
@@ -229,10 +230,15 @@ def _review_history(cards: list[tuple[ReviewCard, datetime]]) -> None:
     first = min(saved for _, saved in cards)
     for back in range((midnight - first).days + 1, 0, -1):
         session = midnight - timedelta(days=back) + timedelta(hours=8, minutes=rnd.randint(0, 50))
-        due = sorted((c for c, saved in cards if saved <= session and c.due_at <= session), key=lambda c: c.due_at)
-        for card in due[:limit]:
+        saved_by = sorted((c for c, saved in cards if saved <= session), key=lambda c: c.due_at)
+        due = [c for c in saved_by if c.due_at <= session]
+        # A morning with nothing due is a "Practise" morning: one card early, like the button on Today does.
+        for card in (due[:limit] or saved_by[:1]):
             grade = rnd.choices(("good", "fuzzy", "forgot"), weights=(78, 15, 7))[0]
-            schedule(card, grade, now=session + timedelta(seconds=rnd.randint(10, 300)), fuzz=False)
+            at = session + timedelta(seconds=rnd.randint(10, 300))
+            schedule(card, grade, now=at, fuzz=False)
+            s.add(Event(user_id=card.user_id, kind="recall_grade", reel_id=card.insight.reel_id,
+                        insight_id=card.insight.id, data={"grade": grade, "sample": True}, created_at=at))
 
 
 def seed_demo_database(s: Session, embedder, data_dir: Path) -> int:
@@ -299,6 +305,7 @@ def remove_sample_library(s: Session, user_id: int) -> list[int]:
     topics = {t.id for r in reels for t in r.topics}
     for r in reels:
         delete_reel(s, r)
+    s.execute(delete(Event).where(Event.user_id == user_id, Event.data.contains({"sample": True})))
     probe = [{"sample": True}]
     for conv in s.scalars(select(Conversation).where(Conversation.user_id == user_id, Conversation.id.in_(
             select(Message.conversation_id).where(Message.citations.contains(probe))))):

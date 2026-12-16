@@ -205,3 +205,21 @@ def test_recall_has_a_lived_in_history(authed, db_session, monkeypatch, owner_id
     assert any(c["reps"] for c in today["cards"])  # an older card comes back, not only brand-new ones
     assert authed.get("/api/today").json()["recall"]["next_due_at"]
     assert authed.post(f"/api/review/{today['cards'][0]['id']}", json={"grade": "good"}).status_code == 200
+
+
+def test_sample_recall_history_shows_a_streak_and_leaves_with_the_sample(authed, db_session, monkeypatch, owner_id):
+    from app.models import Event
+
+    _embed_inline(monkeypatch, loaded=True)
+    authed.post("/api/sample")
+    s = authed.get("/api/review/today").json()["streak"]
+    assert s["days"] >= 3 and s["today"] is False  # mornings up to yesterday: alive, not yet done today
+    assert authed.get("/api/today").json()["recall"]["streak"] == s
+    card = authed.get("/api/review/today").json()["cards"][0]
+    authed.post(f"/api/review/{card['id']}", json={"grade": "good"})
+    assert authed.get("/api/review/today").json()["streak"] == {"days": s["days"] + 1, "today": True}
+
+    authed.delete("/api/sample")
+    left = db_session.scalars(select(Event).where(Event.user_id == owner_id, Event.kind == "recall_grade")).all()
+    assert left and not any((e.data or {}).get("sample") for e in left)  # your own answer today stays
+    assert authed.get("/api/review/today").json()["streak"] == {"days": 1, "today": True}

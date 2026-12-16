@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertCircle, ArrowLeft, ArrowRight, Check, ChevronRight, ClipboardPaste, ImagePlus, Share2, Smartphone } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, ChevronRight, ClipboardPaste, Flame, ImagePlus, Share2, Smartphone } from "lucide-react";
 import { ItemRow, List, Logo, Mark, SampleTag, SectionLabel, Thumb, TopicTag, at } from "../../components/kit";
 import { Button, buttonVariants } from "../../components/ui/button";
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from "../../components/ui/carousel";
@@ -39,6 +39,11 @@ export function RecallCard({ recall }: { recall: TodayData["recall"] }) {
             </span>
             about {mins} min
           </span>
+          {(recall.streak?.days ?? 0) >= 2 && !recall.streak?.today && (
+            <span className="mt-1 flex items-center gap-1 text-meta font-semibold text-marker-ink">
+              <Flame className="size-3.5 flex-none" strokeWidth={2.25} />Keep your {recall.streak!.days}-day streak
+            </span>
+          )}
         </span>
         <span className={cn(buttonVariants(), "pointer-events-none px-5 group-active:scale-[0.97]")}>Start</span>
       </Link>
@@ -50,6 +55,11 @@ export function RecallCard({ recall }: { recall: TodayData["recall"] }) {
       <span className="min-w-0 flex-1">
         <span className="block font-semibold">All caught up</span>
         <span className="block text-meta text-muted-foreground">{nextDueLabel(recall.next_due_at)}</span>
+        {recall.streak?.today && recall.streak.days >= 2 && (
+          <span className="mt-0.5 flex items-center gap-1 text-meta font-semibold text-marker-ink">
+            <Flame className="size-3.5 flex-none" strokeWidth={2.25} />{recall.streak.days}-day streak
+          </span>
+        )}
       </span>
       {recall.total > 0 && <span className="inline-flex items-center text-sm font-semibold text-muted-foreground">Practise<ChevronRight className="size-4" /></span>}
     </Link>

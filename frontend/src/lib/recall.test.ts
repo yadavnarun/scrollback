@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { dragIntent, fmtInterval, GradeQueue, inWords, keepCompounds, nextInterval, releaseVelocity, swipeGrade } from "./recall";
+import { dragIntent, fmtInterval, GradeQueue, inWords, keepCompounds, nextInterval, releaseVelocity, swipeGrade, streakAfter, streakLabel, pendingGrades, replayPendingGrades } from "./recall";
 
 describe("nextInterval mirrors the backend scheduler", () => {
   it("new cards", () => {
@@ -110,5 +110,68 @@ describe("keepCompounds", () => {
   });
   it("leaves dashes and spaced hyphens alone", () => {
     expect(keepCompounds("a - b — c -d")).toBe("a - b — c -d");
+  });
+});
+
+describe("streak", () => {
+  it("counts today once something is answered", () => {
+    expect(streakAfter({ days: 4, today: false }, 3)).toBe(5);
+    expect(streakAfter({ days: 5, today: true }, 3)).toBe(5);
+    expect(streakAfter({ days: 4, today: false }, 0)).toBe(4);
+    expect(streakAfter(undefined, 2)).toBe(1);
+  });
+  it("words it", () => {
+    expect(streakLabel(0)).toBeNull();
+    expect(streakLabel(1)).toBe("Day 1 of a streak");
+    expect(streakLabel(12)).toBe("12-day streak");
+  });
+});
+
+describe("answers are written down until the server has them", () => {
+  const store = () => {
+    const m = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => m.set(k, v), removeItem: (k: string) => m.delete(k) });
+    return m;
+  };
+  const journal = { add: (id: number, grade: "good" | "fuzzy" | "forgot", at: string) => pendingGrades.add({ id, grade, at }),
+    remove: (id: number, at: string) => pendingGrades.remove({ id, at }) };
+
+  it("keeps an answer through the undo window and clears it once sent", async () => {
+    store(); vi.useFakeTimers();
+    const q = new GradeQueue<number>(async () => {}, () => {}, 4000, undefined, journal);
+    q.push(7, "good");
+    expect(pendingGrades.list().map((p) => [p.id, p.grade])).toEqual([[7, "good"]]);  // a closed page still has it
+    vi.advanceTimersByTime(4000);
+    await Promise.resolve(); await Promise.resolve();
+    expect(pendingGrades.list()).toEqual([]);
+    vi.useRealTimers(); vi.unstubAllGlobals();
+  });
+
+  it("forgets an undone answer and keeps a failed one", async () => {
+    store(); vi.useFakeTimers();
+    const q = new GradeQueue<number>(async () => { throw new Error("offline"); }, () => {}, 4000, undefined, journal);
+    q.push(1, "fuzzy"); q.undo();
+    expect(pendingGrades.list()).toEqual([]);
+    q.push(2, "forgot"); q.flush();
+    await Promise.resolve(); await Promise.resolve();
+    expect(pendingGrades.list().map((p) => p.id)).toEqual([2]);
+    vi.useRealTimers(); vi.unstubAllGlobals();
+  });
+
+  it("replays leftovers, keeping ones that still fail and dropping cards that are gone", async () => {
+    store();
+    pendingGrades.add({ id: 1, grade: "good", at: "2026-12-17T08:00:00Z" });
+    pendingGrades.add({ id: 2, grade: "good", at: "2026-12-17T08:00:05Z" });
+    pendingGrades.add({ id: 3, grade: "fuzzy", at: "2026-12-17T08:00:09Z" });
+    const seen: [number, string][] = [];
+    const n = await replayPendingGrades(async (id, _g, at) => {
+      seen.push([id, at]);
+      if (id === 2) throw Object.assign(new Error("gone"), { status: 404 });
+      if (id === 3) throw new Error("offline");
+    });
+    expect(n).toBe(1);
+    expect(seen.map(([id]) => id)).toEqual([1, 2, 3]);
+    expect(pendingGrades.list().map((p) => p.id)).toEqual([3]);
+    vi.unstubAllGlobals();
   });
 });

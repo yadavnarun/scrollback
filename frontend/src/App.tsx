@@ -19,6 +19,7 @@ import ReelPage from "./pages/Reel";
 import Search from "./pages/Search";
 import { OutboxProvider } from "./state/outbox";
 import { FirstRunGate } from "./pages/onboarding/FirstRunGate";
+import { replayPendingGrades } from "./lib/recall";
 
 const Creator = lazy(() => import("./pages/Creator"));
 const NodePage = lazy(() => import("./pages/Node"));
@@ -77,6 +78,12 @@ export default function App() {
   const me = useMe(!publicPage);
   const vaults = me.data?.vaults;
   useEffect(() => { if (vaults) { const s = reconcileScope(getScope(), vaults); if (s !== getScope()) setScope(s); } }, [vaults]);
+
+  // Recall answers a previous visit couldn't confirm (the page closed mid-send): send them now, once signed in.
+  const signedIn = !!me.data;
+  useEffect(() => {
+    if (signedIn) replayPendingGrades().then((n) => { if (n) qc.invalidateQueries(); }).catch(() => {});
+  }, [signedIn, qc]);
 
   // Phones: <html data-kb> while the on-screen keyboard is up (the tab bar steps aside only then).
   useEffect(() => watchKeyboard(), []);

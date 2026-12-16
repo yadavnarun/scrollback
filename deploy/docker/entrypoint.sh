@@ -50,7 +50,7 @@ case "$cmd" in
   api)
     load_secrets
     exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --proxy-headers \
-      --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-*}" ;;
+      --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-127.0.0.1,172.16.0.0/12}" ;;
   worker)
     # Nothing is processing yet in this container, so any job still marked running was cut off by the last stop:
     # requeue it now (as deploy/run.sh does). Scale with REEL_WORKERS, not `docker compose up --scale worker=N`:

@@ -26,7 +26,10 @@ IMG_EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "im
 
 
 def default_http() -> httpx.Client:
-    return httpx.Client(follow_redirects=True, timeout=httpx.Timeout(30, connect=10), headers={"User-Agent": UA})
+    """The client for saved links: refuses private/local addresses on every hop (app.net)."""
+    from app.net import guarded_client
+
+    return guarded_client(follow_redirects=True, timeout=httpx.Timeout(30, connect=10), headers={"User-Agent": UA})
 
 
 def _ts(value) -> datetime | None:
@@ -127,6 +130,13 @@ def render_page(url: str, timeout_s: int = 30) -> tuple[str, str]:
             browser = p.chromium.launch(headless=True)
             try:
                 page = browser.new_page(user_agent=UA)
+                from urllib.parse import urlsplit
+
+                from app.net import is_public_host, private_urls_allowed
+
+                if not private_urls_allowed():  # the page's own requests and redirects too (app.net)
+                    page.route("**/*", lambda route: route.continue_()
+                               if is_public_host(urlsplit(route.request.url).hostname or "") else route.abort())
                 page.goto(url, wait_until="domcontentloaded", timeout=timeout_s * 1000)
                 try:
                     page.wait_for_load_state("networkidle", timeout=min(15, timeout_s) * 1000)

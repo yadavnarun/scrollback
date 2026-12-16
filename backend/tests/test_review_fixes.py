@@ -160,6 +160,22 @@ def test_default_token_refused(monkeypatch):
         get_settings.cache_clear()
 
 
+def test_create_app_refuses_default_session_secret(monkeypatch):
+    """The default secret is public, so a cookie signed with it could be forged into an owner session."""
+    from app.config import get_settings
+    from app.main import create_app
+
+    for value in ("change-me-too", ""):
+        monkeypatch.setenv("SESSION_SECRET", value)
+        get_settings.cache_clear()
+        try:
+            with pytest.raises(RuntimeError, match="SESSION_SECRET"):
+                create_app()
+        finally:
+            monkeypatch.setenv("SESSION_SECRET", "test-secret")
+            get_settings.cache_clear()
+
+
 # --- download size cap ---
 def test_web_fetch_rejects_huge_download_before_reading(tmp_path):
     from app.pipeline.fetch import DownloadFailed

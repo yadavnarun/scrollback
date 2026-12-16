@@ -50,6 +50,10 @@ def warm_up_models() -> threading.Thread:
 def create_app() -> FastAPI:
     if get_settings().app_token in ("", "change-me"):
         raise RuntimeError("Set APP_TOKEN in backend/.env (deploy/run.sh creates one) — refusing to start with the default.")
+    if get_settings().session_secret in ("", "change-me-too"):
+        # Session cookies are signed with it: the public default would let anyone forge a sign-in.
+        raise RuntimeError("Set SESSION_SECRET in backend/.env to a long random string (deploy/run.sh creates one) — "
+                           "refusing to start with the default.")
     app = FastAPI(title="Scrollback")
     for module in (auth, reels, topics, settings, media, search, ask, review, browse, tidy, digests, practice, push, creators, export, collections):
         app.include_router(module.router)

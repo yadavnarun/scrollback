@@ -76,6 +76,10 @@ def classify_ytdlp_error(message: str) -> DownloadFailed:
 
 def unreachable(e: Exception, what: str = "That website") -> DownloadFailed:
     """A connection error (DNS, refused, TLS) in plain words; the OS error text goes to `detail`."""
+    from app.net import PRIVATE_URL_MESSAGE, PrivateAddress
+
+    if isinstance(e, PrivateAddress):
+        return DownloadFailed(PRIVATE_URL_MESSAGE, detail=str(e.request.url))
     low = str(e).lower()
     if any(h in low for h in ("nodename nor servname", "name or service not known", "getaddrinfo",
                               "temporary failure in name resolution", "no address associated")):

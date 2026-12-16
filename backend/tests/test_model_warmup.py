@@ -125,6 +125,14 @@ def test_a_failed_download_is_retried_then_reported(tmp_path):
     assert "network unreachable" in final["models"][0]["error"]
 
 
+def test_a_model_already_on_disk_is_not_loaded_again(tmp_path):
+    """EasyOCR and Demucs have no download-only call: after the first run their files are there, so no reload."""
+    spec = fake("easyocr", tmp_path, 100)
+    spec.skip_if_present = True
+    spec.prepare()
+    assert mw.warm_up([spec], tmp_path, refine=None)["state"] == "ready" and len(spec.calls) == 1
+
+
 def test_a_stale_download_reads_as_paused(tmp_path):
     assert mw.read_status(tmp_path) is None
     mw.write_status(tmp_path / mw.STATUS_FILE, {"state": "downloading", "total_bytes": 10, "done_bytes": 4,

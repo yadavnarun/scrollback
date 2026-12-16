@@ -26,7 +26,7 @@ import threading
 import time
 from collections import deque
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
@@ -62,7 +62,9 @@ class ModelSpec:
     state: str = "waiting"                # waiting | downloading | ready | failed
     done: int = 0
     error: str | None = None
-    base: int = field(default=0, repr=False)
+    # Libraries with no download-only call (EasyOCR, Demucs) load the model to fetch it: when its files are already
+    # on disk, the warm-up skips that load (the pipeline still downloads anything missing, under `model_lock`).
+    skip_if_present: bool = False
 
 
 # ---------------------------------------------------------------------------------------------------- where files go
@@ -211,7 +213,7 @@ def plan(settings=None) -> list[ModelSpec]:
                 easyocr.Reader(langs, gpu=False, verbose=False)
         others = len([lang for lang in langs if lang != "en"]) or 1
         specs.append(ModelSpec("easyocr", "On-screen text", EASYOCR_DETECTOR + others * EASYOCR_PER_LANGUAGE,
-                               [easyocr_dir()], easyocr_load))
+                               [easyocr_dir()], easyocr_load, skip_if_present=True))
 
     tr = steps.step("transcribe")
     if tr.enabled:
@@ -229,7 +231,7 @@ def plan(settings=None) -> list[ModelSpec]:
             specs.append(ModelSpec("demucs", "Music removal", DEMUCS_SIZE,
                                    [hf_repo_dir(hf_hub_cache(), "adefossez/HTDemucs"),
                                     torch_hub_checkpoints() / DEMUCS_TORCH_FILE],
-                                   demucs_load, repo="adefossez/HTDemucs"))
+                                   demucs_load, repo="adefossez/HTDemucs", skip_if_present=True))
         if engine in ("mlx-whisper", "faster-whisper"):
             if spec := _whisper_spec(engine, getattr(tr, "model", "large-v3-turbo")):
                 specs.append(spec)
@@ -358,8 +360,10 @@ def read_status(data_dir: Path | str, now: float | None = None) -> dict | None:
 
 def _prepare(progress: Progress, m: ModelSpec) -> None:
     with progress.lock:
+        if m.skip_if_present and disk_bytes(m.paths) >= m.size * 0.9:
+            m.state = "ready"
+            return
         m.state, m.error = "downloading", None
-        m.base = disk_bytes(m.paths)
     progress.write()
     t0 = time.monotonic()
     try:

@@ -16,6 +16,7 @@ describe("model download copy", () => {
     expect(modelCopy(status({ state: "ready" }))).toBeNull();
     expect(modelCopy(null)).toBeNull();
     expect(modelsPending(undefined)).toBe(false);
+    expect(modelsPending(status({ done_bytes: 6.0e9 }))).toBe(false); // a restart re-checking what's on disk
   });
 
   it("is honest when the download stopped", () => {

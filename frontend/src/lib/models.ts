@@ -27,9 +27,10 @@ export function etaText(s: number | null | undefined): string | null {
   return m ? `~${h} h ${m} min left` : `~${h} h left`;
 }
 
-/** Still getting ready: anything but done (or no status from an older worker). */
+/** Still getting ready: not done, and something left to download. A worker restart re-checks models that are all on
+ *  disk already: that isn't news, so it stays quiet. No status (an older worker) is quiet too. */
 export function modelsPending(m: ModelStatus | null | undefined): m is ModelStatus {
-  return !!m && m.state !== "ready" && m.total_bytes > 0;
+  return !!m && m.state !== "ready" && m.total_bytes > 0 && m.done_bytes < m.total_bytes;
 }
 
 /** Percent done, 0–100. */

@@ -186,6 +186,20 @@ class SearchConfig(Section):
     rerank_keyword_floor: float = Field(-3.0, description="…and at least this when the query also matched saves by keyword.")
 
 
+SEARCHER_ENTRY_POINTS = "scrollback.searchers"
+
+
+def searcher_names() -> list[str]:
+    """What `research.engine` accepts: the built-ins (ddgs, searxng) and installed searcher plugins."""
+    from importlib.metadata import entry_points
+
+    return ["ddgs", "searxng"] + sorted({ep.name for ep in entry_points(group=SEARCHER_ENTRY_POINTS)} - {"ddgs", "searxng"})
+
+
+def _searcher_enum(schema: dict) -> None:
+    schema["enum"] = searcher_names()
+
+
 class ResearchConfig(Section):
     mode: Literal["auto", "manual", "off"] = Field(
         "auto", description="Deeper: look up what a save mentions (papers, people, tools, ideas…) on the web and write a "
@@ -195,8 +209,18 @@ class ResearchConfig(Section):
     sources_per_node: int = Field(3, ge=1, le=6, description="Web pages read for each thing researched.")
     daily_limit: int = Field(40, ge=0, le=1000, description="Most saves researched automatically per day (Go deeper is never limited). 0 = no automatic research.")
     refresh_days: int = Field(90, ge=1, le=3650, description="A thing researched for an earlier save is reused for this many days before it is looked up again.")
-    engine: Literal["ddgs", "searxng"] = Field("ddgs", description="Web search: ddgs (no key; rotates across public engines) or your own SearXNG.")
+    engine: str = Field("ddgs", json_schema_extra=_searcher_enum,
+                        description="Web search: ddgs (no key; rotates across public engines), searxng (your own SearXNG), "
+                                    "or an installed searcher plugin (scrollback.searchers entry point).")
     searxng_url: str | None = Field(None, description="Your SearXNG address, e.g. http://localhost:8888 (engine: searxng; JSON output must be enabled).")
+
+    @field_validator("engine")
+    @classmethod
+    def _known_engine(cls, v: str) -> str:
+        names = searcher_names()
+        if v not in names:
+            raise ValueError(f"unknown engine {v!r} (known: {', '.join(names)})")
+        return v
 
 
 class ExportConfig(Section):
@@ -374,6 +398,7 @@ class Settings(BaseSettings):
     reddit_client_id: str | None = None
     reddit_client_secret: str | None = None
     openalex_api_key: str | None = None  # optional, for Deeper's paper lookups (free key; without it a shared budget)
+    allow_private_urls: bool = False  # saved links may reach private/local addresses (app.net); off = refused
     github_token: str | None = None  # optional: raises GitHub's API limit for saved repos/issues (60 → 5000 an hour)
     timezone: str = local_timezone()
     embed_model: str = "intfloat/multilingual-e5-large"

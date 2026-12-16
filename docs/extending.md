@@ -1,9 +1,17 @@
 # Extending Scrollback
 
-Scrollback has four plugin points, all standard Python
+Scrollback's plugin points are all standard Python
 [entry points](https://packaging.python.org/en/latest/specifications/entry-points/), so an extension is just a
-package you install into the backend's environment (`cd backend && uv pip install <package>`), then restart the
-app and worker.
+package you add to the backend's environment, then restart the app and worker:
+
+```bash
+cd backend && uv add <package>        # or a local checkout: uv add ../path/to/plugin
+deploy/scrollback restart
+```
+
+Use `uv add` rather than `uv pip install`: `deploy/run.sh` runs `uv sync` on every start, which removes anything
+that isn't in `pyproject.toml`. In Docker, build a small image with your plugins on top of Scrollback's
+([self-hosting.md](self-hosting.md#plugins)).
 
 | Entry-point group | Adds | Guide |
 |---|---|---|

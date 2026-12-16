@@ -65,18 +65,18 @@ research:
   sources_per_node: 3 # web pages read for each thing
   daily_limit: 40     # most saves researched automatically per day (Go deeper is never limited)
   refresh_days: 90    # how long a node is reused before it is looked up again
-  engine: ddgs        # ddgs (no key) or searxng
+  engine: ddgs        # ddgs (no key), searxng, or a searcher plugin's name
   searxng_url: null   # your SearXNG, with JSON output enabled
 ```
 
 - **Research earlier saves** (in the same section, owner only) queues the 25 newest saves that were never researched.
   Tap it again for more.
-- Optional: `OPENALEX_API_KEY` in `backend/.env` gives paper lookups their own free daily budget.
+- Optional: `OPENALEX_API_KEY` in `backend/.env` (`.env` in Docker) gives paper lookups their own free daily budget.
 
 **Privacy.** Research sends short search queries about your saves to the search engine (by default the public
-engines that [ddgs](https://github.com/deedy5/ddgs) rotates through) and to OpenAlex and Wikipedia. For queries that
-never leave your network, run [SearXNG](https://github.com/searxng/searxng) yourself and set `engine: searxng`, or set
-`mode: off`.
+engines that [ddgs](https://github.com/deedy5/ddgs) rotates through) and to OpenAlex and Wikipedia, then fetches the
+pages it finds. To send web searches through your own [SearXNG](https://github.com/searxng/searxng) instead, set
+`engine: searxng` (OpenAlex and Wikipedia are still asked). To send nothing, set `mode: off`.
 
 **Cost.** Each researched save uses one call to the fast model and one call to the pipeline model per node. With the
 defaults that is up to 6 calls per save.
@@ -85,6 +85,8 @@ defaults that is up to 6 calls per save.
 
 - **Your own search backend:** register a class in the `scrollback.searchers` entry-point group with
   `search(query, n) -> list[Hit]`, then set `research.engine` to its name (see [extending.md](extending.md)).
+  `ddgs` and `searxng` are the built-ins; a name no installed plugin provides is rejected when the config is
+  loaded.
 - **Different notes:** override `research_plan.j2` or `research_node.j2` in your prompts folder.
 
 ## API

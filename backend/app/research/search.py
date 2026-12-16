@@ -14,10 +14,10 @@ from typing import Protocol
 
 import httpx
 
-from app.config import get_settings
+from app.config import SEARCHER_ENTRY_POINTS, get_settings
 
 log = logging.getLogger("reel.research")
-ENTRY_POINT_GROUP = "scrollback.searchers"
+ENTRY_POINT_GROUP = SEARCHER_ENTRY_POINTS
 HONEST_UA = "Scrollback/0.1 (+https://github.com/yadavnarun/scrollback; researching a saved item for its owner)"
 
 
@@ -76,6 +76,8 @@ def plugin_searchers() -> dict:
 
 
 def configured_searcher() -> Searcher:
+    """The searcher named by `research.engine`: a plugin of that name wins over a built-in. A name nothing provides
+    (e.g. a plugin uninstalled, or one that failed to load) raises ValueError saying so."""
     cfg = get_settings().research
     if cfg.engine in plugin_searchers():
         return plugin_searchers()[cfg.engine]
@@ -83,7 +85,13 @@ def configured_searcher() -> Searcher:
         if not cfg.searxng_url:
             raise ValueError("research.engine is searxng but research.searxng_url isn't set")
         return SearxngSearcher(cfg.searxng_url)
-    return DdgsSearcher()
+    if cfg.engine == "ddgs":
+        return DdgsSearcher()
+    if cfg.engine in {ep.name for ep in entry_points(group=ENTRY_POINT_GROUP)}:
+        raise ValueError(f"research.engine {cfg.engine!r}: the searcher plugin failed to load (the log has the error)")
+    known = ", ".join(["ddgs", "searxng", *sorted(plugin_searchers())])
+    raise ValueError(f"research.engine {cfg.engine!r} isn't a known searcher (known: {known}); install the plugin "
+                     f"that provides it in the {ENTRY_POINT_GROUP!r} entry-point group, or pick one of those")
 
 
 def wikipedia_search(query: str, n: int = 1, lang: str = "en", http: httpx.Client | None = None) -> list[Hit]:

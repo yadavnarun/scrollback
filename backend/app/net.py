@@ -24,7 +24,12 @@ class PrivateAddress(httpx.RequestError):
 
 
 def private_urls_allowed() -> bool:
-    return os.environ.get("ALLOW_PRIVATE_URLS", "").strip().lower() in ("1", "true", "yes", "on")
+    """ALLOW_PRIVATE_URLS, from the environment or backend/.env (via Settings)."""
+    if os.environ.get("ALLOW_PRIVATE_URLS", "").strip():
+        return os.environ["ALLOW_PRIVATE_URLS"].strip().lower() in ("1", "true", "yes", "on")
+    from app.config import get_settings
+
+    return bool(get_settings().allow_private_urls)
 
 
 def _is_public(ip: str) -> bool:

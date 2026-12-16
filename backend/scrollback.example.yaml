@@ -130,7 +130,7 @@ research:
   sources_per_node: 3        # web pages read for each thing
   daily_limit: 40            # most saves researched automatically per day (0 = none; Go deeper is never limited)
   refresh_days: 90           # reuse a thing researched for an earlier save for this long
-  engine: ddgs               # ddgs (no key; rotates across public engines) or searxng (your own instance)
+  engine: ddgs               # ddgs (no key; rotates across public engines), searxng (your own instance) or a searcher plugin
   searxng_url: null          # e.g. http://localhost:8888 (engine: searxng; enable JSON output there)
 
 # Your library as Obsidian notes, kept in sync (docs/graph.md). Notes you edit there are left alone.

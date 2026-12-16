@@ -42,7 +42,7 @@ succeeded. Read the error in `deploy/scrollback logs`. The fix is usually a code
 Check which revision the database is at:
 
 ```bash
-cd backend && uv run alembic current     # e.g. "0020 (head)"
+cd backend && uv run alembic current     # e.g. "0023 (head)"; "(head)" means it's up to date
 ```
 
 ## Rolling back

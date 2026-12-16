@@ -24,13 +24,32 @@ web page, PDF or other document (Word, PowerPoint, Excel, EPUB, OpenDocument, te
 GitLab / Codeberg repo, arXiv paper, Wikipedia article, public Google Doc, screenshot or screen recording**) and a pipeline on your own machine watches it, listens to it, reads it and
 files it. Then Scrollback helps you *use* what you saved instead of hoarding it.
 
+<p align="center">
+  <img src="docs/screenshots/demo.gif" width="320" alt="A 20-second tour on a phone: Today, a saved reel's key points and how it was made, a Recall card, and an Ask answer citing two saves">
+</p>
+
 <sub>All screenshots use a fictional demo library (`backend/scripts/seed_demo.py`): made-up creators, generated artwork.</sub>
+
+> [!IMPORTANT]
+> **What you'll need**
+> - **A machine that stays on:** an Apple Silicon Mac (native setup, fastest), or any Linux / Windows (WSL 2) / Mac
+>   box with Docker. Plan for 16 GB of RAM for the native Mac setup (8 GB with one worker) or 8 GB free for Docker
+>   (in Docker Desktop, raise its memory limit to 10 GB+), and about 25 GB of disk (the ~6 GB image or the Mac's
+>   dependencies, ~6 GB of models, your library).
+> - **An AI:** in Docker, an API key (OpenAI, Anthropic, Gemini…) or a local Ollama. On a Mac you can also use your
+>   Claude, ChatGPT or Google plan through its CLI. See [Bring your own AI](#bring-your-own-ai) for how many calls a
+>   save makes.
+> - **For Instagram reels:** a `cookies.txt` from a *spare* Instagram account, since Instagram usually blocks
+>   anonymous downloads ([how](#instagram-downloads-cookies)). YouTube, web pages, documents and most other sources
+>   need nothing extra.
+> - **To share from your phone:** an HTTPS address for your server, e.g. a domain on Cloudflare
+>   ([how](#get-it-on-your-phone-cloudflare-tunnel)). Without it you can still use the browser extension and the web app.
 
 ## What it does
 
 | | |
 |---|---|
-| **Understands every save** | A summary, 3–6 grounded key points with timestamps, topics, tags and the people and tools mentioned, in English, Hindi or Hinglish. |
+| **Understands every save** | A summary, up to 8 grounded key points (12 for long saves) with timestamps, topics, tags and the people and tools mentioned, in English, Hindi or Hinglish. |
 | **Explains how a video was made** | Shot cuts, camera motion and audio beats feed a craft pass that names the techniques (speed ramps, J-cuts, whip pans…) and how to recreate each one. |
 | **Goes deeper than the save** | Every save is a seed: the papers, people, tools, ideas and claims it mentions are looked up on the web (OpenAlex, Wikipedia, web search) and written up as cited notes that check what the save said ("checks out", "more to it", "sources disagree"). Notes are shared between saves and can be expanded again and again. [More](docs/research.md) |
 | **Checks its own work** | A second model verifies each key point against the source and drops what it can't support. |
@@ -66,15 +85,24 @@ files it. Then Scrollback helps you *use* what you saved instead of hoarding it.
 
 ## Bring your own AI
 
-Scrollback doesn't ship a model; it uses the one you already pay for. Pick it with `AI_PROVIDER` in `backend/.env`:
+Scrollback doesn't ship a model; it uses the one you already pay for. Pick it with `AI_PROVIDER` (`backend/.env` on a
+Mac, `.env` in Docker):
 
-| Provider | How it authenticates | Notes |
-|---|---|---|
-| `claude-cli` (default) | Your Claude plan, via the official [Claude Code](https://claude.com/claude-code) CLI | Structured output, images, streaming |
-| `codex-cli` | Your ChatGPT plan, via the [Codex](https://developers.openai.com/codex) CLI | Structured output, images |
-| `antigravity-cli` | Your Google AI plan, via the Antigravity CLI | Structured output |
-| `gemini-cli` · `copilot-cli` | Gemini API key / GitHub Copilot plan | JSON validated after the fact |
-| `api` | Any API key through [LiteLLM](https://github.com/BerriAI/litellm): OpenAI, Anthropic, Gemini, Azure, GitHub Models, Ollama… | Model per task with `AI_MODEL_PIPELINE` / `_ASK` / `_FAST` |
+| Provider | How it authenticates | Works in | Notes |
+|---|---|---|---|
+| `claude-cli` (Mac default) | Your Claude plan, via the official [Claude Code](https://claude.com/claude-code) CLI | Mac setup only | Structured output, images, streaming |
+| `codex-cli` | Your ChatGPT plan, via the [Codex](https://developers.openai.com/codex) CLI | Mac setup only | Structured output, images |
+| `antigravity-cli` | Your Google AI plan, via the Antigravity CLI | Mac setup only | Structured output |
+| `gemini-cli` · `copilot-cli` | Gemini API key / GitHub Copilot plan | Mac setup only | JSON validated after the fact |
+| `api` (Docker default) | Any API key through [LiteLLM](https://github.com/BerriAI/litellm): OpenAI, Anthropic, Gemini, Azure, GitHub Models, Ollama… | Docker and Mac | Model per task with `AI_MODEL_PIPELINE` / `_ASK` / `_FAST` |
+
+The provider CLIs aren't in the Docker image, so **in Docker you need an API key or Ollama**; a Claude, ChatGPT or
+Google plan works only with the native Mac setup.
+
+**How many calls?** A typical save makes about 4–5 calls (notes, a check, related saves, and for videos how it was
+made), and automatic [Deeper research](docs/research.md) adds up to 6 more, so **budget about 10 calls per save**. On
+a plan with usage limits, set `research.mode: manual` (Settings › Pipeline › Deeper) to research only when you tap
+**Go deeper**, which brings it back to about 5.
 
 Providers and content sources are plugins (Python entry points), so you can add your own; see
 [docs/providers.md](docs/providers.md) and [docs/extending.md](docs/extending.md).
@@ -126,6 +154,10 @@ flowchart LR
 
 ## Try it with demo data
 
+You need Docker, [uv](https://docs.astral.sh/uv/) and Node 20+. The first run installs the backend (several GB) and
+the seed script downloads the ~2 GB search model to embed the demo saves (the ~2 GB reranker follows on the first
+search). On Linux, run `(cd backend && uv sync --extra cpu)` first to get the CPU-only PyTorch build.
+
 ```bash
 docker compose -f docker-compose.dev.yml up -d db                 # Postgres + pgvector on :5433
 docker compose -f docker-compose.dev.yml exec db createdb -U reel reel_demo
@@ -136,7 +168,8 @@ uv run alembic upgrade head && uv run python scripts/seed_demo.py
 APP_TOKEN=demo SESSION_SECRET=demo COOKIE_SECURE=false uv run uvicorn app.main:app --port 47699
 ```
 
-Open http://localhost:47699 and sign in with `demo`.
+Open http://localhost:47699 and sign in with `demo`. `APP_TOKEN=demo` and `SESSION_SECRET=demo` are for this local
+demo only; a real install needs long random values for both.
 
 ## Self-host with Docker
 
@@ -148,6 +181,9 @@ cp .env.example .env            # set AI_MODEL and its API key (or Ollama), and 
 docker compose up -d && docker compose exec api scrollback token    # prints your access code
 ```
 
+If the pull says *unauthorized* or *not found*, Compose builds the image locally instead (10–30 minutes the first
+time). The first save downloads about 6 GB of models, so it can take 10–20 minutes; later saves start right away.
+
 Open http://localhost:47613 and sign in with that code. Postgres, migrations, the workers and daily backups are part of
 the stack; the CUDA image, HTTPS (Cloudflare Tunnel or Caddy), volumes, upgrades and resource needs are in
 [docs/self-hosting.md](docs/self-hosting.md). In Docker the AI runs through the `api` provider (API keys or Ollama),
@@ -156,15 +192,25 @@ since the provider CLIs aren't in the image.
 ## Setup on a Mac (once)
 
 The native setup uses the Apple GPU for Whisper and the vision models, and works with every AI provider including the
-CLIs. Requirements: Apple Silicon Mac, Docker Desktop, [uv](https://docs.astral.sh/uv/), Node 20+, ffmpeg,
-and one AI provider (the default is Claude Code signed in, so `claude` works in your terminal; see [Bring your own AI](#bring-your-own-ai)).
+CLIs. Requirements:
+
+- An Apple Silicon Mac with 16 GB of RAM. `run.sh` starts two pipeline workers by default (each peaks at about 5 GB,
+  plus about 2 GB for the API); on an 8 GB Mac put `REEL_WORKERS=1` in `backend/.env`.
+- Docker Desktop, [uv](https://docs.astral.sh/uv/), Node 20+ and ffmpeg.
+- Deno (`brew install deno`): yt-dlp needs it for YouTube downloads.
+- cloudflared (`brew install cloudflared`), if you want to reach it from your phone
+  ([below](#get-it-on-your-phone-cloudflare-tunnel)).
+- One AI provider (the default is Claude Code signed in, so `claude` works in your terminal; see
+  [Bring your own AI](#bring-your-own-ai)).
 
 ```bash
 ./deploy/run.sh            # first run creates backend/.env and prints your access code
 ```
 
 Open http://localhost:47613 and sign in with the access code (it's also in `backend/.env` as `APP_TOKEN`).
-The first processed item downloads the models (Whisper, OCR, embeddings), roughly 2 GB, so it takes a few minutes.
+`run.sh` creates `backend/.env` with a random `APP_TOKEN` and `SESSION_SECRET`; the app refuses to start without
+both, so set them yourself if you write `.env` by hand. The first processed item downloads the models (Whisper,
+Demucs, OCR, embeddings and reranker), about 6 GB, so it can take 10–20 minutes.
 
 ### Install it on your phone and browser
 
@@ -173,7 +219,10 @@ The first processed item downloads the models (Whisper, OCR, embeddings), roughl
 - **iPhone / iPad:** Share → **Add to Home Screen**, plus a small Apple Shortcut so Scrollback appears in the share sheet:
   [docs/ios-shortcut.md](docs/ios-shortcut.md).
 - **Desktop:** the browser extension in [`extension/`](extension/README.md) (Chrome, Edge, Firefox): toolbar button,
-  right-click "Save to Scrollback", and ⌥⇧S.
+  right-click "Save to Scrollback", and ⌥⇧S. It isn't in the browser stores yet: build it
+  (`cd extension && npm install && npm run build`, or `npm run build:firefox`) and load `extension/.output/chrome-mv3`
+  as an unpacked extension, or download the zip from the latest release
+  ([steps](extension/README.md#install-from-source)).
 - The app walks you through all of this on first sign-in (`/welcome`). What works where: [docs/browser-support.md](docs/browser-support.md).
 
 ### Run it as a background service
@@ -223,12 +272,12 @@ When a reel fails with "Instagram blocked the download", upload fresh cookies an
 Reddit blocks anonymous API reads, so Reddit posts need a free app key:
 
 1. Go to https://www.reddit.com/prefs/apps → **create another app…** → choose **script**, use any name, and set the redirect URI to `http://localhost`.
-2. Put the ID (under the app name) and secret in `backend/.env`:
+2. Put the ID (under the app name) and secret in `backend/.env` on a Mac, or `.env` in Docker:
    ```
    REDDIT_CLIENT_ID=...
    REDDIT_CLIENT_SECRET=...
    ```
-3. Restart `./deploy/run.sh`.
+3. Restart: `deploy/scrollback restart` on a Mac, `docker compose up -d` in Docker.
 
 ## Configure
 
@@ -238,8 +287,9 @@ Two files in `backend/`:
   options, per kind of save), Recall, the weekly digest, search thresholds, accepted kinds of saves, and your own
   prompt templates. Start from `cp scrollback.example.yaml scrollback.yaml` (every option, documented), or change it
   in the app under **Settings › Pipeline & AI**. Changes apply without a restart (to new saves; Reprocess for old ones).
-- **`.env`** — secrets and machine settings: `APP_TOKEN`, `SESSION_SECRET`, `DATABASE_URL`, API keys, Reddit keys.
-  Anything set here (or in the environment) wins over the YAML.
+- **`.env`** — secrets and machine settings: `APP_TOKEN`, `SESSION_SECRET` (both required), `DATABASE_URL`, API
+  keys, Reddit keys. Anything set here (or in the environment) wins over the YAML. Changes here need a restart
+  (`deploy/scrollback restart`, or `docker compose up -d` in Docker).
 
 ```yaml
 # backend/scrollback.yaml
@@ -263,30 +313,38 @@ providers, sources, pipeline steps): [docs/extending.md](docs/extending.md).
 
 ## Notes and limits
 
-- Every saved item makes a few calls to your AI provider (`AI_PROVIDER`, see [docs/providers.md](docs/providers.md)): one to write its notes, a quick check of them with the fast model, one to link it to related saves, and for videos one on how it was made. The notes are re-written (one more call) only when the check finds them misleading. Each Ask question makes two calls (plan the search, then answer), and topic summaries and the weekly digest one each. With a CLI provider these count against that plan's limits (Claude, ChatGPT, Google); with `api` they are billed per token by that service.
+- Every saved item makes about 4–5 calls to your AI provider (`AI_PROVIDER`, see [docs/providers.md](docs/providers.md)): one to write its notes, a quick check of them with the fast model, one to link it to related saves, and for videos one on how it was made. The notes are re-written (one more call) only when the check finds them misleading. Automatic Deeper research adds up to 6 more per save (one fast call to plan, one per researched thing, at most 5), so budget about 10; `research.mode: manual` researches only when you tap Go deeper. Each Ask question makes two calls (plan the search, then answer), and topic summaries and the weekly digest one each. With a CLI provider these count against that plan's limits (Claude, ChatGPT, Google); with `api` they are billed per token by that service.
 - X posts are read through the public fxtwitter API, because X itself requires a login. That service sees which post IDs you save.
+- Deeper research is on by default (`research.mode: auto`): it sends short search queries about each save to public search engines (through [ddgs](https://github.com/deedy5/ddgs)), OpenAlex and Wikipedia, and reads the pages it finds. `research.mode: off` stops it; `research.engine: searxng` keeps web searches on your own SearXNG (OpenAlex and Wikipedia are still asked). See [docs/research.md](docs/research.md).
+- Saved links that point to private or local addresses (`127.0.0.1`, `192.168.x.x`, other containers) are refused, so nobody who can save a link can make the server fetch your internal network. Set `ALLOW_PRIVATE_URLS=true` in `.env` to save pages from your LAN.
 - Pages behind a login or paywall can't be read; they fail with a clear message. Pages that build their text with JavaScript need `pipeline.steps.fetch.render_js: auto` and the optional Playwright extra (`cd backend && uv sync --extra render && uv run playwright install chromium`); otherwise they fail with a message saying so.
-- A long document (over `pipeline.steps.understand.direct_chars`, 60,000 characters by default) costs up to `max_chunks` + 1 calls (8 + 1 by default) to write its notes; the whole text is indexed for search and Ask either way. Old binary Office files (.doc, .xls, .ppt) aren't supported: save them as .docx/.xlsx/.pptx or PDF. GitHub allows 60 unauthenticated API calls an hour; set `GITHUB_TOKEN` in `backend/.env` for more.
-- Changed a prompt or model? **Settings → Reprocess all** re-runs understanding on everything.
+- A long document (over `pipeline.steps.understand.direct_chars`, 60,000 characters by default) costs up to `max_chunks` + 1 calls (8 + 1 by default) to write its notes; the whole text is indexed for search and Ask either way. Old binary Office files (.doc, .xls, .ppt) aren't supported: save them as .docx/.xlsx/.pptx or PDF. GitHub allows 60 unauthenticated API calls an hour; set `GITHUB_TOKEN` in `backend/.env` (`.env` in Docker) for more.
+- Changed a prompt or model? **Settings › Advanced › Re-run understanding** re-runs it on everything.
 
-## Backups
+## Backups (Mac setup)
 
 The database (notes, insights, Recall history, topics) is backed up daily to `data/backups/reel-YYYY-MM-DD.sql.gz`,
 keeping 14 days. Media files live in `data/reels/`. Include the whole `data/` folder in Time Machine.
 
-To restore a backup into a fresh database:
+To restore a backup, stop Scrollback and replace the database with it:
 
 ```bash
+deploy/scrollback stop
 docker compose -f deploy/docker-compose.yml up -d db
-gunzip -c data/backups/reel-2026-12-02.sql.gz | docker compose -f deploy/docker-compose.yml exec -T db psql -U reel reel
+docker compose -f deploy/docker-compose.yml exec -T db dropdb -U reel --force reel
+docker compose -f deploy/docker-compose.yml exec -T db createdb -U reel reel
+gunzip -c data/backups/reel-2026-12-02.sql.gz | docker compose -f deploy/docker-compose.yml exec -T db psql -q -U reel reel
+deploy/scrollback start
 ```
+
+With Docker, see [docs/self-hosting.md](docs/self-hosting.md#backups).
 
 ## Development
 
 ```bash
-docker compose -f docker-compose.dev.yml up -d db      # test database on :5433
-cd backend && uv run pytest -q                         # add -m "not slow" to skip real-model tests
-cd frontend && npm test && npm run dev                 # dev server proxies /api to :47613
+docker compose -f docker-compose.dev.yml up -d db       # test database on :5433
+(cd backend && uv run pytest -q -m "not slow")          # drop -m "not slow" to run the real-model tests too
+(cd frontend && npm test && npm run dev)                # dev server proxies /api to :47613
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide: tests, Conventional Commits and releases, and how

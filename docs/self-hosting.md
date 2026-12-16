@@ -23,11 +23,15 @@ docker compose up -d && docker compose exec api scrollback token
 ```
 
 Open http://localhost:47613 and sign in with the access code the last command printed. The first save downloads the
-models (Whisper, Demucs, OCR, embeddings: about 3 GB) into the `models` volume, so it takes a few minutes; later
-saves start right away.
+models (Whisper, Demucs, OCR, embeddings and reranker: about 6 GB) into the `models` volume, so it can take 10–20
+minutes; later saves start right away.
 
-`docker compose up -d` pulls the published image. To build it from your checkout instead: `docker compose build`
+`docker compose up -d` pulls the published image. If the pull says *unauthorized* or *not found*, Compose builds the
+image locally instead (10–30 minutes the first time). To build it from your checkout on purpose: `docker compose build`
 (add `SCROLLBACK_TARGET=cuda` to `.env` for the GPU image).
+
+After editing `.env`, run `docker compose up -d` again: it recreates the containers that use it.
+`docker compose restart` keeps the old values.
 
 ## What runs
 
@@ -49,7 +53,7 @@ writable, then drops to `app` (set `PUID` / `PGID` in `.env` to match the owner 
 |---|---|---|
 | RAM | 8 GB (1 worker) | 12 GB, + ~5 GB per extra worker |
 | CPU | 4 cores | 8+ cores |
-| Disk | ~6 GB image + 3 GB models | + your library (videos are kept as small 480p copies) |
+| Disk | ~6 GB image + ~6 GB models | + your library (videos are kept as small 480p copies) |
 | GPU (optional) | NVIDIA, 6 GB VRAM, driver ≥ 560 | 8 GB+ VRAM |
 
 Each worker process loads its own models (Whisper large-v3-turbo, Demucs, TransNetV2, OCR, the embedding model), so
@@ -57,10 +61,13 @@ RAM, not CPU, usually limits `REEL_WORKERS`: measured, one worker peaks at about
 holds about 2 GB (search embedder and reranker; up to ~3.5 GB while loading). If a worker is killed for lack of
 memory it restarts and picks the save up again, but it will keep failing on a machine that's too small.
 
+**Docker Desktop (Mac, Windows)** gives its VM only part of your RAM by default. Raise Settings › Resources › Memory
+to 10 GB or more (the API needs about 2–3.5 GB and one worker peaks at about 5 GB), plus 5 GB per extra worker.
+
 Measured on 12 CPU cores (arm64, Docker), with models already downloaded: transcribing a 20-second clip with 19 s of
 speech takes about 18 s with the defaults (Demucs + large-v3-turbo, beam 5), and about 8 s with
 `separate_vocals: false` and `beam_size: 1`; shot detection and OCR (`visual`) take 20–50 s. The first save also
-downloads ~3 GB of models. A GPU or the native Mac setup is several times faster. To trade some accuracy for speed
+downloads about 6 GB of models. A GPU or the native Mac setup is several times faster. To trade some accuracy for speed
 on a small machine:
 
 ```yaml
@@ -142,6 +149,30 @@ services:
 Sign in once on the host (`claude`), set `AI_PROVIDER=claude-cli`, and keep in mind the mounted folder holds a live
 credential. The same pattern works for `codex` (`~/.codex`).
 
+## Plugins
+
+Plugins (AI providers, sources, steps, transcription engines, searchers; see [extending.md](extending.md)) have to
+be installed into the image's Python environment. Build a small image on top, the same way as for a CLI:
+
+```dockerfile
+# Dockerfile.plugins
+FROM ghcr.io/yadavnarun/scrollback:latest
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+RUN uv pip install --python /opt/venv/bin/python scrollback-provider-echo   # your plugin packages
+```
+```yaml
+# docker-compose.override.yml
+services:
+  migrate: &plugins
+    build: {context: ., dockerfile: Dockerfile.plugins}
+    image: scrollback-plugins
+  api: *plugins
+  worker: *plugins
+```
+
+Then `docker compose up -d --build`. Rebuild after each upgrade (`docker compose build --pull && docker compose up
+-d`), since the base image changes. To combine this with a CLI, put both into one Dockerfile.
+
 ## Speech to text and GPUs
 
 `pipeline.steps.transcribe.engine` picks the engine; the default `auto` means MLX Whisper on an Apple Silicon Mac and
@@ -165,8 +196,9 @@ and cuDNN 9 (what CTranslate2 needs) and PyTorch built for CUDA 12.6.
 
 ## HTTPS for your phone
 
-Android only offers "Share to Scrollback" for an installed app served over HTTPS, and iOS needs HTTPS for the
-Shortcut. Two easy ways:
+Android only offers "Share to Scrollback" for an installed app served over HTTPS. The iOS Shortcut
+([ios-shortcut.md](ios-shortcut.md)) also works over plain http on your own network, but use HTTPS to reach the server
+from anywhere else, since the token travels in a header. Two easy ways:
 
 **Cloudflare Tunnel** (no open ports, works behind NAT). In the Cloudflare dashboard: Zero Trust › Networks › Tunnels
 › Create a tunnel (Cloudflared), copy its token, and add a public hostname (e.g. `recall.example.com`) with the
@@ -205,9 +237,11 @@ Set `COOKIE_SECURE=true` once it's served over HTTPS. Tailscale (`tailscale serv
 use Scrollback from your own devices. The address is public with a tunnel or Caddy, but every page and API call needs
 your access code.
 
-The API trusts `X-Forwarded-*` headers from any address (`FORWARDED_ALLOW_IPS=*`), which is right behind a proxy in
-the same Compose project. If you publish the API port directly to the internet (`APP_BIND=0.0.0.0`, no proxy), set
-`FORWARDED_ALLOW_IPS` to your proxy's address, or leave the proxy out and keep it on your LAN.
+The API trusts `X-Forwarded-*` headers (the client's real address, used to rate-limit failed sign-ins) only from
+`127.0.0.1` and Docker's private networks (`FORWARDED_ALLOW_IPS=127.0.0.1,172.16.0.0/12`), which covers the tunnel
+and a Caddy container in the same Compose project. If your proxy runs somewhere else, set `FORWARDED_ALLOW_IPS` in
+`.env` to its address. Never set it to `*` while the API port is reachable without the proxy, or clients can pretend
+to be any address.
 
 ## Backups
 

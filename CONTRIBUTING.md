@@ -5,14 +5,15 @@ React PWA (`frontend/`), and a WXT browser extension (`extension/`). They share 
 
 ## Dev setup
 
-You need an Apple Silicon Mac (the pipeline uses MLX Whisper and the GPU), Docker Desktop,
-[uv](https://docs.astral.sh/uv/), Node 20+ and ffmpeg.
+You need a Mac or Linux machine with Docker, [uv](https://docs.astral.sh/uv/), Node 20+ and ffmpeg. An Apple
+Silicon Mac runs the pipeline on its GPU (MLX Whisper); on Linux it runs on the CPU (or an NVIDIA GPU) with
+faster-whisper.
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d db   # Postgres 17 + pgvector on :5433 (dev and tests)
-cd backend && uv sync
-cd ../frontend && npm ci
-cd ../extension && npm ci
+(cd backend && uv sync)                             # on Linux: uv sync --extra cpu (CPU-only PyTorch)
+(cd frontend && npm ci)
+(cd extension && npm ci)
 ```
 
 To run the app with demo data, follow [Try it with demo data](README.md#try-it-with-demo-data). The frontend dev
@@ -21,9 +22,9 @@ server (`npm run dev`) proxies `/api` to `:47613`.
 ## Tests
 
 ```bash
-cd backend && uv run pytest -q -m "not slow"     # 500+ tests against real Postgres on :5433 (database reel_test)
-cd frontend && npm test && npm run build
-cd extension && npm test && npm run build && npm run build:firefox
+(cd backend && uv run pytest -q -m "not slow")   # 500+ tests against real Postgres on :5433 (database reel_test)
+(cd frontend && npm test && npm run build)
+(cd extension && npm test && npm run build && npm run build:firefox)
 ```
 
 - Tests marked `slow` download models and run real ML. CI skips them; run them before changing the pipeline.
@@ -60,9 +61,10 @@ Scopes are optional; use the area you touched (`ask`, `recall`, `worker`, `exten
 
 On every push to `main`, release-please updates a `chore: release X.Y.Z` pull request. It bumps `version.txt`,
 `backend/pyproject.toml`, `frontend/package.json` and `extension/package.json` (the extension manifest reads its
-version from there), updates the lockfiles and `CHANGELOG.md`. Merging that pull request tags `vX.Y.Z`, publishes the
-GitHub release and attaches the Chrome/Edge and Firefox extension zips (`.github/workflows/release.yml`). Don't edit
-version numbers by hand.
+version from there), updates the lockfiles and `CHANGELOG.md` (created by the first release). Merging that pull
+request tags `vX.Y.Z`, publishes the GitHub release, attaches the Chrome/Edge and Firefox extension zips, and
+publishes the Docker images to `ghcr.io/yadavnarun/scrollback` (`.github/workflows/release.yml`). Don't edit version
+numbers by hand.
 
 ## Database migrations
 

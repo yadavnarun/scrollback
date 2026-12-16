@@ -32,6 +32,14 @@ app shows it read-only ("Set by MAX_KEYFRAMES in backend/.env").
 `COOKIE_SECURE`, `TIMEZONE`, `EMBED_MODEL`, `RERANK_MODEL`, `REDDIT_CLIENT_ID/SECRET` and provider API keys
 (`OPENAI_API_KEY`, …) stay in `backend/.env`. Putting one in the YAML is an error. `GET /api/config` never returns them.
 
+`ALLOW_PRIVATE_URLS` is one of these too: saved links to private or local addresses (`127.0.0.1`, `192.168.x.x`,
+other containers) are refused unless it's `true`, so nobody who can save a link can make the server fetch your
+internal network.
+
+Values in `.env` or the environment are read when the app starts, so they need a restart: `deploy/scrollback restart`
+on a Mac, `docker compose up -d` in Docker (`docker compose restart` keeps the old values). The YAML is re-read
+without one ([below](#changes-apply-without-a-restart)).
+
 ### Older `.env` names still work
 
 | Old variable | Now |
@@ -67,6 +75,8 @@ Neovim autocomplete keys and flag mistakes as you type.
 | `recall` | `daily_limit`, `desired_retention` (FSRS), `reminder_hour` |
 | `digest` | `enabled`, `weekday` (the day each digest week starts) |
 | `search` | `max_distance`, `related_max_distance`, `connect_max_distance`, `rerank_min_score`, `rerank_relative_gap`, `rerank_keyword_floor` |
+| `research` | Deeper: `mode` (`auto` \| `manual` \| `off`; auto), `max_nodes` (5), `sources_per_node` (3), `daily_limit` (40), `refresh_days` (90), `engine` (`ddgs`, `searxng` or a searcher plugin; ddgs), `searxng_url` (null) — see [research.md](research.md) |
+| `export` | `obsidian_dir` (null = off): a folder kept in sync as Obsidian notes — see [graph.md](graph.md#obsidian) |
 | `members` | `invite_expiry_hours` (72), `device_link_minutes` (15), `max_failed_logins` (10 per address per 10 minutes, for sign-in and invite links) — see [design/vaults.md](design/vaults.md) |
 | `sources.<kind>.enabled` | Accept new saves of this kind (a refused share gets a clear message) |
 | `prompts.dir` | Folder with your own prompt templates (below) |
@@ -275,6 +285,14 @@ calls only — reprocess to rewrite existing notes.
 | `profile_system.j2` | your profile | System prompt (no variables). | — |
 | `profile_write.j2` | your profile | Learn the owner's profile. | `evidence` |
 | `profile_condense.j2` | your profile | Condense an edited profile. | `profile` |
+| `research_plan_system.j2` | Deeper | System prompt (no variables). | — |
+| `research_plan.j2` | Deeper | Pick what a save mentions that is worth looking up. | `item`, `max_nodes`, `parent` (`{name, kind}` when expanding a node, else none) |
+| `research_node_system.j2` | Deeper | System prompt (no variables). | — |
+| `research_node.j2` | Deeper | A cited note about one thing, from web sources. | `seed` (`{name, kind, mention}`), `sources` |
+| `themes_system.j2` | themes | System prompt (no variables). | — |
+| `themes.j2` | themes | Name the clusters found in the library. | `clusters` |
+| `tag_merge_system.j2` | tag tidy-up | System prompt (no variables). | — |
+| `tag_merge.j2` | tag tidy-up | Confirm which near-duplicate tags are the same idea. | `groups` |
 | `translate_query_system.j2` | search | System prompt (no variables). | — |
 | `translate_query.j2` | search | Hinglish search query to English. | `query` |
 | `repair_json.j2` | every structured call | Retry after a reply that wasn't valid JSON. | `prompt`, `reply`, `problem` |

@@ -4,16 +4,21 @@ Scrollback sends every AI call (understanding a saved item, craft notes, quality
 query planning, …) through one small interface in `backend/app/ai/`. You choose which AI does the work with
 `ai.provider` in `backend/scrollback.yaml` (or Settings › Pipeline & AI in the app; no restart needed), or the older
 `AI_PROVIDER` in `backend/.env`. The `AI_*` variables below map to the `ai:` section — see
-[configuration.md](configuration.md). API keys always stay in `backend/.env`.
+[configuration.md](configuration.md). API keys always stay in `backend/.env` on a Mac, or `.env` next to
+`docker-compose.yml` in Docker. The examples below say `backend/.env`; in Docker put the same lines in `.env` and run
+`docker compose up -d`.
 
 | `AI_PROVIDER` | What it uses | You pay with |
 |---|---|---|
-| `claude-cli` (default) | Claude Code CLI (`claude`) | Your Claude Pro / Max plan (or Claude Code's own API login) |
+| `claude-cli` (default on a Mac) | Claude Code CLI (`claude`) | Your Claude Pro / Max plan (or Claude Code's own API login) |
 | `codex-cli` | OpenAI Codex CLI (`codex exec`) | Your ChatGPT Plus / Pro / Business plan |
 | `antigravity-cli` | Google Antigravity CLI (`agy`) | Free Google account, or Google AI Pro / Ultra |
 | `gemini-cli` | Gemini CLI (`gemini`) | A Gemini API key, Vertex AI, or Gemini Code Assist (enterprise) |
 | `copilot-cli` | GitHub Copilot CLI (`copilot`) | Your GitHub Copilot plan (premium-request quota) |
 | `api` | Any model via [LiteLLM](https://docs.litellm.ai/docs/providers): OpenAI, Anthropic, Gemini, Azure OpenAI, Azure AI Foundry, GitHub Models, Ollama, … | Per-token API billing (Ollama: free, local) |
+
+The CLI providers aren't in the Docker image, so in Docker the default is `api`; to use a CLI there anyway, see
+[self-hosting.md](self-hosting.md#ai-providers).
 
 The CLI providers run the **unmodified official binary** with **your own login**. Scrollback never sees or stores
 your credentials; it just runs the CLI the way you would in a terminal.
@@ -270,12 +275,16 @@ class MyLLMProvider(BaseProvider):
         return Health(ok=True, detail="ready")
 ```
 
-Install it into Scrollback's environment and select it:
+Add it to Scrollback's environment and select it:
 
 ```bash
-cd backend && uv pip install scrollback-provider-echo   # or: uv add ../path/to/plugin
+cd backend && uv add scrollback-provider-echo   # or: uv add ../path/to/plugin
 echo 'AI_PROVIDER=my-llm' >> .env
 ```
+
+Use `uv add`, not `uv pip install`: `deploy/run.sh` runs `uv sync` on every start, which removes packages that
+aren't in `pyproject.toml`. In Docker, build an image with the plugin
+([self-hosting.md](self-hosting.md#plugins)).
 
 Rules: built-in names (`claude-cli`, `codex-cli`, `antigravity-cli`, `gemini-cli`, `copilot-cli`, `api`) can't be
 taken by a plugin. Raise `app.ai.base.ProviderError(message, kind=...)` with an actionable message

@@ -596,7 +596,7 @@
         },
         "engine": {
           "default": "ddgs",
-          "description": "Web search: ddgs (no key; rotates across public engines) or your own SearXNG.",
+          "description": "Web search: ddgs (no key; rotates across public engines), searxng (your own SearXNG), or an installed searcher plugin (scrollback.searchers entry point).",
           "enum": [
             "ddgs",
             "searxng"

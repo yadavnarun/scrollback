@@ -65,6 +65,24 @@ led to it.
 Settings › Pipeline › Obsidian › **`export.obsidian_dir`**: point it at a folder inside your Obsidian vault, for
 example `~/Obsidian/Vault/Scrollback`. Scrollback keeps that folder in sync: hourly, and on demand with **Sync now**.
 
+**In Docker** the containers can't see your home folder, so bind-mount the vault into `api` and `worker` and point
+`obsidian_dir` at the path inside them:
+
+```yaml
+# docker-compose.override.yml
+services:
+  api: {volumes: ["~/Obsidian/Vault:/vault"]}
+  worker: {volumes: ["~/Obsidian/Vault:/vault"]}
+```
+```yaml
+# config/scrollback.yaml
+export:
+  obsidian_dir: /vault/Scrollback
+```
+
+On Linux, also set `PUID` / `PGID` in `.env` to your own (`id -u` / `id -g`) so the containers can write there and
+the notes stay yours. Then `docker compose up -d`.
+
 ```
 Scrollback/
   Scrollback.md     start here: themes, topics, counts

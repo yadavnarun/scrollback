@@ -66,8 +66,9 @@ revoke just this one later without touching anything else.
   `text`; the server extracts the link.
 - **Screenshots/photos** aren't handled by this recipe. Use the **+** button in the app (Choose a screenshot) for those.
   (A second shortcut could POST the image as `multipart/form-data` (field `file`) to `/api/reels/upload`; not covered
-  here. The file type is read from the file itself, so any content type is fine; anything that isn't an image or video
-  gets `415`.)
+  here. The file type is read from the file itself, so any content type is fine. Images, videos, documents (PDF,
+  Word, PowerPoint, Excel, EPUB, OpenDocument, RTF, text, Markdown, CSV, JSON) and audio files are accepted; anything
+  else, and old .doc/.xls/.ppt files, gets `415`.)
 - **Keep the token private.** Anyone with the shortcut file has your token. Don't share the shortcut via iCloud
   link without removing the header value first. If it leaks, revoke it in Settings → Account and paste a new one.
 - Using the owner's access code instead? Changing it on the server means updating the header in the shortcut.

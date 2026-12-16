@@ -27,7 +27,7 @@
 <b>Skip the 40 minutes.</b> A long podcast or talk becomes the dozen points worth keeping, each with the moment it was said.</td>
 <td width="25%" valign="top"><img src="docs/screenshots/ask.gif" width="200" alt="Asking 'what's the fastest way to get my first users?' and getting an answer that cites three saves"><br>
 <b>Ask your saves.</b> "How do I get my first users?" gets an answer built from what you saved, citing each one.</td>
-<td width="25%" valign="top"><img src="docs/screenshots/recall.gif" width="200" alt="A Recall card: question, answer, then 'Got it' schedules it again in 8 days"><br>
+<td width="25%" valign="top"><img src="docs/screenshots/recall.gif" width="200" alt="A Recall card: question, answer, then 'Got it' schedules the next review days later"><br>
 <b>Actually remember it.</b> One minute a day of questions from your own saves, spaced so they stick.</td>
 </tr>
 </table>

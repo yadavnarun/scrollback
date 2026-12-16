@@ -19,9 +19,12 @@ say()  { printf '%s\n' "$*"; }
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 die()  { printf '\033[31mError:\033[0m %s\n' "$*" >&2; exit 1; }
 
-fetch() {  # fetch URL FILE
-  if command -v curl >/dev/null 2>&1; then curl -fsSL "$1" -o "$2"
-  elif command -v wget >/dev/null 2>&1; then wget -qO "$2" "$1"
+fetch() {  # fetch URL FILE (gives up on a stalled connection instead of hanging, and retries)
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --connect-timeout 15 --max-time 120 --retry 3 --retry-delay 2 "$1" -o "$2" \
+      || die "Couldn't download $1. Check your connection and run the installer again."
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q --timeout=30 --tries=3 -O "$2" "$1" || die "Couldn't download $1. Check your connection and run the installer again."
   else die "curl or wget is needed to download files."; fi
 }
 

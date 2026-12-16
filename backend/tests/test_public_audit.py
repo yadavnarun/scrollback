@@ -117,3 +117,22 @@ def test_linked_images_and_videos_are_size_capped(tmp_path, monkeypatch):
 def test_negative_paging_values_are_clamped_not_500(authed):
     assert authed.get("/api/reels?offset=-5").status_code == 200
     assert authed.get("/api/digests?limit=-1").status_code == 200
+
+
+def test_vault_invite_stops_working_when_its_maker_is_no_longer_a_vault_owner(authed, client, member, db_session):
+    """Bob (co-owner) makes an owner-level invite link, then is removed from the vault: the link must not let anyone
+    in (the remaining owners can't even see Bob's links to revoke them)."""
+    from fastapi.testclient import TestClient
+
+    bob_user, bob = member("Bob")
+    team = bob.post("/api/vaults", json={"name": "Club"}).json()
+    owner_id = authed.get("/api/me").json()["user"]["id"]
+    assert bob.post(f"/api/vaults/{team['id']}/members", json={"user_id": owner_id, "role": "owner"}).status_code == 201
+    inv = bob.post("/api/invites", json={"vault_id": team["id"], "role": "owner", "name": "Eve"}).json()
+    assert authed.delete(f"/api/vaults/{team['id']}/members/{bob_user.id}").status_code == 204
+    guest = TestClient(client.app)
+    assert guest.get("/api/invites/preview", params={"token": inv["token"]}).status_code == 404
+    assert guest.post("/api/invites/redeem", json={"token": inv["token"]}).status_code == 404
+    # while the maker is still an owner, the link works
+    inv2 = authed.post("/api/invites", json={"vault_id": team["id"], "role": "viewer", "name": "Ok"}).json()
+    assert TestClient(client.app).post("/api/invites/redeem", json={"token": inv2["token"]}).status_code == 200

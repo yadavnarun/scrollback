@@ -225,9 +225,22 @@ def device_link(user: User = Depends(current_user), session: Session = Depends(g
     return _invite_out(session, inv, token)
 
 
+def _inviter_still_allowed(session: Session, inv: Invite) -> bool:
+    """A vault invite works only while its maker is still an active owner of that vault: a link made by someone
+    since removed or demoted (whom the other owners can't see in their invite list) must not let anyone in."""
+    if inv.kind != "member" or inv.vault_id is None:
+        return True
+    maker = session.get(User, inv.created_by) if inv.created_by else None
+    if maker is None or maker.disabled_at is not None:
+        return False
+    return at_least(memberships(session, maker.id).get(inv.vault_id), "owner")
+
+
 def _usable(session: Session, token: str) -> Invite | None:
     inv = session.scalar(select(Invite).where(Invite.token_hash == token_hash(token)).with_for_update())
     if inv is None or inv.used_at or inv.revoked_at or inv.expires_at < _now():
+        return None
+    if not _inviter_still_allowed(session, inv):
         return None
     return inv
 

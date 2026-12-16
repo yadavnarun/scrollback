@@ -50,7 +50,16 @@ def run_kind(kind: str, reel_id: int | None = None) -> None:
     from app.pipeline.steps import handle_job
 
     with session_factory()() as s:
-        handle_job(s, SimpleNamespace(kind=kind, reel_id=reel_id), get_deps())
+        deps = get_deps()
+        if kind in ("process_reel", "quick_import") and reel_id:
+            from app.importer import quick_process, route_item
+
+            kind, deps = route_item(s, kind, reel_id, deps)  # bulk imports: quick items, no per-item pushes
+            if kind == "quick_import":
+                quick_process(s, reel_id, deps)
+                s.commit()
+                return
+        handle_job(s, SimpleNamespace(kind=kind, reel_id=reel_id), deps)
         s.commit()
 
 
@@ -77,6 +86,17 @@ def _mark_reel_failed(reel_id: int, e: BaseException) -> None:
 async def process_reel(context: JobContext, reel_id: int) -> None:
     try:
         await _run("process_reel", reel_id=reel_id)
+    except Exception as e:
+        if TRANSIENT.get_retry_decision(exception=e, job=context.job) is None:  # final failure
+            await on_job_thread(_mark_reel_failed, reel_id, e)
+        raise
+
+
+@queue.task(name="quick_import", queue=DEFAULT_QUEUE, retry=TRANSIENT, pass_context=True)
+async def quick_import(context: JobContext, reel_id: int) -> None:
+    """A bulk-imported save in quick mode: fetched and indexed only (app.importer.quick_process)."""
+    try:
+        await _run("quick_import", reel_id=reel_id)
     except Exception as e:
         if TRANSIENT.get_retry_decision(exception=e, job=context.job) is None:  # final failure
             await on_job_thread(_mark_reel_failed, reel_id, e)

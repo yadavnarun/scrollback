@@ -1,0 +1,26 @@
+{
+  "saved_saved_collections": [
+    {
+      "title": "Collection",
+      "string_map_data": {
+        "Name": {"value": "Recipes"},
+        "Creation Time": {"timestamp": 1700000000},
+        "Update Time": {"timestamp": 1704067200}
+      }
+    },
+    {
+      "title": "chef.anna",
+      "string_map_data": {
+        "Name": {"href": "https://www.instagram.com/reel/C1a2b3c4d5E/", "value": "chef.anna"},
+        "Added Time": {"timestamp": 1704067200}
+      }
+    },
+    {
+      "title": "baker.bob",
+      "string_map_data": {
+        "Name": {"href": "https://www.instagram.com/p/DAbCdEfGhIj/", "value": "baker.bob"},
+        "Added Time": {"timestamp": 1704067500}
+      }
+    }
+  ]
+}

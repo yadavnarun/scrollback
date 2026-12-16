@@ -1,0 +1,6 @@
+Things to look at later:
+- https://www.instagram.com/reel/C1a2b3c4d5E/?igsh=xyz (the pasta one)
+- "https://youtu.be/dQw4w9WgXcQ".
+- https://example.com/one, https://example.com/two)
+- www.not-a-link.com and ftp://nope.example.com/file
+- https://www.instagram.com/some.creator/

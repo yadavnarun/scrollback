@@ -160,6 +160,24 @@ class Topic(Base):
     reels: Mapped[list["Reel"]] = relationship(secondary=reel_topics, back_populates="topics")
 
 
+class Import(Base):
+    """A bulk import (app/importer.py, docs/importing.md): links found in a paste or an export file. A 'draft' holds
+    the parsed links (`entries`) until the user chooses what to queue; then it is 'running' (or 'paused' /
+    'cancelled') and its items are the reels whose import_id points here."""
+    __tablename__ = "imports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="draft", server_default="draft")  # draft|running|paused|cancelled
+    source: Mapped[str] = mapped_column(String(40), default="text", server_default="text")    # what the input looked like
+    filename: Mapped[str | None] = mapped_column(Text)
+    mode: Mapped[str] = mapped_column(String(10), default="full", server_default="full")       # full | quick
+    vault_ids: Mapped[list] = mapped_column(JSONB, default=list, server_default=sql_text("'[]'::jsonb"))
+    entries: Mapped[list] = mapped_column(JSONB, default=list, server_default=sql_text("'[]'::jsonb"))
+    stats: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=sql_text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = _now()
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Reel(Base):
     __tablename__ = "reels"
     __table_args__ = (
@@ -202,6 +220,8 @@ class Reel(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # the bulk import that created it (app/importer.py); such items also have source "import"
+    import_id: Mapped[int | None] = mapped_column(ForeignKey("imports.id", ondelete="SET NULL"), index=True)
 
     creator: Mapped[Creator | None] = relationship()
     topics: Mapped[list[Topic]] = relationship(secondary=reel_topics, back_populates="reels")

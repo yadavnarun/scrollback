@@ -49,6 +49,7 @@ WATCHDOG_EVERY_S = 15         # how often each worker looks for jobs of dead wor
 HEARTBEAT = "worker.heartbeat"
 DEFAULT_QUEUE = "default"     # item processing and on-demand jobs: every worker
 MAINTENANCE_QUEUE = "maintenance"  # hourly chores: only the main worker (REEL_WORKER_ROLE != helper)
+IMPORT_PRIORITY = -20         # bulk-imported saves wait behind new shares (0), themes (-5) and research (-10)
 
 
 def conninfo(database_url: str | None = None) -> str:
@@ -88,6 +89,10 @@ def spec_for(kind: str, reel_id: int | None) -> Spec:
         if reel_id is None:
             raise ValueError("process_reel needs a reel_id")
         return Spec("process_reel", {"reel_id": reel_id}, f"reel:{reel_id}", qlock)
+    if kind == "quick_import":  # a bulk-imported save, fetched and indexed only (app/importer.py)
+        if reel_id is None:
+            raise ValueError("quick_import needs a reel_id")
+        return Spec("quick_import", {"reel_id": reel_id}, f"reel:{reel_id}", qlock, priority=IMPORT_PRIORITY)
     name, _, arg = kind.partition(":")
     if name.startswith("build_profile"):  # build_profile@3, build_profile:condense@3
         name, _, uid = kind.partition("@")
@@ -123,6 +128,7 @@ def kind_of(task: str, kwargs: dict) -> tuple[str, int | None]:
         return f"@{kwargs[key]}" if kwargs.get(key) is not None else ""
     match task:
         case "process_reel": return "process_reel", kwargs["reel_id"]
+        case "quick_import": return "quick_import", kwargs["reel_id"]
         case "build_digest": return f"digest:{kwargs['week_start']}{at('vault_id')}", None
         case "analyse_creator": return f"creator_analysis:{kwargs['creator_id']}", None
         case "synthesize_topic": return f"synthesize_topic:{kwargs['topic_id']}{at('vault_id')}", None
@@ -134,11 +140,15 @@ def kind_of(task: str, kwargs: dict) -> tuple[str, int | None]:
     return task, None
 
 
-def enqueue(session: Session, reel_id: int | None, kind: str = "process_reel", run_after: datetime | None = None):
-    """Queue a job in the caller's transaction (see module docstring). Returns the `Job` (view row)."""
+def enqueue(session: Session, reel_id: int | None, kind: str = "process_reel", run_after: datetime | None = None,
+            priority: int | None = None):
+    """Queue a job in the caller's transaction (see module docstring). Returns the `Job` (view row). `priority`
+    overrides the kind's own (higher runs first; bulk imports use IMPORT_PRIORITY)."""
     from app.models import Job
 
     spec = spec_for(kind, reel_id)
+    if priority is not None:
+        spec = Spec(spec.task, spec.kwargs, spec.lock, spec.queueing_lock, priority)
     session.flush()
     job_id = None
     try:
@@ -155,7 +165,7 @@ def enqueue(session: Session, reel_id: int | None, kind: str = "process_reel", r
             session.execute(text("UPDATE procrastinate_jobs SET scheduled_at = :at WHERE id = :id AND status = 'todo'"),
                             {"at": run_after, "id": job_id})
     if job_id is None:  # the waiting job started meanwhile: queue a fresh one behind it
-        return enqueue(session, reel_id, kind, run_after)
+        return enqueue(session, reel_id, kind, run_after, priority)
     return session.get(Job, job_id, populate_existing=True)
 
 
@@ -217,7 +227,7 @@ async def recover_stalled_jobs(app: procrastinate.App, *, startup: bool = False)
             except Exception:  # noqa: BLE001 — another worker's watchdog got to it first
                 n -= 1
                 continue
-            if job.task_name == "process_reel" and job.task_kwargs.get("reel_id"):
+            if job.task_name in ("process_reel", "quick_import") and job.task_kwargs.get("reel_id"):
                 await asyncio.to_thread(_fail_reel_after_crashes, job.task_kwargs["reel_id"], strikes)
         else:
             try:

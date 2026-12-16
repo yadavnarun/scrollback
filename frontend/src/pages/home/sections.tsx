@@ -142,9 +142,9 @@ function JuCard({ r }: { r: CardWithInsight }) {
     <Link to={`/reels/${r.id}`} state={{ card: r }} viewTransition draggable={false}
       className={cn(CARD, "flex h-full flex-col p-4 select-none press active:bg-muted/50")}>
       <div className="flex items-center gap-2 text-meta font-medium text-muted-foreground">
-        {t ? <TopicTag t={t} link={false} /> : <span>Saved</span>}
+        <span className="flex min-w-0">{t ? <TopicTag t={t} link={false} /> : "Saved"}</span>
         {r.sample && <SampleTag />}
-        <span className="ml-auto tabular text-subtle-foreground">{timeAgo(r.created_at)}</span>
+        <span className="ml-auto flex-none tabular whitespace-nowrap text-subtle-foreground">{timeAgo(r.created_at)}</span>
       </div>
       {text && <p className="mt-2.5 mb-4 line-clamp-5 font-serif text-[16.5px] leading-6 text-foreground text-pretty [&:lang(hi)]:line-clamp-4 [&:lang(hi)]:leading-[29px]" lang={lang(text)}>{text}</p>}
       <div className="mt-auto flex items-center gap-2.5 border-t border-border pt-3">

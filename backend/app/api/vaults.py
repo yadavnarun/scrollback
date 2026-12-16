@@ -125,7 +125,9 @@ def add_member(vid: int, body: MemberIn, user: User = Depends(current_user), ses
     m = session.get(VaultMember, (vid, other.id))
     if m is None:
         session.add(VaultMember(vault_id=vid, user_id=other.id, role=body.role))
-    else:
+    else:  # already a member: this changes their role, with the same last-owner rule as PATCH
+        if m.role == "owner" and body.role != "owner" and _owners(session, vid) <= 1:
+            raise HTTPException(status_code=422, detail="A vault needs at least one owner — make someone else owner first")
         m.role = body.role
     session.commit()
     return _detail(session, v, user.id)

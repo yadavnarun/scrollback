@@ -55,6 +55,14 @@ class Sub(BaseModel):
     def https_only(cls, v: str) -> str:
         if not v.startswith("https://"):
             raise ValueError("push endpoints must be https")
+        from urllib.parse import urlsplit
+
+        from app.net import is_public_host, private_urls_allowed
+
+        # The server POSTs to this address (and reports the HTTP status back): never to its own network.
+        host = urlsplit(v).hostname or ""
+        if not host or (not private_urls_allowed() and not is_public_host(host)):
+            raise ValueError("push endpoints must be a public push service")
         return v
 
 

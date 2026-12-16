@@ -55,15 +55,22 @@ class Follow(BaseModel):
 
 @router.post("/{cid}/follow")
 def follow(cid: int, body: Follow, user: User = Depends(current_user), session: Session = Depends(get_session)):
-    """Follow / unfollow (one follow per creator on the server: new posts go to the follower's personal vault)."""
+    """Follow / unfollow (one follow per creator on the server: new posts go to the follower's personal vault).
+    Following a creator nobody follows makes you the follower (as sharing their profile does); only the follower (or
+    the instance owner) can stop someone else's follow."""
     from datetime import datetime, timezone
 
+    from app.vaults import instance_owner_id
+
     c = _get(session, cid, user)
-    c.followed = body.on
-    if body.on and not c.followed_at:
-        c.followed_at = datetime.now(timezone.utc)
-    if body.on and c.followed_by_id is None:
-        c.followed_by_id = user.id
+    if body.on:
+        if not c.followed:  # a fresh follow: new posts go to this user's personal vault, from now on
+            c.followed, c.followed_at, c.followed_by_id = True, datetime.now(timezone.utc), user.id
+    elif c.followed:
+        follower = c.followed_by_id or instance_owner_id(session)
+        if follower != user.id and user.role != "owner":
+            raise HTTPException(status_code=403, detail="Someone else follows this creator — only they can unfollow.")
+        c.followed = False
     session.commit()
     return {"id": c.id, "followed": c.followed}
 

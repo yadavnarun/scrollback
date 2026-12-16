@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.api.schemas import reel_card, reel_detail
 from app.config import get_settings
-from app.models import ReelLink, Topic, ReelCollection, User, UserNote
+from app.models import Collection, ReelLink, Topic, ReelCollection, User, UserNote
 from app.pipeline.steps import reprocess_all, retry_reel
 from app.storage import Storage
 
@@ -378,8 +378,10 @@ def list_reels(topic_id: int | None = None, status: str | None = None, kind: str
         q = q.where(Reel.creator_id == creator_id)
     if tag:
         q = q.where(Reel.tags.contains([tag]))
-    if collection_id is not None:
-        q = q.where(Reel.collection_links.any((ReelCollection.collection_id == collection_id) & (ReelCollection.source.in_(("user", "auto")))))
+    if collection_id is not None:  # collections are personal: someone else's is an empty list, not a peek into it
+        q = q.where(Reel.collection_links.any((ReelCollection.collection_id == collection_id)
+                                              & ReelCollection.source.in_(("user", "auto"))
+                                              & ReelCollection.collection.has(Collection.user_id == user.id)))
     if technique:
         q = q.where(Reel.features.contains({"craft": {"style_tags": [technique]}}))
     tz = ZoneInfo(get_settings().timezone)

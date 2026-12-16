@@ -14,10 +14,10 @@ const MiniGraph = lazy(() => import("@/components/MiniGraph"));
 
 const fmt = (n: number) => Intl.NumberFormat("en", { notation: "compact" }).format(n);
 
-/** One researched thing: a cited note, the saves that mention it (and what they said), and where to go next. */
 /** Source links come from third-party search results: only ever open http(s) ones. */
 const webUrl = (u?: string | null) => (u && /^https?:\/\//i.test(u) ? u : undefined);
 
+/** One researched thing: a cited note, the saves that mention it (and what they said), and where to go next. */
 export default function NodePage() {
   const id = Number(useParams().id);
   const qc = useQueryClient();

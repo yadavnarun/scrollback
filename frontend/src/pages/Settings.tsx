@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Bell, Blocks, ChevronDown, ChevronRight, Cpu, DatabaseBackup, Download, FlaskConical, Globe, HardDrive, LogOut, PencilLine,
+  Bell, Blocks, BookOpenCheck, ChevronDown, ChevronRight, Cpu, DatabaseBackup, Download, FlaskConical, Globe, HardDrive, LogOut, PencilLine,
   RefreshCw, RotateCcw, Smartphone, Sparkles, Trash2, Upload, UserRound, UsersRound, Vault as VaultIcon, Wand2, Workflow, FolderInput,
 } from "lucide-react";
 import { Avatar, useMe, useScopeLabel } from "../components/vaults";
@@ -356,6 +356,10 @@ export default function Settings() {
             {st?.processing ? <> · <span className="tabular">{st.processing}</span> still processing</> : null}
             {st?.failed ? <> · <Link to="/list?status=failed" className={cn(INLINE_LINK, "text-destructive no-underline")}>{st.failed} need{st.failed === 1 ? "s" : ""} attention</Link></> : null}.
             {" "}Markdown files that open straight in Obsidian.{hasShared(me.data?.vaults) && <> Exports {scope === "all" ? "everything you can see" : scopeLabel}, with your own notes.</>}
+          </Row>
+          <Row icon={<BookOpenCheck />} title="Recall cards for Anki"
+            actions={<Button size="sm" variant="secondary" asChild><a href="/api/review/anki.txt" download><Download />Download</a></Button>}>
+            Already review in Anki? In Anki choose <b className="font-semibold text-foreground">File › Import</b> and pick this file: one card per Recall question, with a link back to the save. Importing a newer download updates those cards instead of adding copies.
           </Row>
           <SampleRow />
         </Rows>

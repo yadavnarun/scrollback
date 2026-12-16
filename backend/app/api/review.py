@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -136,3 +137,57 @@ def _restore(card: ReviewCard, snap: dict) -> None:
         if f in ("due_at", "last_reviewed_at") and isinstance(v, str):
             v = datetime.fromisoformat(v)
         setattr(card, f, v)
+
+
+# ---------------------------------------------------------------------------------------------------- Anki export
+
+def _clock(s: float) -> str:
+    s = int(s)
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
+def _field(html: str) -> str:
+    """One field of a tab-separated Anki note: no tabs or line breaks."""
+    return html.replace("\t", " ").replace("\r", "").replace("\n", "<br>")
+
+
+def anki_notes(session: Session, user: User, origin: str) -> str:
+    """The user's Recall cards as an Anki text import (Anki 2.1.55+ reads the # header lines): one Basic note per
+    card, front = the question, back = the answer with a link to the save (and the moment in it). Each note's GUID is
+    stable (sb-<insight id>), so importing again updates the notes instead of adding copies; topics become tags.
+    Scheduling starts fresh in Anki. The sample library is left out."""
+    from html import escape
+
+    from app.sample import is_sample
+
+    def text(s: str) -> str:  # element text: <, > and & only (attributes use escape(), quotes too)
+        return escape(s, quote=False)
+
+    cards = session.scalars(
+        select(ReviewCard).join(Insight).join(Reel)
+        .where(ReviewCard.user_id == user.id, ReviewCard.suspended.is_(False), Reel.status == "ready",
+               Insight.question.is_not(None), visible(resolve_scope(session, user)))
+        .order_by(Reel.created_at, Insight.position)).all()
+    lines = ["#separator:tab", "#html:true", "#notetype:Basic", "#deck:Scrollback", "#guid column:1",
+             "#tags column:4", "#columns:GUID\tFront\tBack\tTags"]
+    for c in cards:
+        i, r = c.insight, c.insight.reel
+        if is_sample(r):
+            continue
+        title = text(r.title or r.source_title or "Untitled")
+        where = f" · {_clock(i.at_s)}" if i.at_s else ""
+        source = f' · <a href="{escape(r.url)}">source</a>' if r.url else ""
+        back = (f"{text(i.answer or i.text)}<br><br>"
+                f'<small>From <a href="{escape(origin)}/reels/{r.id}">{title}</a>{where}{source}</small>')
+        tags = " ".join(sorted({"scrollback", *("scrollback::" + "_".join(t.name.split()) for t in r.topics)}))
+        lines.append("\t".join([f"sb-{i.id}", _field(text(i.question)), _field(back), tags]))
+    return "\n".join(lines) + "\n"
+
+
+@router.get("/review/anki.txt")
+def anki_export(request: Request, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """Download the Recall cards for Anki (File › Import)."""
+    origin = str(request.base_url).rstrip("/")
+    stamp = datetime.now().strftime("%Y-%m-%d")
+    return Response(anki_notes(session, user, origin), media_type="text/plain; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="scrollback-recall-{stamp}.txt"'})

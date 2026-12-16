@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.3.0](https://github.com/yadavnarun/scrollback/compare/v0.2.0...v0.3.0) (2026-12-16)
+
+
+### Features
+
+* **install:** one-command Docker installer ([7028b76](https://github.com/yadavnarun/scrollback/commit/7028b76c2444d01dbfc227ad5f69c8a411b4e064))
+
+
+### Bug Fixes
+
+* **api:** clamp negative offset/limit instead of a database error ([0d80cab](https://github.com/yadavnarun/scrollback/commit/0d80cab8b3ced9525e782f896d633075183a47bc))
+* **api:** member/vault edge cases that leaked or misrouted data ([d65b802](https://github.com/yadavnarun/scrollback/commit/d65b8025a0455d2ced16d2111e8b62613fa291d6))
+* **deploy:** scripts no longer exit silently without backend/.env; PUID works with named volumes ([0c0fbde](https://github.com/yadavnarun/scrollback/commit/0c0fbde5b2b33ed7ac3cf5a79f0cfcc36d42ade5))
+* **fetch:** stream linked images and post videos with a size cap ([e8d5432](https://github.com/yadavnarun/scrollback/commit/e8d5432a64ee054dde10ac682ee6ad16c29f5489))
+* **members:** a vault invite dies when its maker stops owning the vault ([76437d4](https://github.com/yadavnarun/scrollback/commit/76437d4900fa9e5eca566a2cec0252c12001f961))
+* **research:** only keep http(s) source links for Deeper notes ([06a137c](https://github.com/yadavnarun/scrollback/commit/06a137c763f1fdf457e7a95b844ed1aa3654aa93))
+
+
+### Documentation
+
+* cut the README to a quick read, move detail into docs/ ([1538601](https://github.com/yadavnarun/scrollback/commit/153860119b3b131ab8d8020317c44cff76a78cbf))
+
 ## [0.2.0](https://github.com/yadavnarun/scrollback/compare/v0.1.0...v0.2.0) (2026-12-16)
 
 

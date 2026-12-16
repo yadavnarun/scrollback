@@ -13,7 +13,7 @@ Scrollback Shortcut**:
 2. Tap **Get the Shortcut**, then **Add Shortcut**.
 3. It asks two things: paste the **address** (shown under the button) and then the **key**.
 
-Now **Share → Scrollback** works in any app. The first time, tap **Always Allow** when it asks to connect.
+Now **Share → Scrollback** works in any app. The first time it asks to connect (tap **Always Allow**) and to show notifications (tap **Allow**).
 
 The Shortcut is `frontend/public/Scrollback.shortcut`, served by your own server at `/Scrollback.shortcut`. It holds
 no address or key of anyone's: it asks for both when you add it. Build your own instead with the recipe below if you

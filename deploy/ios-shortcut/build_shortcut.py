@@ -39,9 +39,9 @@ wf = {
     "WFWorkflowOutputContentItemClasses": [],
     "WFWorkflowImportQuestions": [
         {"ActionIndex": 0, "Category": "Parameter", "ParameterKey": "WFTextActionText", "DefaultValue": "https://",
-         "Text": "Your Scrollback address: the one you open it at, e.g. https://scrollback.example.ts.net"},
+         "Text": "Your Scrollback address: the one you open it at, shown under Get the Shortcut"},
         {"ActionIndex": 1, "Category": "Parameter", "ParameterKey": "WFTextActionText", "DefaultValue": "sbp_",
-         "Text": "An access token: in Scrollback open Settings › Account › Access tokens, make one, and paste it here"},
+         "Text": "Your key: tap Make a key in Scrollback's setup (or Settings › Account › Access tokens) and paste it here"},
     ],
     "WFWorkflowActions": actions,
 }

@@ -191,7 +191,7 @@ function ShortcutSteps({ origin }: { origin: string }) {
         <span>When it asks, paste the address, then the key.</span>
         <CopyField label="Address" value={origin} />
       </div></li>
-      <li className={step}><span className={letter}>d</span><span>Done. In any app, tap <b>Share → Scrollback</b>. The first time, allow it to connect.</span></li>
+      <li className={step}><span className={letter}>d</span><span>Done. In any app, tap <b>Share → Scrollback</b>. The first time it asks to connect and to show notifications: allow both.</span></li>
       <li className="pt-1"><Aside icon={<Info />}>Rather build it yourself, or save into shared vaults? The steps are in <b>docs/ios-shortcut.md</b>.</Aside></li>
     </ol>
   );

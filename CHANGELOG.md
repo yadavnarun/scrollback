@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0](https://github.com/yadavnarun/scrollback/compare/v0.5.0...v0.6.0) (2026-12-16)
+
+
+### Features
+
+* **sources:** save Bluesky posts (no account needed) ([87b75dd](https://github.com/yadavnarun/scrollback/commit/87b75dd50ae77cd3fbaa4ec305d544aab1ef2990)), closes [#3](https://github.com/yadavnarun/scrollback/issues/3)
+* **sources:** save TikTok videos (no account needed) ([ed7b07a](https://github.com/yadavnarun/scrollback/commit/ed7b07a40ccc5ad1a569fb3a9a301d96dbfd3677)), closes [#2](https://github.com/yadavnarun/scrollback/issues/2)
+
 ## [0.5.0](https://github.com/yadavnarun/scrollback/compare/v0.4.0...v0.5.0) (2026-12-16)
 
 

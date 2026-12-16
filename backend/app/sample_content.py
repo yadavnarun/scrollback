@@ -1,4 +1,4 @@
-"""The demo library: made-up, neutral sample saves for screenshots and first-run exploring.
+"""The demo library: made-up, neutral sample saves for screenshots and first-run exploring (see app.sample).
 
 All creators and handles are fictional. Order matters: the first six read as "just understood" on Today.
 Item = (kind, handle, topic, title, summary, tags, portrait, likes, points, features)

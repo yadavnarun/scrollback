@@ -57,6 +57,7 @@ def reel_card(r: Reel, user_id: int | None = None) -> dict:
         "creator_handle": r.creator.handle if r.creator else None,
         "topics": [{"id": t.id, "name": t.name} for t in sorted(r.topics, key=lambda t: t.name)],
         "note": r.note_of(user_id), "created_at": r.created_at.isoformat() if r.created_at else None,
+        "sample": (r.source_key or "").startswith("sample:"),  # from the sample library (app.sample)
     }
 
 

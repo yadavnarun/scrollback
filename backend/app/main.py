@@ -65,6 +65,7 @@ def create_app() -> FastAPI:
     from app.api.research import router as research_router; app.include_router(research_router)  # noqa: E702
     from app.api.graph import router as graph_router; app.include_router(graph_router)  # noqa: E702
     from app.api.imports import router as imports_router; app.include_router(imports_router)  # noqa: E702
+    from app.api.sample import router as sample_router; app.include_router(sample_router)  # noqa: E702
     if os.environ.get("REEL_WARMUP", "1") == "1":
         warm_up_models()  # background thread; the API serves immediately
     dist = get_settings().frontend_dist

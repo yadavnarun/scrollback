@@ -101,7 +101,8 @@ export default defineBackground(() => {
     setTimeout(() => { flashing = false; sync().catch(() => {}); }, 4000);
   }
 
-  browser.runtime.onInstalled.addListener(async () => {
+  browser.runtime.onInstalled.addListener(async ({ reason }) => {
+    if (reason === "install") browser.runtime.openOptionsPage().catch(() => {});  // first thing: connect it
     await browser.contextMenus.removeAll();
     for (const m of MENUS) {
       browser.contextMenus.create({ id: m.id, title: m.title, contexts: [...m.contexts], documentUrlPatterns: ["http://*/*", "https://*/*"] });

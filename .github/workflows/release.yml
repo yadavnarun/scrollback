@@ -96,6 +96,9 @@ jobs:
           TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
           ls -l .output/*.zip
+          # Version-less copies too: the app's setup links to releases/latest/download/scrollback-extension-<browser>.zip
+          cp .output/*-chrome.zip .output/scrollback-extension-chrome.zip
+          cp .output/*-firefox.zip .output/scrollback-extension-firefox.zip
           gh release upload "$TAG" .output/*.zip --clobber
 
   # Container images: ghcr.io/<owner>/scrollback

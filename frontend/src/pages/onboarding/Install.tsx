@@ -164,35 +164,73 @@ function IosSetup({ platform, standalone }: { platform: Platform; standalone: bo
   );
 }
 
-/** Make a key, get the signed Shortcut (frontend/public/Scrollback.shortcut), paste two answers when it asks. */
-function ShortcutSteps({ origin }: { origin: string }) {
+const STEP = "grid grid-cols-[18px_1fr] gap-2";
+const LETTER = "tabular font-display font-semibold text-subtle-foreground";
+const STEPS = "-mt-2 mb-2 ml-[42px] space-y-4 text-[15px] leading-6 text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground";
+
+function Lettered({ l, children }: { l: string; children: React.ReactNode }) {
+  return <li className={STEP}><span className={LETTER}>{l}</span><div className="min-w-0 space-y-2">{children}</div></li>;
+}
+
+/** A "Make a key" button that turns into the new access token (shown once). */
+function MakeKey({ name }: { name: string }) {
   const [key, setKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function makeKey() {
     setBusy(true);
-    try { setKey((await membersApi.createToken("iPhone Shortcut")).token); }
+    try { setKey((await membersApi.createToken(name)).token); }
     catch (e) { toast(`Couldn't make a key — ${errorText(e)}`); }
     finally { setBusy(false); }
   }
-  const step = "grid grid-cols-[18px_1fr] gap-2";
-  const letter = "tabular font-display font-semibold text-subtle-foreground";
+  return key ? <CopyField label="Key (shown once)" value={key} />
+    : <div><Button size="sm" variant="secondary" disabled={busy} onClick={makeKey}><KeyRound />{busy ? "Making…" : "Make a key"}</Button></div>;
+}
+
+/** Make a key, get the signed Shortcut (frontend/public/Scrollback.shortcut), paste two answers when it asks. */
+function ShortcutSteps({ origin }: { origin: string }) {
   return (
-    <ol className="-mt-2 mb-2 ml-[42px] space-y-4 text-[15px] leading-6 text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">
-      <li className={step}><span className={letter}>a</span><div className="min-w-0 space-y-2">
+    <ol className={STEPS}>
+      <Lettered l="a">
         <span>Make a key for this iPhone. It lets the Shortcut save to your library, and you can revoke it in <b>Settings → Account</b>.</span>
-        {key ? <CopyField label="Key (shown once)" value={key} />
-          : <div><Button size="sm" variant="secondary" disabled={busy} onClick={makeKey}><KeyRound />{busy ? "Making…" : "Make a key"}</Button></div>}
-      </div></li>
-      <li className={step}><span className={letter}>b</span><div className="min-w-0 space-y-2">
+        <MakeKey name="iPhone Shortcut" />
+      </Lettered>
+      <Lettered l="b">
         <span>Get the Shortcut and tap <b>Add Shortcut</b>.</span>
         <div><Button size="sm" asChild><a href="/Scrollback.shortcut"><Download />Get the Shortcut</a></Button></div>
-      </div></li>
-      <li className={step}><span className={letter}>c</span><div className="min-w-0 space-y-2">
+      </Lettered>
+      <Lettered l="c">
         <span>When it asks, paste the address, then the key.</span>
         <CopyField label="Address" value={origin} />
-      </div></li>
-      <li className={step}><span className={letter}>d</span><span>Done. In any app, tap <b>Share → Scrollback</b>. The first time it asks to connect and to show notifications: allow both.</span></li>
+      </Lettered>
+      <li className={STEP}><span className={LETTER}>d</span><span>Done. In any app, tap <b>Share → Scrollback</b>. The first time it asks to connect and to show notifications: allow both.</span></li>
       <li className="pt-1"><Aside icon={<Info />}>Rather build it yourself, or save into shared vaults? The steps are in <b>docs/ios-shortcut.md</b>.</Aside></li>
+    </ol>
+  );
+}
+
+/** The browser extension, from the latest GitHub release (the release workflow uploads version-less copies). */
+const EXTENSION_ZIP = (b: "chrome" | "firefox") =>
+  `https://github.com/yadavnarun/scrollback/releases/latest/download/scrollback-extension-${b}.zip`;
+
+function ExtensionSteps({ which, origin }: { which: "chromium" | "firefox"; origin: string }) {
+  const chrome = which === "chromium";
+  return (
+    <ol className={cn(STEPS, "ml-0 mt-4")}>
+      <Lettered l="a">
+        <span>{chrome ? <>Download the extension and unzip it. It isn't in the Chrome Web Store yet, so it's loaded by hand.</>
+          : <>Download the extension. It isn't on Firefox Add-ons yet, so it's loaded by hand.</>}</span>
+        <div><Button size="sm" asChild><a href={EXTENSION_ZIP(chrome ? "chrome" : "firefox")}><Download />Download for {chrome ? "Chrome & Edge" : "Firefox"}</a></Button></div>
+      </Lettered>
+      <Lettered l="b">
+        {chrome
+          ? <span>Open <b>chrome://extensions</b> (or <b>edge://extensions</b>), turn on <b>Developer mode</b>, click <b>Load unpacked</b> and pick the unzipped folder.</span>
+          : <span>Open <b>about:debugging</b>, click <b>This Firefox</b>, then <b>Load Temporary Add-on</b> and pick the downloaded zip. Firefox removes it when it restarts, so you'll repeat this step after a restart.</span>}
+      </Lettered>
+      <Lettered l="c">
+        <span>Connect it: in its settings (they open when you add it, or from its toolbar button), paste the address and a key, then click <b>Save &amp; connect</b>.</span>
+        <CopyField label="Address" value={origin} />
+        <MakeKey name={chrome ? "Browser extension" : "Firefox extension"} />
+      </Lettered>
     </ol>
   );
 }
@@ -222,6 +260,7 @@ function DesktopSetup({ platform, standalone }: { platform: Platform; standalone
   const [which, setWhich] = useState<"chromium" | "firefox" | "safari">(
     platform.browser === "firefox" ? "firefox" : platform.browser === "safari" ? "safari" : "chromium");
   const mac = platform.os === "mac";
+  const origin = typeof location !== "undefined" ? location.origin : "https://your-server";
   const chromium = platform.browser === "chrome" || platform.browser === "edge" || platform.browser === "opera";
   return (
     <div>
@@ -233,8 +272,7 @@ function DesktopSetup({ platform, standalone }: { platform: Platform; standalone
           ))}
         </div>
         <div className="mt-3">
-          {which === "chromium" && <p>Not in the Chrome Web Store yet. Open <b>chrome://extensions</b> (or <b>edge://extensions</b>), turn on <b>Developer mode</b>, choose <b>Load unpacked</b> and pick the built <b>extension</b> folder from your Scrollback install. Steps are in <b>extension/README.md</b>. Then paste an access token from <b>Settings → Account</b> into its options.</p>}
-          {which === "firefox" && <p>Open <b>about:debugging</b> → <b>This Firefox</b> → <b>Load Temporary Add-on</b> and pick the Firefox build from the <b>extension</b> folder. Steps are in <b>extension/README.md</b>. Then paste an access token from <b>Settings → Account</b> into its options.</p>}
+          {which !== "safari" && <ExtensionSteps which={which} origin={origin} />}
           {which === "safari" && <p>Safari only runs extensions wrapped in a Mac app built with Xcode, so there's no Safari button yet. Use <b>File → Add to Dock</b> below and paste links instead.</p>}
         </div>
       </Move>

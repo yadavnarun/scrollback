@@ -88,7 +88,8 @@ Details: [cost](docs/how-it-works.md#ai-calls-and-cost), [providers](docs/provid
 ## Get it on your phone and browser
 
 - **Android:** open your Scrollback address in Chrome → ⋮ → **Install app**. It appears in the share sheet.
-- **iPhone / iPad:** Add to Home Screen plus a small Shortcut: [docs/ios-shortcut.md](docs/ios-shortcut.md).
+- **iPhone / iPad:** Add to Home Screen, then tap **Get the Shortcut** in the setup step and paste the two answers
+  it asks for. Share → Scrollback then works in every app ([details](docs/ios-shortcut.md)).
 - **Desktop:** the browser extension for Chrome, Edge and Firefox. Download it from the
   [latest release](https://github.com/yadavnarun/scrollback/releases/latest) and load it unpacked
   ([steps](extension/README.md#install-from-source)).

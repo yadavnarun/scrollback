@@ -103,8 +103,7 @@ jobs:
   #   cuda (linux/amd64):               vX.Y.Z-cuda, X.Y.Z-cuda, cuda
   # Each platform builds natively on its own runner (arm64 on GitHub's arm runner, not under QEMU) and is pushed
   # by digest; `docker-manifest` then tags the multi-platform image.
-  # A new package is private on GitHub until its visibility is changed once by hand (package settings > Change
-  # visibility > Public); after that, releases keep it public.
+  # The package was made public once by hand (package settings > Change visibility); releases keep it public.
   docker:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
@@ -123,7 +122,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.release-please.outputs.tag_name }}
-      - name: Free disk space
+      - name: Free disk space for the CUDA image
+        if: matrix.target == 'cuda'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -149,9 +149,8 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.release-please.outputs.version }}
             org.opencontainers.image.licenses=MIT
-          # The Actions cache is 10 GB per repo; a full cache must not fail the release.
-          cache-from: type=gha,scope=release-${{ steps.names.outputs.pair }}
-          cache-to: type=gha,mode=max,scope=release-${{ steps.names.outputs.pair }},ignore-error=true
+          # No layer cache: uploading it took longer than the build (22 of 29 minutes for CUDA, ~5 for CPU), and
+          # three multi-GB images overflow the 10 GB Actions cache, so it was evicted before the next release anyway.
       - name: Save the digest
         run: |
           mkdir -p /tmp/digests && d='${{ steps.build.outputs.digest }}' && touch "/tmp/digests/${d#sha256:}"

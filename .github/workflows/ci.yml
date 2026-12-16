@@ -32,7 +32,7 @@ jobs:
             frontend: ["frontend/**"]
             extension: ["extension/**"]
             backend: ["backend/**", "deploy/run.sh"]
-            docker: ["Dockerfile", ".dockerignore", "deploy/docker/**", "docker-compose*.yml",
+            docker: ["Dockerfile", ".dockerignore", "deploy/docker/**",
                      "backend/pyproject.toml", "backend/uv.lock", "frontend/package*.json"]
             ci: [".github/workflows/ci.yml"]
             scripts: ["install.sh", "deploy/**", "docker-compose*.yml", ".env.example"]
@@ -118,6 +118,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           version: "0.11.6"   # same as the Dockerfile, so uv.lock keeps its format
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
       - name: Install backend
         working-directory: backend
         run: uv sync --frozen
@@ -167,8 +169,8 @@ jobs:
         run: uv run --frozen --extra cpu pytest -q -m "not slow" --ignore=tests/test_migrations.py
 
   docker:
-    # The CPU image builds only when Docker-relevant files change (not pushed). The ~25-min CUDA image is built
-    # and published by release.yml only.
+    # The CPU image builds only when files that go into it change (not pushed). The CUDA image is built and
+    # published by release.yml only. Compose files are checked by the scripts job (`docker compose config`).
     needs: changes
     if: needs.changes.outputs.docker == 'true' || needs.changes.outputs.ci == 'true'
     runs-on: ubuntu-latest
@@ -188,5 +190,4 @@ jobs:
           target: ${{ matrix.target }}
           platforms: linux/amd64
           push: false
-          cache-from: type=gha,scope=${{ matrix.target }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+          # No layer cache: uploading the multi-GB cache took longer than the build it saved.

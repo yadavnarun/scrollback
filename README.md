@@ -5,9 +5,9 @@
 <h1 align="center">Scrollback</h1>
 
 <p align="center">
-  <b>Everything you saved from the feed, actually remembered.</b><br>
-  Share a reel, video, post, page or PDF. Scrollback watches it, keeps the ideas worth keeping,<br>
-  and hands them back as answers, connections and a one-minute daily recall. Self-hosted, bring your own AI.
+  <b>Stop saving reels you'll never watch again.</b><br>
+  Share a reel, video, podcast or article to your own server. Get back what it said, how it was edited,<br>
+  and a one-minute daily quiz, so the things you save actually change what you do.
 </p>
 
 <p align="center">
@@ -21,21 +21,23 @@
   <img src="docs/screenshots/demo.gif" width="320" alt="A 20-second tour on a phone: Today, a saved reel's key points and how it was made, a Recall card, and an Ask answer citing two saves">
 </p>
 
-## What it does
+## What you get from a save
 
-- **Understands every save:** a summary and grounded key points with timestamps, topics and tags. A second model
-  checks each point against the source.
-- **Explains how a video was made:** cuts, camera moves and audio beats become named techniques you can copy.
-- **Goes deeper:** looks up the papers, people and claims a save mentions and writes cited notes.
-  [More](docs/research.md)
-- **Makes it stick:** a one-minute daily Recall (spaced repetition) and a weekly digest.
-- **Answers from your library:** ask in plain language; every claim cites the save it came from.
-- **Connects the dots:** links between saves, themes, and a graph you can browse in the app or sync to Obsidian.
-  [More](docs/graph.md)
-- **Finds anything:** search over what was said, shown on screen or written.
-- **Shared vaults:** invite family or teammates; everyone keeps a private library and shares what they choose.
+| You save | You get back |
+|---|---|
+| A reel with an edit you admire | **How it was made:** the cuts, camera moves, hook and beat sync, named and timestamped, so you can copy it |
+| A 40-minute podcast or YouTube talk | **The key points worth keeping**, each linked to the moment it was said |
+| Hundreds of saves over months | **Answers with sources:** ask "how do I get my first users?" and get a reply that cites the exact saves |
+| Anything you want to remember | **A one-minute daily Recall** of questions from your own saves, spaced so they stick |
 
-It reads Instagram, YouTube, X, Reddit, Hacker News, web pages, PDFs and Office files, podcasts, GitHub repos, arXiv,
+- **Private by default:** it runs on your machine. Your library never leaves it; your AI provider only sees what
+  it's asked to summarise.
+- **Uses the AI you already have:** your Claude or ChatGPT plan (on a Mac), any API key, or a local Ollama.
+- **Checks itself:** a second model verifies each key point against the source and drops what it can't support.
+- **Grows with you:** cited research notes on what your saves mention, links and themes across your library, a graph
+  (in the app or Obsidian), and shared vaults for family or a team.
+
+Reads Instagram, YouTube, X, Reddit, Hacker News, web pages, PDFs and Office files, podcasts, GitHub, arXiv,
 Wikipedia, Google Docs and screenshots ([full list](docs/how-it-works.md#what-you-can-save)).
 
 <table>

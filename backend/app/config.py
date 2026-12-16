@@ -412,8 +412,11 @@ class Settings(BaseSettings):
     allow_private_urls: bool = False  # saved links may reach private/local addresses (app.net); off = refused
     github_token: str | None = None  # optional: raises GitHub's API limit for saved repos/issues (60 → 5000 an hour)
     timezone: str = local_timezone()
-    embed_model: str = "intfloat/multilingual-e5-large"
-    rerank_model: str = "BAAI/bge-reranker-v2-m3"
+    # Search models: int8 exports of multilingual-e5-large and bge-reranker-v2-m3 (1.1 GB instead of 4.5 GB, same
+    # search quality: scripts/eval_retrieval.py). An install keeps the models it started with (app.search_models);
+    # setting these switches, and the library is re-embedded.
+    embed_model: str = "intfloat/multilingual-e5-large-int8"
+    rerank_model: str = "BAAI/bge-reranker-v2-m3-int8"
     # claude-cli only, legacy (AI_MODEL_* / ai.models win when both are set)
     claude_model_pipeline: str | None = None
     claude_model_ask: str | None = None

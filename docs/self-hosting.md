@@ -34,8 +34,8 @@ docker compose up -d && docker compose exec api scrollback token
 ```
 
 Open http://localhost:47613 and sign in with the access code. When the worker starts it downloads the models
-(Whisper, Demucs, OCR, embeddings and reranker: about 6 GB) into the `models` volume in the background, which often
-takes 10–20 minutes. Today and the item page show the progress ("Getting ready: Downloading models: 2.1 / 6.0 GB");
+(Whisper, Demucs, OCR, embeddings and reranker: about 3 GB) into the `models` volume in the background, which often
+takes 10–20 minutes. Today and the item page show the progress ("Getting ready: Downloading models: 1.1 / 2.9 GB");
 a save made meanwhile waits for the models it needs, then finishes by itself. Later saves start right away.
 
 `docker compose up -d` pulls the published image. If the pull says *unauthorized* or *not found*, Compose builds the
@@ -65,7 +65,7 @@ writable, then drops to `app` (set `PUID` / `PGID` in `.env` to match the owner 
 |---|---|---|
 | RAM | 8 GB (1 worker) | 12 GB, + ~5 GB per extra worker |
 | CPU | 4 cores | 8+ cores |
-| Disk | ~6 GB image + ~6 GB models | + your library (videos are kept as small 480p copies) |
+| Disk | ~6 GB image + ~3 GB models | + your library (videos are kept as small 480p copies) |
 | GPU (optional) | NVIDIA, 6 GB VRAM, driver ≥ 560 | 8 GB+ VRAM |
 
 Each worker process loads its own models (Whisper large-v3-turbo, Demucs, TransNetV2, OCR, the embedding model), so
@@ -79,7 +79,7 @@ to 10 GB or more (the API needs about 2–3.5 GB and one worker peaks at about 5
 Measured on 12 CPU cores (arm64, Docker), with models already downloaded: transcribing a 20-second clip with 19 s of
 speech takes about 18 s with the defaults (Demucs + large-v3-turbo, beam 5), and about 8 s with
 `separate_vocals: false` and `beam_size: 1`; shot detection and OCR (`visual`) take 20–50 s. A fresh install also
-downloads about 6 GB of models first. A GPU or the native Mac setup is several times faster. To trade some accuracy for speed
+downloads about 3 GB of models first. A GPU or the native Mac setup is several times faster. To trade some accuracy for speed
 on a small machine:
 
 ```yaml

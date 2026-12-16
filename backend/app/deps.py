@@ -1,13 +1,13 @@
 """Process-wide singletons for the API (models load once)."""
 from functools import lru_cache
 
-from app.config import get_settings
 from app.pipeline.index import CrossEncoderReranker, FastEmbedder
+from app.search_models import embed_model, rerank_model
 
 
 @lru_cache
 def get_embedder() -> FastEmbedder:
-    return FastEmbedder(get_settings().embed_model)
+    return FastEmbedder(embed_model())
 
 
 @lru_cache
@@ -19,4 +19,4 @@ def get_translator():
 
 @lru_cache
 def get_reranker() -> CrossEncoderReranker:
-    return CrossEncoderReranker(get_settings().rerank_model)
+    return CrossEncoderReranker(rerank_model())

@@ -1,6 +1,6 @@
 /**
  * The worker's model download (GET /api/stats → `models`, written by backend/app/model_warmup.py), in words.
- * A fresh install downloads ~6 GB of models once; until then saves wait, so the app says so plainly.
+ * A fresh install downloads ~3 GB of models once; until then saves wait, so the app says so plainly.
  */
 export type ModelState = "checking" | "downloading" | "paused" | "failed" | "ready";
 export type ModelStatus = {

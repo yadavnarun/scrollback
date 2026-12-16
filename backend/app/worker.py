@@ -17,6 +17,7 @@ import sys
 from app.config import get_settings
 from app.pipeline.source_registry import build_fetchers
 from app.pipeline.index import FastEmbedder
+from app.search_models import embed_model, sync_at_startup
 from app.pipeline.steps import Deps
 from app.pipeline.transcribers import ConfiguredTranscriber
 from app.pipeline.craft import LLMCraftAnalyst
@@ -44,7 +45,7 @@ def build_deps() -> Deps:
         shots=TransNetShotDetector(),
         ocr=HybridOcr(RapidOcrEngine(), EasyOcrEngine(s.ocr_languages, min_confidence=0.2)),  # only its Devanagari lines are used
         analyzer=LLMAnalyzer(),
-        embedder=FastEmbedder(s.embed_model),
+        embedder=FastEmbedder(embed_model()),
         synthesizer=LLMSynthesizer(),
         suggester=LLMSuggester(),
         notifier=WebPushNotifier(),
@@ -107,6 +108,7 @@ async def run(helper: bool) -> None:
         if await reap_dead_workers(queue, data_dir):
             if n := await recover_stalled_jobs(queue):
                 log.warning("recovered %s job(s) of crashed workers", n)
+        sync_at_startup()  # which embedding model / reranker this install uses (app.search_models)
         await tasks.on_job_thread(tasks.get_deps)  # load the models before taking jobs
         if os.environ.get("REEL_WARMUP", "1") == "1":
             from app import model_warmup

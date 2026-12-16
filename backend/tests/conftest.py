@@ -108,6 +108,18 @@ def _reset_rate_limits():
     yield
 
 
+@pytest.fixture(autouse=True)
+def _reset_search_models():
+    """The app's lifespan (TestClient as a context manager) records the search models: don't let one test's choice
+    leak into the next."""
+    from app import search_models
+    from app.models import EMBED_DIM
+
+    yield
+    search_models._active.clear()
+    search_models._use_dim(EMBED_DIM)
+
+
 @pytest.fixture
 def owner_id(db_session):
     from app.vaults import instance_owner_id

@@ -7,7 +7,7 @@ the only setup that works with the AI CLIs (your Claude, ChatGPT or Google plan)
 
 - An Apple Silicon Mac with 16 GB of RAM. `run.sh` starts two pipeline workers (each peaks at about 5 GB, plus about
   2 GB for the API). On an 8 GB Mac, put `REEL_WORKERS=1` in `backend/.env`.
-- About 25 GB of disk: dependencies, ~6 GB of models, and your library.
+- About 25 GB of disk: dependencies, ~3 GB of models, and your library.
 - Docker Desktop (for Postgres), [uv](https://docs.astral.sh/uv/), Node 20+ and ffmpeg.
 - Deno (`brew install deno`). yt-dlp needs it for YouTube.
 - cloudflared (`brew install cloudflared`), only if you want to reach it from your phone.
@@ -26,7 +26,7 @@ Open http://localhost:47613 and sign in with the access code. It's also in `back
 `run.sh` writes a random `APP_TOKEN` and `SESSION_SECRET` to `backend/.env`. The app won't start without both, so set
 them yourself if you write `.env` by hand.
 
-When the workers start they download the models (Whisper, Demucs, OCR, embeddings, reranker), about 6 GB, in the
+When the workers start they download the models (Whisper, Demucs, OCR, embeddings, reranker), about 3 GB, in the
 background; it often takes 10–20 minutes. Today shows the progress, and a save made meanwhile finishes by itself once
 the models are in. Later saves start right away.
 

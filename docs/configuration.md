@@ -208,6 +208,33 @@ A step whose prerequisite is off is skipped too (`verify` needs `understand`). E
 steps it goes through (`steps`), and `current_step` keeps the same stable names. Plugins add steps with their own
 options under `pipeline.steps.<their name>` — see [extending.md](extending.md#step-plugins).
 
+### Search models
+
+Search, Ask, related items and connections use two local models (fastembed, ONNX, CPU), set in `backend/.env` /
+the environment only:
+
+| Variable | Default | Size | Does |
+|---|---|---|---|
+| `EMBED_MODEL` | `intfloat/multilingual-e5-large-int8` | 0.56 GB | turns saves and queries into vectors (search by meaning) |
+| `RERANK_MODEL` | `BAAI/bge-reranker-v2-m3-int8` | 0.57 GB | drops meaning-only matches that aren't really about the query |
+
+Both are int8 exports of the full-precision models earlier versions used (`intfloat/multilingual-e5-large`, 2.24 GB,
+and `BAAI/bge-reranker-v2-m3`, 2.27 GB). On a labelled eval (`backend/scripts/eval_retrieval.py`: the sample library
+plus near-duplicate distractors, some of it Hindi, 69 queries) they find the same items: recall@5 94.6 vs 94.1, MRR
+97.1 vs 97.1, every no-answer query still empty, and a search's reranking is about a quarter faster.
+
+**An install keeps the models it started with.** The first start records them in the database (`app_meta`): an
+install that already had items before the int8 defaults (0.4 and earlier) keeps the full-precision models (no new download, its vectors
+stay valid); a new install records the defaults above. A later release changing the defaults doesn't change yours.
+
+**To switch**, set `EMBED_MODEL` / `RERANK_MODEL` and restart. A new reranker just takes over. A new embedding model
+makes the stored vectors meaningless, so on start the app drops them (resizing the column if the new model's vectors
+have another size) and the worker re-embeds the whole library in the background; search by words keeps working
+meanwhile, search by meaning fills back in as it goes. Any model fastembed lists works, plus the multilingual e5
+family: `intfloat/multilingual-e5-{small,base}` and their `-int8` versions. The distance thresholds under `search`
+are calibrated for e5; other families (e.g. `BAAI/bge-m3`) need their own `search.max_distance`. Once switched, the old
+model's folder under the model cache (`data/models`, or the `models` volume in Docker) can be deleted.
+
 ### Validation
 
 Unknown keys are rejected (a typo never passes silently), and values are checked against their bounds. A bad file at

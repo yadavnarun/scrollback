@@ -1,7 +1,7 @@
 """Model warm-up: when a worker starts, download the local models the enabled pipeline steps need, in the background,
 and record the progress where the API (and so the app) can read it.
 
-A fresh install has none of them (~6 GB with the defaults: Whisper, Demucs, EasyOCR, the embedding model and the
+A fresh install has none of them (~3 GB with the defaults: Whisper, Demucs, EasyOCR, the embedding model and the
 search reranker). Without this the first save downloaded them one step at a time, silently, for 10-20 minutes.
 
 - `plan(settings)` lists what the current config needs, each with its expected size (the library's own metadata where
@@ -97,8 +97,17 @@ def easyocr_dir() -> Path:
 
 
 def disk_bytes(paths: list[Path]) -> int:
-    """Bytes of the regular files under `paths` (symlinks, as in Hugging Face snapshots, aren't counted twice)."""
+    """Bytes of the files under `paths`, each counted once. A Hugging Face snapshot links to its blobs: in the repo's
+    own folder (counted there) or, with newer huggingface_hub, in a `blobs` folder shared by every repo in the cache,
+    so a link's target is counted too, unless it was already."""
     total = 0
+    seen: set[tuple[int, int]] = set()
+
+    def add(st) -> None:
+        nonlocal total
+        if (st.st_dev, st.st_ino) not in seen:
+            seen.add((st.st_dev, st.st_ino))
+            total += st.st_size
     stack = [p for p in paths]
     while stack:
         p = stack.pop()
@@ -109,12 +118,14 @@ def disk_bytes(paths: list[Path]) -> int:
                         if e.is_dir(follow_symlinks=False):
                             stack.append(Path(e.path))
                         elif e.is_file(follow_symlinks=False):
-                            total += e.stat(follow_symlinks=False).st_size
+                            add(e.stat(follow_symlinks=False))
+                        elif e.is_symlink() and e.is_file(follow_symlinks=True):
+                            add(e.stat(follow_symlinks=True))
                     except OSError:
                         continue
         except (FileNotFoundError, NotADirectoryError, PermissionError):
             if p.is_file() and not p.is_symlink():
-                total += p.stat().st_size
+                add(p.stat())
     return total
 
 
@@ -125,6 +136,10 @@ def _fastembed_description(kind: str, model: str):
     try:
         if kind == "embed":
             from fastembed import TextEmbedding as Registry
+
+            from app.pipeline.index import register_extra_models
+
+            register_extra_models()
 
             classes = Registry.EMBEDDINGS_REGISTRY
         else:
@@ -240,8 +255,10 @@ def plan(settings=None) -> list[ModelSpec]:
                 specs.append(spec)
 
     cache = Path(s.model_cache_dir).resolve()  # where app.pipeline.index keeps fastembed's models
-    specs.append(_fastembed_spec("embedder", "Search by meaning", "embed", s.embed_model, cache))
-    specs.append(_fastembed_spec("reranker", "Search ranking", "rerank", s.rerank_model, cache))
+    from app.search_models import embed_model, rerank_model  # the install's own (recorded) models
+
+    specs.append(_fastembed_spec("embedder", "Search by meaning", "embed", embed_model(s), cache))
+    specs.append(_fastembed_spec("reranker", "Search ranking", "rerank", rerank_model(s), cache))
     return specs
 
 

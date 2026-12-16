@@ -9,7 +9,7 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-EMBED_DIM = 1024  # intfloat/multilingual-e5-large
+EMBED_DIM = 1024  # multilingual-e5-large (and its int8 export); app.search_models resizes it for other models
 
 
 class Base(DeclarativeBase):
@@ -551,3 +551,11 @@ class Profile(Base):
     signals_count: Mapped[int] = mapped_column(default=0, server_default="0")
     items_count: Mapped[int] = mapped_column(default=0, server_default="0")
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AppMeta(Base):
+    """Install-wide facts the app records about itself, e.g. which search models it uses (app.search_models)."""
+    __tablename__ = "app_meta"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = _now()

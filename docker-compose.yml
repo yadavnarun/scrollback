@@ -28,7 +28,7 @@ x-app: &app
     SCROLLBACK_CONFIG: /config/scrollback.yaml
   volumes:
     - data:/data                                   # media, thumbnails, backups, your access code
-    - models:/models                               # downloaded models (Whisper, OCR, embeddings): ~6 GB
+    - models:/models                               # downloaded models (Whisper, OCR, embeddings): ~3 GB
     - ${SCROLLBACK_CONFIG_DIR:-./config}:/config   # scrollback.yaml (+ prompts/); the app's Settings edit it
 
 services:

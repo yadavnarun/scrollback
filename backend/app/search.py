@@ -134,7 +134,8 @@ def _weak_meaning_matches(session: Session, reranker, query: str, hits: list[Ree
     - it is within `rerank_relative_gap` of the best meaning-only hit (one clear match beats a tail of weak ones);
     - when the query already matched some items by keyword, at least `rerank_keyword_floor` (only strong
       meaning matches join exact ones — "twttr" shouldn't also list unrelated items).
-    Calibrated on bge-reranker-v2-m3 logits (relevant matches score about -6.5 .. +2; unrelated ones -7 .. -11)."""
+    Calibrated on bge-reranker-v2-m3 logits (relevant matches score about -6.5 .. +2; unrelated ones -7 .. -11); its
+    int8 export (the default) scores on the same scale (scripts/eval_retrieval.py)."""
     from app.digest import has_substance
     from app.models import Reel
 

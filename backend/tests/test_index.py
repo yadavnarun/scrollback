@@ -55,10 +55,10 @@ import pytest  # noqa: E402
 
 @pytest.mark.slow
 def test_real_multilingual_embedder():
-    from app.config import get_settings
     from app.pipeline.index import FastEmbedder
+    from app.search_models import embed_model
 
-    e = FastEmbedder(get_settings().embed_model)
+    e = FastEmbedder(embed_model())
     en, hi, other = e.embed(["fear of losing money", "पैसे खोने का डर", "recipe for chocolate cake"])
     dot = lambda a, b: sum(x * y for x, y in zip(a, b)) / (sum(x * x for x in a) ** .5 * sum(y * y for y in b) ** .5)
     from app.models import EMBED_DIM

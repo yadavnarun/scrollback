@@ -155,12 +155,13 @@ def run_maintenance() -> None:
     from app.digest import enqueue_due_digest
     from app.notify import WebPushNotifier, maybe_send_recall_reminder
     from app.pipeline.index import FastEmbedder, reindex_all_missing
+    from app.search_models import embed_model
     from app.tidy import enqueue_maintenance
 
     s = get_settings()
     maybe_backup(s.data_dir.resolve())
     with session_factory()() as session:
-        reindex_all_missing(session, FastEmbedder(s.embed_model), on_batch=lambda: beat(s.data_dir))
+        reindex_all_missing(session, FastEmbedder(embed_model()), on_batch=lambda: beat(s.data_dir))
         enqueue_maintenance(session)
         enqueue_due_digest(session)
         session.commit()

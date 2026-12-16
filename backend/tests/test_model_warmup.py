@@ -39,9 +39,9 @@ def test_plan_follows_the_enabled_steps(tmp_path, monkeypatch):
     keys = [m.key for m in mw.plan(full)]
     assert keys == ["easyocr", "demucs", "whisper", "embedder", "reranker"]  # the order a save needs them
     plan = {m.key: m for m in mw.plan(full)}
-    assert plan["embedder"].exact and plan["embedder"].size > 2 * mw.GB  # fastembed's own size for e5-large
+    assert plan["embedder"].exact and 0.5 * mw.GB < plan["embedder"].size < mw.GB  # fastembed's size for e5-large-int8
     assert plan["whisper"].repo and "whisper" in plan["whisper"].repo
-    assert 5 * mw.GB < sum(m.size for m in plan.values()) < 8 * mw.GB
+    assert 2 * mw.GB < sum(m.size for m in plan.values()) < 4 * mw.GB  # "about 3 GB" in the docs
 
     lean = settings(tmp_path, pipeline={"steps": {"visual": {"enabled": False},
                                                   "transcribe": {"engine": "api", "separate_vocals": False}}})
@@ -73,6 +73,11 @@ def test_disk_bytes_counts_files_once(tmp_path):
     (tmp_path / "single.th").write_bytes(b"y" * 7)
     assert mw.disk_bytes([tmp_path / "blobs", tmp_path / "snap"]) == 100
     assert mw.disk_bytes([tmp_path / "single.th", tmp_path / "missing"]) == 7
+    # newer huggingface_hub: the repo folder only links into a `blobs` folder shared by the whole cache
+    (tmp_path / "models--org--repo" / "snapshots" / "abc").mkdir(parents=True)
+    (tmp_path / "models--org--repo" / "snapshots" / "abc" / "model.onnx").symlink_to(tmp_path / "blobs" / "abc")
+    (tmp_path / "models--org--repo" / "snapshots" / "abc" / "copy.onnx").symlink_to(tmp_path / "blobs" / "abc")
+    assert mw.disk_bytes([tmp_path / "models--org--repo"]) == 100
 
 
 def test_warm_up_downloads_everything_and_reports_ready(tmp_path):

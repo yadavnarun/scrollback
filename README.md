@@ -60,7 +60,7 @@ http://localhost:47613 and sign in. Prefer to do it by hand? See [docs/self-host
 > [!NOTE]
 > **Before you start**
 > - **Resources:** 8 GB of free RAM (10 GB+ for Docker Desktop) and about 25 GB of disk.
-> - **First run downloads models:** about 6 GB, in the background as soon as it starts (often 10–20 minutes). The app
+> - **First run downloads models:** about 3 GB, in the background as soon as it starts (often 10–20 minutes). The app
 >   shows the progress, and saves made meanwhile finish by themselves once it's done. A removable sample library lets
 >   you look around in the meantime.
 > - **AI:** in Docker you need an API key or a local Ollama. See [Bring your own AI](#bring-your-own-ai).

@@ -1,34 +1,36 @@
 """Fill an EMPTY database with a small, made-up demo library (for screenshots and trying the UI).
 
 Every creator, handle and item here is fictional sample content; thumbnails are generated
-abstract artwork. Search works for real: chunks are embedded with the configured model.
+abstract artwork. Search works for real: chunks are embedded with the configured local model
+(no AI provider is called). Everything belongs to the instance owner (made by the migrations;
+sign in with APP_TOKEN) and is filed in their personal vault.
 
-    createdb / point DATABASE_URL at a throwaway database, then:
-    DATABASE_URL=postgresql+psycopg://reel:reel@localhost:5433/reel_demo DATA_DIR=../data-demo \\
-        uv run alembic upgrade head && uv run python scripts/seed_demo.py
+From backend/, with a throwaway database:
+    docker compose -f ../docker-compose.dev.yml exec db createdb -U reel reel_demo
+    export DATABASE_URL=postgresql+psycopg://reel:reel@localhost:5433/reel_demo DATA_DIR=../data-demo
+    uv run alembic upgrade head && uv run python scripts/seed_demo.py
 
 Refuses to run on a database that already has items, so it can't mix into a real library.
 """
 import hashlib
 import random
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
-from sqlalchemy import func, select
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # backend/, for `app` (run as scripts/seed_demo.py)
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # scripts/, for demo_content
 
-from app.config import get_settings
-from app.db import session_factory
-from app.deps import get_embedder
-from app.models import (Collection, Conversation, Creator, Digest, Insight, Message, MetricsSnapshot, Profile, Reel,
-                        ReelCollection, ReelLink, ReviewCard, Topic)
-from app.pipeline.index import index_step
+from PIL import Image, ImageDraw, ImageFilter  # noqa: E402
+from sqlalchemy import func, select  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).parent))
+from app.models import (Collection, Conversation, Creator, Digest, Insight, Message, MetricsSnapshot,  # noqa: E402
+                        Profile, Reel, ReelCollection, ReelLink, ReviewCard, Topic, TopicSynthesis, VaultItem)
+from app.pipeline.index import index_step  # noqa: E402
+from app.vaults import create_user, instance_owner_id, personal_vault_id  # noqa: E402
 from demo_content import COLLECTED, CONVERSATIONS, DIGEST, ITEMS, LINKS, PROFILE, SYNTHESES, TOPICS  # noqa: E402
 
-NOW = datetime.now(timezone.utc)
 # Brand-compatible demo art (coral, tangerine, marker yellow, lime, mint, teal, rose, warm ink) — no purple→blue.
 PALETTES = [("#F7D36B", "#F06A3C"), ("#F4A259", "#E8452C"), ("#A8D672", "#2E9E78"), ("#5FC9B3", "#2F8F9D"),
             ("#F4A259", "#F7D36B"), ("#E8738F", "#F4A259"), ("#C6E07A", "#5FC9B3"), ("#3A3330", "#8A7F78")]
@@ -80,73 +82,104 @@ def thumb(path: Path, label: str, portrait: bool) -> None:
     img.save(path, quality=88)
 
 
-def main() -> None:
-    settings = get_settings()
-    embedder = get_embedder()
-    with session_factory()() as s:
-        if s.scalar(select(func.count()).select_from(Reel)):
-            sys.exit("This database already has items. Point DATABASE_URL at an empty demo database.")
-        topics = {n: Topic(name=n, description=d) for n, d in TOPICS.items()}
-        s.add_all(topics.values())
-        by_title: dict[str, Reel] = {}
-        for i, (kind, handle, topic, title, summary, tags, portrait, likes, insights, extra) in enumerate(ITEMS):
-            creator = None if handle is None else s.scalar(select(Creator).where(Creator.handle == handle)) or Creator(
-                platform=kind if kind in ("instagram", "youtube", "x", "reddit", "hn") else "web", handle=handle)
-            age = timedelta(hours=2 + i * 3) if i < 6 else timedelta(days=3 + i)
-            r = Reel(kind=kind, source_key=f"demo:{i}", url=None if kind in ("image", "video", "note") else f"https://example.com/demo/{i}", title=title, summary=summary,
-                     tags=tags, status="ready", creator=creator, topics=[topics[topic]],
-                     created_at=NOW - age, processed_at=NOW - age + timedelta(minutes=2),
-                     duration_s=45.0 + i * 7 if kind in ("instagram", "youtube") else None,
-                     features={"thumb_aspect": "portrait" if portrait else "landscape", **extra},
-                     raw_meta={"width": 1080, "height": 1920} if portrait else {"width": 1920, "height": 1080})
-            s.add(r); s.flush()
-            shot = (r.features or {}).pop("_screenshot", None)
-            if shot:
-                rel = f"reels/{r.id}/image-0.jpg"
-                screenshot(settings.data_dir / rel, shot)
-                r.thumb_path, r.images, r.screen_text = rel, [rel], "\n".join(shot)
-            elif kind not in ("hn", "reddit", "note"):
-                rel = f"reels/{r.id}/thumb.jpg"
-                thumb(settings.data_dir / rel, title, portrait)
-                r.thumb_path = rel
-            for pos, (text, imp, ikind, q, a, try_it) in enumerate(insights):
-                ins = Insight(position=pos, text=text, importance=imp, kind=ikind, question=q, answer=a, try_it=try_it,
-                              at_s=pos * 9.0 if r.duration_s else None)
-                r.insights.append(ins)
-                if q:
-                    ins.card = ReviewCard(due_at=NOW - timedelta(hours=1))
-            if likes:
-                s.add(MetricsSnapshot(reel_id=r.id, likes=likes, views=likes * 23, comments=likes // 40))
-            s.flush()
-            index_step(s, r, embedder)
-            by_title[title] = r
-        for a, b, reason in LINKS:
-            s.add(ReelLink(reel_id=by_title[a].id, other_id=by_title[b].id, reason=reason, score=0.9))
-        cols = {c.name: c for c in s.scalars(select(Collection))}
-        for name, items in COLLECTED.items():
-            col = cols.get(name) or Collection(name=name)
-            for title, source in items:
-                s.add(ReelCollection(reel_id=by_title[title].id, collection=col, source=source))
+class NotEmpty(Exception):
+    pass
 
-        def cite(n: int, title: str) -> dict:
-            r = by_title[title]
-            return {"n": n, "kind": r.kind, "title": r.title, "reel_id": r.id,
-                    "thumb_url": f"/media/{r.id}/thumb" if r.thumb_path else None,
-                    "creator_handle": r.creator.handle if r.creator else None}
-        for question, cited, answer in CONVERSATIONS:
-            conv = Conversation(title=question)
-            conv.messages = [Message(role="user", content=question),
-                             Message(role="assistant", content=answer,
-                                     citations=[cite(n, t) for n, t in enumerate(cited, 1)])]
-            s.add(conv)
-        cited, markdown = DIGEST
-        s.add(Digest(week_start=(NOW - timedelta(days=NOW.weekday())).date(), item_count=len(ITEMS),
-                     citations=[cite(n, t) for n, t in enumerate(cited, 1)], markdown=markdown))
-        for name, (cited, markdown) in SYNTHESES.items():
-            t = topics[name]
-            t.synthesis, t.synthesis_citations = markdown, [cite(n, x) for n, x in enumerate(cited, 1)]
-            t.synthesis_item_count, t.synthesis_at = len(cited), NOW
-        s.merge(Profile(id=1, markdown=PROFILE, built_at=NOW, signals_count=46, items_count=len(ITEMS)))
+
+def seed(s: Session, embedder, data_dir: Path) -> int:
+    """Add the demo library for the instance owner (flushes, doesn't commit). Returns the owner's user id."""
+    if s.scalar(select(func.count()).select_from(Reel)):
+        raise NotEmpty("This database already has items. Point DATABASE_URL at an empty demo database.")
+    now = datetime.now(timezone.utc)
+    owner = instance_owner_id(s) or create_user(s, "Owner", role="owner").id  # the migrations normally make it
+    vault = personal_vault_id(s, owner)
+    topics = {n: s.scalar(select(Topic).where(Topic.name == n)) or Topic(name=n, description=d)
+              for n, d in TOPICS.items()}
+    s.add_all(topics.values())
+    by_title: dict[str, Reel] = {}
+    for i, (kind, handle, topic, title, summary, tags, portrait, likes, insights, extra) in enumerate(ITEMS):
+        platform = kind if kind in ("instagram", "youtube", "x", "reddit", "hn") else "web"
+        creator = None if handle is None else s.scalar(select(Creator).where(
+            Creator.platform == platform, Creator.handle == handle)) or Creator(platform=platform, handle=handle)
+        age = timedelta(hours=2 + i * 3) if i < 6 else timedelta(days=3 + i)
+        r = Reel(kind=kind, source_key=f"demo:{i}", url=None if kind in ("image", "video", "note") else f"https://example.com/demo/{i}", title=title, summary=summary,
+                 tags=tags, status="ready", creator=creator, topics=[topics[topic]],
+                 created_at=now - age, processed_at=now - age + timedelta(minutes=2),
+                 duration_s=45.0 + i * 7 if kind in ("instagram", "youtube") else None,
+                 features={"thumb_aspect": "portrait" if portrait else "landscape", **extra},
+                 raw_meta={"width": 1080, "height": 1920} if portrait else {"width": 1920, "height": 1080})
+        r.vault_items.append(VaultItem(vault_id=vault, added_by=owner, added_at=now - age))
+        s.add(r); s.flush()
+        shot = (r.features or {}).pop("_screenshot", None)
+        if shot:
+            rel = f"reels/{r.id}/image-0.jpg"
+            screenshot(data_dir / rel, shot)
+            r.thumb_path, r.images, r.screen_text = rel, [rel], "\n".join(shot)
+        elif kind not in ("hn", "reddit", "note"):
+            rel = f"reels/{r.id}/thumb.jpg"
+            thumb(data_dir / rel, title, portrait)
+            r.thumb_path = rel
+        for pos, (text, imp, ikind, q, a, try_it) in enumerate(insights):
+            ins = Insight(position=pos, text=text, importance=imp, kind=ikind, question=q, answer=a, try_it=try_it,
+                          at_s=pos * 9.0 if r.duration_s else None)
+            r.insights.append(ins)
+            if q:  # the owner's Recall card, due now
+                ins.cards.append(ReviewCard(user_id=owner, due_at=now - timedelta(hours=1), state=1, step=0))
+        if likes:
+            s.add(MetricsSnapshot(reel_id=r.id, likes=likes, views=likes * 23, comments=likes // 40))
+        s.flush()
+        index_step(s, r, embedder)
+        by_title[title] = r
+    for a, b, reason in LINKS:
+        s.add(ReelLink(reel_id=by_title[a].id, other_id=by_title[b].id, reason=reason, score=0.9, kind="same_idea"))
+    cols = {c.name: c for c in s.scalars(select(Collection).where(Collection.user_id == owner))}
+    for pos, (name, items) in enumerate(COLLECTED.items()):
+        col = cols.get(name) or Collection(user_id=owner, name=name, position=pos)
+        for title, source in items:
+            s.add(ReelCollection(reel_id=by_title[title].id, collection=col, source=source))
+
+    def cite(n: int, title: str) -> dict:
+        r = by_title[title]
+        return {"n": n, "kind": r.kind, "title": r.title, "reel_id": r.id,
+                "thumb_url": f"/media/{r.id}/thumb" if r.thumb_path else None,
+                "creator_handle": r.creator.handle if r.creator else None}
+    for question, cited, answer in CONVERSATIONS:
+        conv = Conversation(user_id=owner, scope="all", title=question)
+        conv.messages = [Message(role="user", content=question),
+                         Message(role="assistant", content=answer,
+                                 citations=[cite(n, t) for n, t in enumerate(cited, 1)])]
+        s.add(conv)
+    cited, markdown = DIGEST
+    s.add(Digest(vault_id=vault, week_start=this_week(), item_count=len(ITEMS),
+                 citations=[cite(n, t) for n, t in enumerate(cited, 1)], markdown=markdown))
+    for name, (cited, markdown) in SYNTHESES.items():
+        s.add(TopicSynthesis(topic_id=topics[name].id, vault_id=vault, markdown=markdown,
+                             citations=[cite(n, x) for n, x in enumerate(cited, 1)], item_count=len(cited),
+                             built_at=now))
+    profile = s.get(Profile, owner) or Profile(user_id=owner)
+    profile.markdown, profile.built_at, profile.signals_count, profile.items_count = PROFILE, now, 46, len(ITEMS)
+    s.add(profile)
+    s.flush()
+    return owner
+
+
+def this_week() -> date:
+    from app.api.practice import this_week as week  # Monday of this week, local time (as digests are dated)
+
+    return week()
+
+
+def main() -> None:
+    from app.config import get_settings
+    from app.db import session_factory
+    from app.deps import get_embedder
+
+    settings = get_settings()
+    with session_factory()() as s:
+        try:
+            seed(s, get_embedder(), settings.data_dir)
+        except NotEmpty as e:
+            sys.exit(str(e))
         s.commit()
     print(f"Seeded {len(ITEMS)} demo items into {settings.database_url.rsplit('@', 1)[-1]}")
 

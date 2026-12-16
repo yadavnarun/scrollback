@@ -1,6 +1,6 @@
 [project]
 name = "scrollback"
-version = "0.1.0"
+version = "0.2.0"
 description = "Everything you saved from the feed, actually remembered: a self-hosted app that watches, files and resurfaces what you save."
 readme = "README.md"
 requires-python = ">=3.12"

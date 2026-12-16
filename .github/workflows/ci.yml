@@ -134,23 +134,20 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.ci == 'true'
     # Linux, CPU: faster-whisper instead of MLX (MLX-only tests are skipped), CPU-only PyTorch (`--extra cpu`), and
-    # Postgres + pgvector as a service container on :5433 like the dev database.
+    # Postgres + pgvector from apt.postgresql.org on :5433 like the dev database (not a Docker Hub service container:
+    # its pulls from GitHub's runners get rate-limited or refused).
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:pg17
-        env:
-          POSTGRES_USER: reel
-          POSTGRES_PASSWORD: reel
-          POSTGRES_DB: reel
-        ports: ["5433:5432"]
-        options: >-
-          --health-cmd "pg_isready -U reel"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
     steps:
       - uses: actions/checkout@v4
+      - name: Install Postgres 17 + pgvector and start it on :5433
+        run: |
+          echo "create_main_cluster = false" | sudo tee -a /etc/postgresql-common/createcluster.conf
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-17 postgresql-17-pgvector
+          PG=/usr/lib/postgresql/17/bin
+          "$PG/initdb" -D "$RUNNER_TEMP/pg" -U reel --auth=trust
+          "$PG/pg_ctl" -D "$RUNNER_TEMP/pg" -o "-p 5433 -k $RUNNER_TEMP" -l "$RUNNER_TEMP/pg.log" start
+          "$PG/createdb" -h localhost -p 5433 -U reel reel
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - uses: astral-sh/setup-uv@v5

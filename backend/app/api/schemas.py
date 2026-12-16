@@ -12,7 +12,7 @@ def _aspect(r: Reel) -> str:
     w, h = meta.get("width"), meta.get("height")
     if w and h:
         return "portrait" if h > w else "landscape"
-    return "portrait" if r.kind == "instagram" else "landscape"
+    return "portrait" if r.kind in ("instagram", "tiktok") else "landscape"
 
 
 def collection_refs(r, user_id: int | None = None):

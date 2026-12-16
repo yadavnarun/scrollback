@@ -319,6 +319,17 @@
           ],
           "default": null
         },
+        "tiktok": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "x": {
           "anyOf": [
             {
@@ -757,6 +768,9 @@
           "$ref": "#/$defs/SourceConfig"
         },
         "youtube": {
+          "$ref": "#/$defs/SourceConfig"
+        },
+        "tiktok": {
           "$ref": "#/$defs/SourceConfig"
         },
         "x": {

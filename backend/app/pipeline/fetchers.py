@@ -12,7 +12,8 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from app.pipeline.fetch import Downloader, DownloadFailed, DownloadResult, TemporaryFailure, unreachable
+from app.pipeline.fetch import (Downloader, DownloadFailed, DownloadResult, NoVideo, TemporaryFailure, result_from_info,
+                                unreachable)
 
 TEMPORARY_STATUS = {408, 425, 429, 500, 502, 503, 504}
 
@@ -969,3 +970,84 @@ class InstagramFetcher:
         return DownloadResult(video_path=None, caption=caption or None, image_paths=images, uploader_handle=handle,
                               like_count=likes, comment_count=comments,
                               raw={"preview_only": True, "og_title": og.get("title"), "url": url})
+
+
+_TT_POST = re.compile(r"^https?://(?:www\.|m\.)?tiktok\.com/@([\w.-]*)/(video|photo)/(\d+)")
+_TT_SHORT = re.compile(r"^https?://(?:(?:vm|vt)\.tiktok\.com/|(?:www\.)?tiktok\.com/t/)")
+_TT_REGION_PAGE = re.compile(r"^(?:https?://[^/]+)?/[a-z]{2}/about/?(?:[?#]|$)")
+
+
+class TikTokFetcher:
+    """TikTok via yt-dlp, no account needed: the video plus its caption, author, counts and posted time. A photo post
+    (a slideshow set to music) has no video, so it keeps the caption, counts and cover image instead."""
+
+    def __init__(self, video: Downloader, http: httpx.Client | None = None):
+        self.video, self.http = video, http or default_http()
+
+    def _resolve_short(self, url: str) -> str:
+        """vm.tiktok.com/<code> and tiktok.com/t/<code> redirect to /@user/video/<id>; follow just the redirects."""
+        try:
+            r = self.http.head(url, headers={"User-Agent": CRAWLER_UA}, follow_redirects=True)
+            for hop in [*r.history, r]:
+                target = urljoin(str(hop.url), str(hop.headers.get("location") or hop.url))
+                if (m := _TT_POST.match(target)):
+                    return f"https://www.tiktok.com/@{m.group(1)}/{m.group(2)}/{m.group(3)}"
+        except httpx.HTTPError:
+            pass
+        return url  # yt-dlp's own short-link extractor gets a second try
+
+    def _region_blocked(self, url: str) -> bool:
+        """TikTok answers from countries where it is banned with a redirect to its "/<country>/about" page."""
+        try:
+            r = self.http.head(url, headers={"User-Agent": CRAWLER_UA}, follow_redirects=False)
+        except httpx.HTTPError:
+            return False
+        return r.is_redirect and bool(_TT_REGION_PAGE.match(r.headers.get("location") or ""))
+
+    def download(self, url: str, dest_dir: Path, cookies: Path | None) -> DownloadResult:
+        if _TT_SHORT.match(url):
+            url = self._resolve_short(url)
+        m = _TT_POST.match(url)
+        try:
+            if m and m.group(2) == "photo":
+                return self._photo(url, dest_dir)
+            try:
+                result = self.video.download(url, dest_dir, None)
+            except NoVideo:  # a photo post behind a /video/ link
+                return self._photo(url, dest_dir)
+        except TemporaryFailure:
+            raise
+        except DownloadFailed as e:
+            if self._region_blocked(url):
+                raise DownloadFailed("TikTok isn't available in the country this server is in, so it can't be saved "
+                                     "from here.", detail=e.detail or str(e)) from e
+            raise
+        return self._finish(result, url)
+
+    def _photo(self, url: str, dest_dir: Path) -> DownloadResult:
+        info_of = getattr(self.video, "info", None)
+        if info_of is None:
+            raise DownloadFailed("This TikTok is a photo post, which can't be saved yet.")
+        # yt-dlp reads a photo post through its /video/ address (the post's music is its only format)
+        info = info_of(_TT_POST.sub(lambda m: f"https://www.tiktok.com/@{m.group(1)}/video/{m.group(3)}", url))
+        result = result_from_info(info, None)
+        if (thumb := info.get("thumbnail")) and (saved := save_image(self.http, thumb, dest_dir, "image_0")):
+            result.image_paths = [saved]
+        if not (result.caption or "").strip() and not result.image_paths:
+            raise DownloadFailed("Couldn't read this TikTok photo post — it has no caption and its photos "
+                                 "couldn't be downloaded.", detail=f"yt-dlp info keys: {sorted(info)[:40]}")
+        result.duration_s = None  # that's the music's length
+        result.raw["photo_post"] = True
+        return self._finish(result, url)
+
+    @staticmethod
+    def _finish(result: DownloadResult, url: str) -> DownloadResult:
+        """Note the post's canonical link (used to re-key a short link to the post's id)."""
+        raw = dict(result.raw or {})
+        if (vid := str(raw.get("id") or "")).isdigit():
+            m = _TT_POST.match(url)
+            handle = (m.group(1) if m and m.group(3) == vid else "") or raw.get("uploader") or ""
+            what = "photo" if raw.get("photo_post") else "video"
+            raw["resolved_url"] = f"https://www.tiktok.com/@{handle}/{what}/{vid}"
+        result.raw = raw
+        return result

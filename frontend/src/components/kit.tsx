@@ -37,7 +37,7 @@ export { toast };
 
 /** "@handle" for social accounts; subreddits and sites (r/startups, news.ycombinator.com) read as-is. */
 export function at(handle: string, kind?: string | null): string {
-  return kind && ["instagram", "youtube", "x"].includes(kind) && !handle.startsWith("r/") ? `@${handle}` : handle;
+  return kind && ["instagram", "youtube", "tiktok", "x"].includes(kind) && !handle.startsWith("r/") ? `@${handle}` : handle;
 }
 
 /** A meta line split by "·" that never leaves a separator dangling at the start or end of a wrapped line. */

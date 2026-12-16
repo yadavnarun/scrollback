@@ -344,7 +344,7 @@ export default function Settings() {
             </>}
           </Row>
           <Row icon={<Globe />} title="Everything else" badge={<Badge tone="ok">Ready</Badge>}>
-            YouTube, X, Bluesky, Hacker News, web pages, documents, audio, screenshots and screen recordings work without setup.
+            YouTube, TikTok, X, Bluesky, Hacker News, web pages, documents, audio, screenshots and screen recordings work without setup.
           </Row>
         </Rows>
 

@@ -39,6 +39,7 @@ function guessKind(url: string): string {
   if (/\b(bsky\.app|main\.bsky\.dev)\/profile\/[^/]+\/post\//.test(u)) return "bluesky";
   if (u.includes("instagram.com") || u.includes("instagr.am")) return "instagram";
   if (u.includes("youtu")) return "youtube";
+  if (/\b((www|m|vm|vt)\.)?tiktok\.com\//.test(u)) return "tiktok";
   if (/\b(x|twitter)\.com/.test(u)) return "x";
   if (u.includes("reddit.com") || u.includes("redd.it")) return "reddit";
   if (u.includes("news.ycombinator.com")) return "hn";

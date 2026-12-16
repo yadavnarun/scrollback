@@ -28,7 +28,7 @@ TEMPLATES: dict[str, dict] = {
         "variables": {
             "max_key_points": "most key points for this save", "owner": "what the app learned about the owner ('' if nothing)",
             "kind": "kind of save (instagram, youtube, web, …)", "kind_label": "kind in words (\"YouTube video\")",
-            "is_video": "true for Instagram/YouTube", "source_title": "the original title or None",
+            "is_video": "true for Instagram/YouTube/TikTok", "source_title": "the original title or None",
             "existing_topics": "list of {name, count, description}", "corrections": "list of the owner's recent topic fixes (text)",
             "collections": "list of {name, description, examples: [titles]}", "existing_tags": "list of (tag, count)",
             "frame_names": "image file names in the working folder", "caption": "caption or None", "body_text": "article/post text",

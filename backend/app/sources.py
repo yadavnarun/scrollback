@@ -33,6 +33,10 @@ def _youtube(host: str, path: str, query: dict) -> str | None:
 
 _ARXIV = re.compile(r"^/(?:abs|pdf|html)/((?:\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?)(?:\.pdf)?/?$")
 _BSKY = re.compile(r"^/profile/((?:did:[a-z]+:[A-Za-z0-9._:%-]+)|[A-Za-z0-9.-]+)/post/([A-Za-z0-9._~:-]+)/?$")
+_TIKTOK_HOSTS = ("tiktok.com", "www.tiktok.com", "m.tiktok.com")
+_TIKTOK_SHORT_HOSTS = ("vm.tiktok.com", "vt.tiktok.com")
+_TIKTOK_POST = re.compile(r"^/@([\w.-]*)/(video|photo)/(\d+)")
+_TIKTOK_BARE = re.compile(r"^/(?:v/|embed/(?:v2/)?|share/video/)(\d+)")  # old mobile, embed and share links
 _GOOGLE_FILE = re.compile(r"^/(document|presentation|spreadsheets)/d/([A-Za-z0-9_-]{20,})")
 
 
@@ -59,6 +63,23 @@ def _normalize_web(parts) -> tuple[str, str]:
     url = urlunsplit((parts.scheme.lower(), netloc, path or "/", query, ""))
     key_host = host.removeprefix("www.")
     return f"web:{key_host}{path}" + (f"?{query}" if query else ""), url
+
+
+def _tiktok(host: str, path: str) -> ParsedSource | None:
+    if host in _TIKTOK_HOSTS and (m := _TIKTOK_POST.match(path)):
+        user, what, vid = m.groups()
+        return ParsedSource("tiktok", f"tiktok:{vid}", f"https://www.tiktok.com/@{user}/{what}/{vid}")
+    if host in _TIKTOK_HOSTS and (m := _TIKTOK_BARE.match(path)):
+        return ParsedSource("tiktok", f"tiktok:{m.group(1)}", f"https://www.tiktok.com/@/video/{m.group(1)}")
+    # Short links (vm.tiktok.com/<code>, tiktok.com/t/<code>) only redirect to the post: parse_source stays offline, so
+    # they're keyed by the code and re-keyed to the post's id once the fetch has followed the redirect.
+    m = (re.match(r"^/([A-Za-z0-9]+)/?$", path) if host in _TIKTOK_SHORT_HOSTS
+         else re.match(r"^/t/([A-Za-z0-9]+)/?$", path) if host in _TIKTOK_HOSTS else None)
+    if m:
+        code = m.group(1)
+        url = f"https://{host}/{code}/" if host in _TIKTOK_SHORT_HOSTS else f"https://www.tiktok.com/t/{code}/"
+        return ParsedSource("tiktok", f"tiktok-share:{code}", url)
+    return None
 
 
 def parse_source(text: str) -> ParsedSource:
@@ -116,6 +137,9 @@ def parse_source(text: str) -> ParsedSource:
         # on every share and on whole imports). Links shared from the app use the handle, so the same post dedupes.
         ident, rkey = mm.group(1).lower(), mm.group(2)
         return ParsedSource("bluesky", f"bluesky:{ident}/{rkey}", f"https://bsky.app/profile/{ident}/post/{rkey}")
+
+    if (tiktok := _tiktok(host, path)) is not None:
+        return tiktok
 
     if host == "news.ycombinator.com" and path == "/item" and query.get("id", "").isdigit():
         return ParsedSource("hn", f"hn:{query['id']}", f"https://news.ycombinator.com/item?id={query['id']}")

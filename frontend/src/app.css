@@ -79,6 +79,7 @@
   --t-ochre: oklch(0.6 0.11 80);   /* source hue only: documents */
   --t-teal: oklch(0.55 0.09 188);  /* source hue only: audio */
   --t-azure: oklch(0.6 0.19 258);  /* source hue only: Bluesky (more saturated than sky, the web's) */
+  --t-plum: oklch(0.55 0.2 308);   /* source hue only: TikTok (between iris and orchid, darker than both) */
 
   --shadow-color: 35 25% 20%;
   color-scheme: light;
@@ -127,6 +128,7 @@
     --t-ochre: oklch(0.8 0.1 82);
     --t-teal: oklch(0.76 0.09 188);
     --t-azure: oklch(0.74 0.15 258);
+    --t-plum: oklch(0.72 0.16 308);
 
     --shadow-color: 30 30% 2%;
     color-scheme: dark;
@@ -198,6 +200,7 @@ body:has([data-bottom-bar="measured"]) { --toast-bottom: calc(var(--tabbar-h) + 
   --color-t-ochre: var(--t-ochre);
   --color-t-teal: var(--t-teal);
   --color-t-azure: var(--t-azure);
+  --color-t-plum: var(--t-plum);
 
   --radius-sm: calc(var(--radius) - 6px);
   --radius-md: calc(var(--radius) - 3px);
@@ -292,7 +295,7 @@ body:has([data-bottom-bar="measured"]) { --toast-bottom: calc(var(--tabbar-h) + 
   .k-reddit { --kh: var(--t-tangerine); } .k-hn { --kh: var(--t-lime); } .k-web { --kh: var(--t-sky); }
   .k-image { --kh: var(--t-mint); } .k-video { --kh: var(--t-iris); } .k-note { --kh: var(--t-clay); } .k-answer { --kh: var(--t-cyan); }
   .k-document { --kh: var(--t-ochre); } .k-audio { --kh: var(--t-teal); }
-  .k-bluesky { --kh: var(--t-azure); }
+  .k-bluesky { --kh: var(--t-azure); } .k-tiktok { --kh: var(--t-plum); }
 
   /* ---- Markdown (Claude answers, digests, "What you know"); headings are styled by <Markdown> itself. ----
      Long paragraphs wrap normally: `pretty` + glued citation pills left lines ~30% short. */

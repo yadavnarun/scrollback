@@ -552,6 +552,11 @@ QUERIES = [
     ("धीमी कसरत जिसमें बात कर सकें", ["ज़ोन 2 कार्डियो क्या है और क्यों ज़रूरी है", S["zone2"],
                                      "Find your zone 2 heart rate with the talk test"]),
     ("पानी के छींटों का स्लो मोशन", ["स्लो मोशन वीडियो कैसे शूट करें", S["splash"]]),
+    # ---- paraphrases that share few words with the answer, one of them also matching other saves by keyword
+    ("acquiring early customers cheaply", [S["pod"], S["reddit100"], "पहले 100 ग्राहक कैसे पाएं",
+                                           "Cold emails that landed our first B2B customers"]),
+    ("cheap customer acquisition", [S["pod"], S["reddit100"], "पहले 100 ग्राहक कैसे पाएं",
+                                    "Cold emails that landed our first B2B customers"]),
     # ---- English query, Hindi answer (cross-lingual)
     ("investing a fixed amount in mutual funds every month", ["SIP क्या है: म्यूचुअल फंड में हर महीने निवेश"]),
 ]
@@ -564,4 +569,9 @@ NO_ANSWER = [
     "how to knit a scarf",
     "visa requirements for japan",
     "मछली पकड़ने का सबसे अच्छा समय",
+    # share a word with saves in the library, but are about something else (the keyword-floor case)
+    "slow cooker chili recipe",
+    "customer support ticketing software comparison",
+    "pasta machine repair",
+    "first aid for a sprained ankle",
 ]

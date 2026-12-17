@@ -186,7 +186,7 @@ class SearchConfig(Section):
     max_distance: float = Field(0.3, ge=0, le=2, description="How loosely meaning-based search may match (cosine distance; the reranker decides relevance). SEARCH_MAX_DISTANCE.")
     related_max_distance: float = Field(0.2, ge=0, le=2, description="How close another save must be to show as related (RELATED_MAX_DISTANCE).")
     connect_max_distance: float = Field(0.21, ge=0, le=2, description="How close earlier saves must be to be linked to a new one (CONNECT_MAX_DISTANCE).")
-    rerank_min_score: float = Field(-7.0, description="Relevance floor for meaning-only matches (cross-encoder score).")
+    rerank_min_score: float = Field(-6.0, description="Relevance floor for meaning-only matches (cross-encoder score).")
     rerank_relative_gap: float = Field(3.0, ge=0, description="…and no more than this below the best meaning-only match.")
     rerank_keyword_floor: float = Field(-3.0, description="…and at least this when the query also matched saves by keyword.")
 

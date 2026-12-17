@@ -40,6 +40,12 @@ Results, 2026-12-17 (348 chunks, 69 queries, 6 no-answer; Apple M4 Pro CPU; late
     paraphrase-multilingual-MiniLM-L12 + v2-m3-int8, max_distance 1.0   0.79  93.8  93.8  96.4  85.0  4/6  94.4
     bge-m3 + v2-m3-int8, max_distance 1.0    2.84  92.6  92.6  95.7  79.4       4/6              95.0
 
+2026-12-17, later: 2 paraphrase queries and 4 no-answer queries that share a word or theme with a save were added
+(the paraphrases list a Hindi item among their answers, so they count towards the Hindi column too). With
+e5-large-int8 + v2-m3-int8: search.rerank_min_score -7 → R@5 91.8, MRR 95.1, no-answer empty 8/10; -6 (now the
+default) → 91.8, 95.8, 10/10; -5 → 91.8, 96.5, 10/10; -4 → 89.0, 93.7, 10/10 (real answers start to drop).
+rerank_keyword_floor -3 … -7 made no difference on this corpus.
+
 Without a reranker recall is higher but nothing is ever "no results" and MRR drops 10 points; the e5 int8 exports
 match their full-precision originals (cosine 0.996 between their vectors, distances within 0.003 on average).
 """
@@ -259,7 +265,9 @@ def evaluate(session, embedder, reranker) -> dict:
                      "rr": 0.0 if first is None else 1.0 / (first + 1), "hit1": hits[:1],
                      "d5": len(rel & set(dense[:5])) / len(rel), "drr": 0.0 if dfirst is None else 1.0 / (dfirst + 1),
                      "hindi": any("ऀ" <= ch <= "ॿ" for ch in q + "".join(relevant))})
-    empty = [len(hybrid_search(session, embedder, q, limit=10, reranker=reranker)) for q in NO_ANSWER]
+    leaks = {q: [title_of[h.reel_id] for h in hybrid_search(session, embedder, q, limit=10, reranker=reranker)]
+             for q in NO_ANSWER}
+    empty = [len(found) for found in leaks.values()]
 
     def avg(key, sel=lambda r: True):
         xs = [r[key] for r in rows if sel(r)]
@@ -269,7 +277,8 @@ def evaluate(session, embedder, reranker) -> dict:
             "dense_recall@5": avg("d5"), "dense_mrr": avg("drr"),
             "no_answer_empty": f"{sum(n == 0 for n in empty)}/{len(empty)}",
             "no_answer_hits": sum(empty) / len(empty), "queries": len(rows),
-            "misses": [r["q"] for r in rows if r["rr"] == 0]}
+            "misses": [r["q"] for r in rows if r["rr"] == 0],
+            "no_answer_leaks": {q: found[:3] for q, found in leaks.items() if found}}
 
 
 # ------------------------------------------------------------------------------------------------ main
@@ -358,7 +367,7 @@ def main() -> None:
                 results.append(row)
                 print(f"{m} + {rm} @ {row['max_distance']}: R@5 {res['recall@5']:.1f}  R@10 {res['recall@10']:.1f}  "
                       f"MRR {res['mrr']:.1f}  hindi R@5 {res['hindi_recall@5']:.1f}  "
-                      f"no-answer empty {res['no_answer_empty']}  misses {res['misses']}", flush=True)
+                      f"no-answer empty {res['no_answer_empty']}  misses {res['misses']}  no-answer leaks {res['no_answer_leaks']}", flush=True)
         if a.prune_models and rr is not None:
             prune("rerank", rm)
 

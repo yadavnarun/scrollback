@@ -701,7 +701,7 @@
           "type": "number"
         },
         "rerank_min_score": {
-          "default": -7.0,
+          "default": -6.0,
           "description": "Relevance floor for meaning-only matches (cross-encoder score).",
           "title": "Rerank Min Score",
           "type": "number"

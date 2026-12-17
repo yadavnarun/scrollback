@@ -167,3 +167,19 @@ def test_migration_marks_installs_that_already_had_items(engine):
             with admin.connect() as c:
                 c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
     admin.dispose()
+
+
+def test_startup_sync_retries_a_passing_failure(monkeypatch):
+    calls = []
+
+    def flaky(session):
+        calls.append(1)
+        if len(calls) < 3:
+            raise RuntimeError("database restarting")
+        return {"embed_model": "e", "rerank_model": "r"}
+
+    monkeypatch.setattr(sm, "sync", flaky)
+    assert sm.sync_at_startup(wait=0) == {"embed_model": "e", "rerank_model": "r"} and len(calls) == 3
+    calls.clear()
+    monkeypatch.setattr(sm, "sync", lambda session: (calls.append(1), (_ for _ in ()).throw(RuntimeError("down")))[1])
+    assert sm.sync_at_startup(attempts=2, wait=0) is None and len(calls) == 2

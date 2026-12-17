@@ -66,7 +66,12 @@ def grade(card_id: int, body: Grade, user: User = Depends(current_user), session
     if card is None or card.user_id != user.id:
         raise HTTPException(status_code=404, detail="Card not found")
     last = card.last_reviewed_at
-    if last is not None and body.at is not None and _aware(last) >= _aware(body.at) - timedelta(seconds=5):
+    # The device's answer time identifies the review: a grade re-sent with the same `at` already landed. (Matched
+    # exactly, never compared with the server's clock, which the device's may differ from.)
+    at = _aware(body.at).astimezone(timezone.utc).isoformat(timespec="milliseconds") if body.at else None
+    if at and session.scalar(select(Event.id).where(Event.kind == "recall_grade", Event.user_id == user.id,
+                                                    Event.insight_id == card.insight_id,
+                                                    Event.data.contains({"at": at})).limit(1)):
         return {"id": card.id, "due_at": card.due_at.isoformat(), "interval_days": card.interval_days, "duplicate": True}
     if last is not None and datetime.now(timezone.utc) - _aware(last) < REGRADE_GUARD:
         prev = session.scalar(select(Event).where(Event.kind == "recall_grade", Event.insight_id == card.insight_id,
@@ -81,7 +86,7 @@ def grade(card_id: int, body: Grade, user: User = Depends(current_user), session
     before = _snapshot(card)
     schedule(card, body.grade)
     record(session, "recall_grade", user_id=user.id, reel_id=card.insight.reel_id, insight_id=card.insight_id, grade=body.grade, reps=card.reps,
-           before=before)
+           before=before, **({"at": at} if at else {}))
     session.commit()
     return {"id": card.id, "due_at": card.due_at.isoformat(), "interval_days": card.interval_days, "duplicate": False}
 
@@ -160,8 +165,8 @@ def anki_notes(session: Session, user: User, origin: str) -> str:
 
     from app.sample import is_sample
 
-    def text(s: str) -> str:  # element text: <, > and & only (attributes use escape(), quotes too)
-        return escape(s, quote=False)
+    def text(s: str) -> str:  # element text: <, >, & and " (a field starting with " would be read as a quoted field);
+        return escape(s, quote=False).replace('"', "&quot;")  # apostrophes stay readable in Anki's editor
 
     cards = session.scalars(
         select(ReviewCard).join(Insight).join(Reel)

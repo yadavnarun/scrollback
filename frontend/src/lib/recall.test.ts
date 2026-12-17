@@ -174,4 +174,28 @@ describe("answers are written down until the server has them", () => {
     expect(pendingGrades.list().map((p) => p.id)).toEqual([3]);
     vi.unstubAllGlobals();
   });
+
+  it("counts only grades the server applied, not re-sends it already had", async () => {
+    store();
+    pendingGrades.add({ id: 1, grade: "good", at: "2026-12-17T08:00:00Z" });
+    pendingGrades.add({ id: 2, grade: "good", at: "2026-12-17T08:00:05Z" });
+    const n = await replayPendingGrades(async (id) => ({ duplicate: id === 1 }));
+    expect(n).toBe(1);
+    expect(pendingGrades.list()).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps each signed-in user's answers apart, and hands the old shared list to the first", () => {
+    const m = store();
+    m.set("scrollback.recall-pending", JSON.stringify([{ id: 9, grade: "good", at: "2026-12-16T08:00:00Z" }]));
+    pendingGrades.forUser(1);
+    expect(pendingGrades.list().map((p) => p.id)).toEqual([9]);
+    pendingGrades.add({ id: 10, grade: "fuzzy", at: "2026-12-17T08:00:00Z" });
+    pendingGrades.forUser(2);
+    expect(pendingGrades.list()).toEqual([]);
+    pendingGrades.forUser(1);
+    expect(pendingGrades.list().map((p) => p.id)).toEqual([9, 10]);
+    expect(m.has("scrollback.recall-pending")).toBe(false);
+    vi.unstubAllGlobals();
+  });
 });

@@ -116,15 +116,23 @@ def sync(session: Session, settings=None) -> dict[str, str]:
     return dict(active)
 
 
-def sync_at_startup() -> dict[str, str] | None:
-    """`sync` with the app's database; on failure (no database yet, tables missing) the configured models are used."""
+def sync_at_startup(attempts: int = 5, wait: float = 2.0) -> dict[str, str] | None:
+    """`sync` with the app's database, retried a few times (the database restarting, a lock timeout): a process that
+    skipped it would embed with the configured default instead of the install's recorded model. If it still fails
+    (no database, tables missing), the configured models are used."""
+    import time
+
     from app.db import session_factory
 
-    try:
-        with session_factory()() as session:
-            active = sync(session)
-        log.info("search models: %s", ", ".join(active.values()))
-        return active
-    except Exception:  # noqa: BLE001
-        log.exception("couldn't read the recorded search models; using the configured ones")
-        return None
+    for attempt in range(1, attempts + 1):
+        try:
+            with session_factory()() as session:
+                active = sync(session)
+            log.info("search models: %s", ", ".join(active.values()))
+            return active
+        except Exception:  # noqa: BLE001
+            if attempt == attempts:
+                log.exception("couldn't read the recorded search models; using the configured ones")
+                return None
+            log.warning("couldn't read the recorded search models (attempt %s of %s); retrying", attempt, attempts)
+            time.sleep(wait * attempt)

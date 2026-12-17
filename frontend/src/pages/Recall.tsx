@@ -56,7 +56,9 @@ export default function Recall() {
     const list = unsavedRef.current;
     if (!list.length || retryBusy.current) return;
     retryBusy.current = true; setRetrying(true);
-    const res = await Promise.allSettled(list.map((u) => recallApi.grade(u.card.id, u.grade)));
+    // With when each was answered, so one that did land (only its reply was lost) comes back as a duplicate.
+    const answered = new Map(pendingGrades.list().map((p) => [p.id, p.at]));
+    const res = await Promise.allSettled(list.map((u) => recallApi.grade(u.card.id, u.grade, answered.get(u.card.id))));
     const saved = new Set(list.filter((_, n) => res[n].status === "fulfilled"));
     const ids = new Set([...saved].map((u) => u.card.id));
     pendingGrades.list().filter((p) => ids.has(p.id)).forEach((p) => pendingGrades.remove(p));

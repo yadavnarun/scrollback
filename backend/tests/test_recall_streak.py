@@ -44,8 +44,8 @@ def test_only_recall_answers_count(db_session, owner_id):
 
 
 def test_a_resent_grade_is_not_a_second_review(authed, db_session, owner_id):
-    """The app re-sends a grade it isn't sure landed (with when it was answered); one the card has moved past is a
-    duplicate, however much later it arrives."""
+    """The app re-sends a grade it isn't sure landed (with when it was answered on the device); the same answer time is
+    a duplicate however much later it arrives, and whatever the device's clock says, while a new answer counts."""
     from datetime import timezone
 
     from app.models import Insight, Reel, ReviewCard
@@ -58,12 +58,21 @@ def test_a_resent_grade_is_not_a_second_review(authed, db_session, owner_id):
     card = ReviewCard(user_id=owner_id, insight_id=ins.id, due_at=datetime.now(timezone.utc) - timedelta(hours=1))
     db_session.add(card)
     db_session.flush()
-    answered = datetime.now(timezone.utc)
+    answered = datetime.now(timezone.utc) + timedelta(minutes=10)  # a device clock running 10 minutes fast
     first = authed.post(f"/api/review/{card.id}", json={"grade": "good", "at": answered.isoformat()}).json()
     assert first["duplicate"] is False
-    card.last_reviewed_at = answered - timedelta(seconds=1)  # as if it landed a while ago, past the double-tap guard
-    db_session.flush()
+
+    def later(minutes):  # as if the last review landed that long ago, past the double-tap guard
+        card.last_reviewed_at = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+        db_session.flush()
+
+    later(5)
     again = authed.post(f"/api/review/{card.id}", json={"grade": "good", "at": answered.isoformat()}).json()
     assert again["duplicate"] is True
     db_session.refresh(card)
     assert card.reps == 1
+    later(5)
+    behind = datetime.now(timezone.utc) - timedelta(minutes=30)  # a new answer from a device running 30 minutes slow
+    assert authed.post(f"/api/review/{card.id}", json={"grade": "good", "at": behind.isoformat()}).json()["duplicate"] is False
+    db_session.refresh(card)
+    assert card.reps == 2

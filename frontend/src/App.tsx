@@ -19,7 +19,7 @@ import ReelPage from "./pages/Reel";
 import Search from "./pages/Search";
 import { OutboxProvider } from "./state/outbox";
 import { FirstRunGate } from "./pages/onboarding/FirstRunGate";
-import { replayPendingGrades } from "./lib/recall";
+import { pendingGrades, replayPendingGrades } from "./lib/recall";
 
 const Creator = lazy(() => import("./pages/Creator"));
 const NodePage = lazy(() => import("./pages/Node"));
@@ -80,10 +80,13 @@ export default function App() {
   useEffect(() => { if (vaults) { const s = reconcileScope(getScope(), vaults); if (s !== getScope()) setScope(s); } }, [vaults]);
 
   // Recall answers a previous visit couldn't confirm (the page closed mid-send): send them now, once signed in.
-  const signedIn = !!me.data;
+  const userId = me.data?.user.id;
   useEffect(() => {
-    if (signedIn) replayPendingGrades().then((n) => { if (n) qc.invalidateQueries(); }).catch(() => {});
-  }, [signedIn, qc]);
+    if (userId == null) return;
+    pendingGrades.forUser(userId);
+    // Only Today's counts can change; an open Recall session keeps its deck (refetching it mid-session would skip cards).
+    replayPendingGrades().then((n) => { if (n) qc.invalidateQueries({ queryKey: ["today"] }); }).catch(() => {});
+  }, [userId, qc]);
 
   // Phones: <html data-kb> while the on-screen keyboard is up (the tab bar steps aside only then).
   useEffect(() => watchKeyboard(), []);

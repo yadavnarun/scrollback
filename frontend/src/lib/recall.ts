@@ -35,28 +35,46 @@ export const recallApi = {
 /* ---------- grades not yet confirmed: kept on the device until the server has them ---------- */
 
 export type PendingGrade = { id: number; grade: Grade; at: string };
-const PENDING_KEY = "scrollback.recall-pending";
+const PENDING_BASE = "scrollback.recall-pending";
+// Kept per signed-in user, so on a shared browser one person's unsent answers never go out under someone else's
+// sign-in (where they'd 404 and be dropped). Set by the app once it knows who's signed in (pendingGrades.forUser).
+let pendingKey = PENDING_BASE;
 
 function readPending(): PendingGrade[] {
-  try { return JSON.parse(localStorage.getItem(PENDING_KEY) || "[]"); } catch { return []; }
+  try { return JSON.parse(localStorage.getItem(pendingKey) || "[]"); } catch { return []; }
 }
 function writePending(list: PendingGrade[]) {
-  try { list.length ? localStorage.setItem(PENDING_KEY, JSON.stringify(list)) : localStorage.removeItem(PENDING_KEY); }
+  try { list.length ? localStorage.setItem(pendingKey, JSON.stringify(list)) : localStorage.removeItem(pendingKey); }
   catch { /* private mode / full: the unload flush is all we have */ }
 }
 
 /** A leaving page can't be trusted to finish sending (iOS especially), so every answer is written down here first. */
 export const pendingGrades = {
+  /** Use `userId`'s list from now on. */
+  forUser(userId: number) {
+    pendingKey = `${PENDING_BASE}.${userId}`;
+    try {  // 0.5-0.6 kept one list for everyone: it becomes the first signed-in user's
+      const old = localStorage.getItem(PENDING_BASE);
+      if (old && !localStorage.getItem(pendingKey)) localStorage.setItem(pendingKey, old);
+      localStorage.removeItem(PENDING_BASE);
+    } catch { /* storage unavailable */ }
+  },
   list: readPending,
   add(p: PendingGrade) { writePending([...readPending().filter((x) => !(x.id === p.id && x.at === p.at)), p]); },
   remove(p: Pick<PendingGrade, "id" | "at">) { writePending(readPending().filter((x) => !(x.id === p.id && x.at === p.at))); },
 };
 
 /** Send answers a previous visit didn't confirm (the server ignores any it already has). Returns how many landed. */
+/** Send the grades a closed page didn't confirm. Returns how many the server applied (re-sends it had already
+ *  applied come back as duplicates and don't count). */
 export async function replayPendingGrades(send: (id: number, g: Grade, at: string) => Promise<unknown> = recallApi.grade): Promise<number> {
   let sent = 0;
   for (const p of readPending()) {
-    try { await send(p.id, p.grade, p.at); pendingGrades.remove(p); sent++; }
+    try {
+      const res = await send(p.id, p.grade, p.at);
+      pendingGrades.remove(p);
+      if (!(res as { duplicate?: boolean } | undefined)?.duplicate) sent++;
+    }
     catch (e) { if ((e as { status?: number })?.status === 404) pendingGrades.remove(p); /* else: next time */ }
   }
   return sent;

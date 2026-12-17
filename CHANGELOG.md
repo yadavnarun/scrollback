@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.1](https://github.com/yadavnarun/scrollback/compare/v0.6.0...v0.6.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **install:** don't hang forever on a stalled download ([f0f75e5](https://github.com/yadavnarun/scrollback/commit/f0f75e51c18d8fd057b721dc1f306b905f56a81a))
+* **recall:** exact duplicate detection for re-sent grades, and other review findings ([2fa85d3](https://github.com/yadavnarun/scrollback/commit/2fa85d371520f836ff56d712f42ec0f803558bcf))
+* **search:** stricter relevance floor, so off-topic queries stop returning a near-theme save ([1125ad9](https://github.com/yadavnarun/scrollback/commit/1125ad9e2bcefc4d9b4b77759eb0f73110b127dc))
+
+
+### Documentation
+
+* the image is about 5 GB, not 6 ([be38905](https://github.com/yadavnarun/scrollback/commit/be38905ff4370d0b56ec50f73c69c356d72c1b18))
+
 ## [0.6.0](https://github.com/yadavnarun/scrollback/compare/v0.5.0...v0.6.0) (2026-12-16)
 
 

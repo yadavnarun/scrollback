@@ -54,7 +54,7 @@ Existing tags (with how many items use each): {% for tag, n in existing_tags %}{
 {% endif %}
 
 {% if frame_names %}
-Images from the item (video keyframes in time order, or attached images/screenshots) — read each image file in the current directory: {{ frame_names | join(", ") }}
+Images from the item (video keyframes in time order, or attached images/screenshots) — look at every one (attached and labelled with its name, or as files in the current directory): {{ frame_names | join(", ") }}
 {% else %}
 No keyframes available.
 {% endif %}

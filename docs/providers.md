@@ -61,7 +61,7 @@ first real call; if it fails, the item's error says exactly what to run.
 
 | Provider | JSON schema | Images (frames, contact sheets) | Ask streaming |
 |---|---|---|---|
-| `claude-cli` | Native (`--json-schema`) | Yes: Claude reads them itself, with the Read tool limited to that one folder | Token by token |
+| `claude-cli` | Native (`--json-schema`) | Yes: sent inline with the message, so Claude sees every frame in one turn | Token by token |
 | `codex-cli` | Native (`--output-schema`) | Yes: attached with `-i` | Whole answer at once |
 | `antigravity-cli` | Native (`--json-schema`), validated | Passed as `@file` references (no image flag is documented) | Whole answer at once |
 | `gemini-cli` | In the prompt, then validated | Passed as `@file` references | Whole answer at once |
@@ -77,8 +77,7 @@ Every reply is checked against the JSON schema. If it doesn't match, Scrollback 
 ("repair retry"); if that also fails, the item fails with a "try a stronger model" message and can be retried.
 
 Safety: reel text is untrusted. Every provider runs without MCP servers, user settings or saved sessions where the
-CLI allows it, with no shell or write tools, and (for every CLI except `claude-cli`, which scopes its Read tool
-instead) in a fresh empty temp folder that holds only copies of that item's images, never your library, cookies or
+CLI allows it, with no shell or write tools (`claude-cli` gets no tools at all: images go inline), and (for every other CLI) in a fresh empty temp folder that holds only copies of that item's images, never your library, cookies or
 this repo.
 
 ## Copy-paste `.env` examples

@@ -1,18 +1,20 @@
 """The `claude-cli` provider: the local Claude Code CLI in print mode, locked down for untrusted reel content.
 
-Every call: no MCP servers, no user/project settings or memory, no saved session, and either no
-tools at all or only `Read` scoped to one folder (the reel's keyframes). Reel text is untrusted
-input; with this setup it cannot make Claude touch anything outside that folder.
+Every call: no MCP servers, no user/project settings or memory, no saved session and no tools at all.
+Images (a reel's keyframes) go inline in the message, each labelled with its file name, so Claude
+sees them in one turn instead of reading them one tool call at a time. Reel text is untrusted
+input; with no tools it cannot make Claude touch anything.
 
 `run_structured` / `stream_text` are the original low-level functions (kept for compatibility); app code goes through
 `ClaudeCliProvider` via `app.ai.get_provider()`.
 """
+import base64
 import json
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
-from app.ai.base import Capabilities, CliProvider, ProviderError, Task, _LOGIN, _RATE, common_dir
+from app.ai.base import Capabilities, CliProvider, ProviderError, Task, _LOGIN, _RATE
 from app.config import get_settings
 
 
@@ -27,7 +29,10 @@ class ClaudeError(ProviderError):
         super().__init__(message, kind=kind, provider="claude-cli")
 
 
-def build_args(*, model: str, system: str, schema: dict | None, read_dir: Path | None, stream: bool) -> list[str]:
+_MEDIA = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}
+
+
+def build_args(*, model: str, system: str, schema: dict | None, stream: bool, inline: bool = False) -> list[str]:
     args = [
         get_settings().claude_bin, "-p",
         "--model", model,
@@ -36,26 +41,45 @@ def build_args(*, model: str, system: str, schema: dict | None, read_dir: Path |
         "--setting-sources", "",
         "--no-session-persistence",
         "--permission-mode", "dontAsk",
+        "--tools", "",
     ]
-    if read_dir is not None:
-        args += ["--tools", "Read", "--allowedTools", f"Read(/{Path(read_dir).resolve()}/**)"]  # "//" = absolute
-    else:
-        args += ["--tools", ""]
     if schema is not None:
         args += ["--json-schema", json.dumps(schema)]
-    if stream:
+    if inline:  # the message (text + images) arrives as one stream-json line; the answer comes back as stream-json
+        args += ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+    elif stream:
         args += ["--output-format", "stream-json", "--verbose", "--include-partial-messages"]
     else:
         args += ["--output-format", "json"]
     return args
 
 
+def image_message(prompt: str, images: list[Path]) -> str:
+    """One stream-json user message: each image preceded by its file name (prompts refer to frames by name)."""
+    content: list[dict] = []
+    for img in images:
+        img = Path(img)
+        content.append({"type": "text", "text": img.name})
+        content.append({"type": "image", "source": {"type": "base64", "media_type": _MEDIA.get(img.suffix.lower(), "image/jpeg"),
+                                                    "data": base64.b64encode(img.read_bytes()).decode()}})
+    content.append({"type": "text", "text": prompt})
+    return json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
+
+
+def _result_line(stdout: str) -> str:
+    for line in reversed(stdout.splitlines()):
+        if '"type":"result"' in line.replace(" ", ""):
+            return line
+    return stdout
+
+
 def run_structured(prompt: str, schema: dict, *, model: str, system: str, cwd: Path,
-                   read_dir: Path | None = None, timeout: int | None = None) -> dict:
-    args = build_args(model=model, system=system, schema=schema, read_dir=read_dir, stream=False)
+                   images: list[Path] | None = None, timeout: int | None = None) -> dict:
+    inline = bool(images)
+    args = build_args(model=model, system=system, schema=schema, stream=False, inline=inline)
     try:
-        done = subprocess.run(args, input=prompt, capture_output=True, text=True, cwd=cwd,
-                              timeout=timeout or get_settings().claude_timeout_s)
+        done = subprocess.run(args, input=image_message(prompt, images) if inline else prompt, capture_output=True,
+                              text=True, cwd=cwd, timeout=timeout or get_settings().claude_timeout_s)
     except subprocess.TimeoutExpired as e:
         raise ClaudeError("Claude timed out", kind="timeout") from e
     except FileNotFoundError as e:
@@ -63,7 +87,7 @@ def run_structured(prompt: str, schema: dict, *, model: str, system: str, cwd: P
     if done.returncode != 0 and not done.stdout.strip():
         raise ClaudeError(f"Claude CLI failed: {(done.stderr or '').strip()[-500:]}")
     try:
-        data = json.loads(done.stdout)
+        data = json.loads(_result_line(done.stdout) if inline else done.stdout)
     except json.JSONDecodeError as e:
         raise ClaudeError(f"Unexpected Claude CLI output: {done.stdout[:300]}") from e
     if data.get("is_error") or data.get("subtype") != "success":
@@ -75,7 +99,7 @@ def run_structured(prompt: str, schema: dict, *, model: str, system: str, cwd: P
 
 
 def stream_text(prompt: str, *, model: str, system: str, cwd: Path, timeout: int | None = None) -> Iterator[str]:
-    args = build_args(model=model, system=system, schema=None, read_dir=None, stream=True)
+    args = build_args(model=model, system=system, schema=None, stream=True)
     try:
         proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, cwd=cwd)
@@ -116,11 +140,11 @@ def stream_text(prompt: str, *, model: str, system: str, cwd: Path, timeout: int
 
 
 class ClaudeCliProvider(CliProvider):
-    """Claude Code subscription (or its own API login). Native JSON schema, images via a Read-only folder, token streaming."""
+    """Claude Code subscription (or its own API login). Native JSON schema, inline images, token streaming."""
 
     name = "claude-cli"
     label = "Claude Code CLI"
-    capabilities = Capabilities(schema="native", images="path", streaming="tokens")
+    capabilities = Capabilities(schema="native", images="native", streaming="tokens")
     default_models = {"pipeline": "sonnet", "ask": "sonnet", "fast": "haiku"}
     bin_setting = "claude_bin"
     install_hint = "Install Claude Code (https://claude.com/claude-code), run `claude` once and sign in, or set CLAUDE_BIN."
@@ -130,11 +154,8 @@ class ClaudeCliProvider(CliProvider):
         return getattr(self.settings, f"claude_model_{task}", None)  # CLAUDE_MODEL_* still work
 
     def _structured_once(self, prompt, schema, *, model, system, images, timeout):
-        # Images: Claude reads them itself with the Read tool, scoped to the one folder that holds them (and run from
-        # there, so the prompt's bare file names resolve). Without images: no tools at all.
-        folder = common_dir(images)
-        cwd = folder or Path(self.settings.data_dir).resolve()
-        return run_structured(prompt, schema, model=model, system=system, cwd=cwd, read_dir=folder, timeout=timeout)
+        return run_structured(prompt, schema, model=model, system=system, cwd=Path(self.settings.data_dir).resolve(),
+                              images=list(images or []), timeout=timeout)
 
     def stream(self, prompt, *, task, system, timeout=None, model=None):
         yield from stream_text(prompt, model=self.model_for(task, model), system=system,

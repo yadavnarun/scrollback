@@ -9,7 +9,7 @@ from app.ai.claude_cli import ClaudeError, build_args, run_structured, stream_te
 
 
 def test_args_are_locked_down_without_tools():
-    args = build_args(model="haiku", system="sys", schema=None, read_dir=None, stream=False)
+    args = build_args(model="haiku", system="sys", schema=None, stream=False)
     assert args[:2] == ["claude", "-p"]
     for flag in ["--strict-mcp-config", "--no-session-persistence"]:
         assert flag in args
@@ -21,11 +21,27 @@ def test_args_are_locked_down_without_tools():
     assert args[args.index("--system-prompt") + 1] == "sys"
 
 
-def test_args_scope_read_to_dir(tmp_path):
-    args = build_args(model="sonnet", system="s", schema={"type": "object"}, read_dir=tmp_path, stream=False)
-    assert args[args.index("--tools") + 1] == "Read"
-    assert args[args.index("--allowedTools") + 1] == f"Read(/{tmp_path.resolve()}/**)"  # "//abs" = absolute path
-    assert json.loads(args[args.index("--json-schema") + 1]) == {"type": "object"}
+def test_images_go_inline_with_no_tools(monkeypatch, tmp_path):
+    (tmp_path / "f1.jpg").write_bytes(b"\xff\xd8jpeg")
+    (tmp_path / "f2.png").write_bytes(b"\x89PNG")
+    seen = {}
+
+    def fake_run(args, **kw):
+        seen.update(kw, args=args)
+        result = {"type": "result", "is_error": False, "subtype": "success", "structured_output": {"ok": True}}
+        return _Done('{"type":"system"}\n' + json.dumps(result) + "\n")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    out = run_structured("describe f1.jpg", {"type": "object"}, model="sonnet", system="s", cwd=tmp_path,
+                         images=[tmp_path / "f1.jpg", tmp_path / "f2.png"])
+    assert out == {"ok": True}
+    args = seen["args"]
+    assert args[args.index("--tools") + 1] == "" and "--allowedTools" not in args
+    assert args[args.index("--input-format") + 1] == "stream-json"
+    content = json.loads(seen["input"])["message"]["content"]
+    assert [c["type"] for c in content] == ["text", "image", "text", "image", "text"]
+    assert content[0]["text"] == "f1.jpg" and content[1]["source"]["media_type"] == "image/jpeg"
+    assert content[3]["source"]["media_type"] == "image/png" and content[-1]["text"] == "describe f1.jpg"
 
 
 class _Done:

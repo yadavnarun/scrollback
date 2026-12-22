@@ -180,7 +180,7 @@ def test_module_level_helpers_use_active_provider(monkeypatch):
 
 # ---------- claude-cli ----------
 
-def test_claude_cli_images_scope_read_to_their_folder(monkeypatch, image, tmp_path):
+def test_claude_cli_sends_images_inline_with_no_tools(monkeypatch, image, tmp_path):
     from app.ai.claude_cli import ClaudeCliProvider
 
     calls = fake_run(monkeypatch, lambda a, k: Done(json.dumps(
@@ -188,10 +188,10 @@ def test_claude_cli_images_scope_read_to_their_folder(monkeypatch, image, tmp_pa
     p = ClaudeCliProvider(settings(data_dir=tmp_path))
     assert p.structured("p", SCHEMA, task="pipeline", system="s", images=[image]) == {"answer": "x"}
     args = calls[0].args
-    assert args[args.index("--tools") + 1] == "Read"
-    assert args[args.index("--allowedTools") + 1] == f"Read(/{image.parent.resolve()}/**)"
+    assert args[args.index("--tools") + 1] == "" and "--allowedTools" not in args
+    assert args[args.index("--input-format") + 1] == "stream-json"
     assert args[args.index("--model") + 1] == "sonnet"
-    assert calls[0].cwd == image.parent.resolve()
+    assert calls[0].cwd == tmp_path.resolve()
     assert "--strict-mcp-config" in args and args[args.index("--setting-sources") + 1] == ""
 
     p.structured("p", SCHEMA, task="fast", system="s")

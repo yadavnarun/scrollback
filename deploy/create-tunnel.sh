@@ -18,6 +18,8 @@ cloudflared tunnel route dns "$NAME" "$HOSTNAME"
 
 cat > "$ROOT/deploy/cloudflared.yml" <<EOT
 tunnel: $ID
+# QUIC (UDP) keeps failing on many home and office networks, and every failure stalls requests from the phone.
+protocol: http2
 credentials-file: $HOME/.cloudflared/$ID.json
 ingress:
   - hostname: $HOSTNAME

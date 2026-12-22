@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { ItemLink } from "@/components/ItemLink";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, ChevronRight, ClipboardPaste, Flame, ImagePlus, Share2, Smartphone } from "lucide-react";
 import { ItemRow, List, Logo, Mark, SampleTag, SectionLabel, Thumb, TopicTag, at } from "../../components/kit";
 import { Button, buttonVariants } from "../../components/ui/button";
@@ -149,7 +150,7 @@ function JuCard({ r }: { r: CardWithInsight }) {
   const text = r.core_insight || r.summary;
   const t = r.topics[0];
   return (
-    <Link to={`/reels/${r.id}`} state={{ card: r }} viewTransition draggable={false}
+    <ItemLink r={r} draggable={false}
       className={cn(CARD, "flex h-full flex-col p-4 select-none press active:bg-muted/50")}>
       <div className="flex items-center gap-2 text-meta font-medium text-muted-foreground">
         <span className="flex min-w-0">{t ? <TopicTag t={t} link={false} /> : "Saved"}</span>
@@ -161,7 +162,7 @@ function JuCard({ r }: { r: CardWithInsight }) {
         <Thumb r={{ ...r, title: titleOf(r) }} className="h-10 w-[30px] rounded-md [&_.glyph]:hidden" />
         <span className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-[17px] font-semibold text-foreground/80" lang={lang(titleOf(r))}>{titleOf(r)}</span>
       </div>
-    </Link>
+    </ItemLink>
   );
 }
 
@@ -215,7 +216,7 @@ export function Connection({ c }: { c: NonNullable<TodayData["connection"]> }) {
   return (
     <section aria-labelledby="cn-h">
       <SectionLabel><span id="cn-h">New connection</span></SectionLabel>
-      <Link to={`/reels/${c.a.id}`} state={{ card: c.a }} viewTransition className={cn(CARD, "block p-4 press active:bg-muted/50")}>
+      <ItemLink r={c.a} className={cn(CARD, "block p-4 press active:bg-muted/50")}>
         {side(c.a)}
         {/* the thread between them */}
         <div className="flex h-7 items-center" aria-hidden>
@@ -224,7 +225,7 @@ export function Connection({ c }: { c: NonNullable<TodayData["connection"]> }) {
         </div>
         {side(c.b)}
         <p className="mt-4 border-t border-border pt-3.5 font-serif text-[17px] leading-[26px] text-foreground text-pretty [&:lang(hi)]:leading-[30px]" lang={lang(c.reason)}>{c.reason}</p>
-      </Link>
+      </ItemLink>
     </section>
   );
 }
@@ -241,7 +242,7 @@ export function FromPast({ items }: { items: TodayData["past"] }) {
       <SectionLabel className="mb-1"><span id="fp-h">From your past</span></SectionLabel>
       <List>
         {items.map((r) => (
-          <Link key={r.id} to={`/reels/${r.id}`} state={{ card: r }} viewTransition
+          <ItemLink key={r.id} r={r}
             className={cn(RULED, "flex gap-3.5 px-(--gutter) py-3.5 transition-colors active:bg-muted/70 hover:bg-muted/40")}>
             <div className="min-w-0 flex-1">
               <div className={cn("eyebrow tabular", r.on_this_day && "text-foreground")}>{pastLabel(r.created_at, r.on_this_day)}{r.unopened && " · not opened yet"}</div>
@@ -253,7 +254,7 @@ export function FromPast({ items }: { items: TodayData["past"] }) {
               )}
             </div>
             <Thumb r={{ ...r, title: titleOf(r) }} className="h-16 w-12" />
-          </Link>
+          </ItemLink>
         ))}
       </List>
     </section>

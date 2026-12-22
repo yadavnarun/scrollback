@@ -85,7 +85,7 @@ const MAX_REELS = 40;
 const MAX_PAGED = 8;
 
 function recent(root: string, n: number): Set<Query> {
-  const qs = queryClient.getQueryCache().findAll({ queryKey: [root], predicate: (q) => q.state.status === "success" });
+  const qs = queryClient.getQueryCache().findAll({ queryKey: [root], predicate: (q) => q.state.status === "success" && !q.meta?.ahead }); // fetched ahead (lib/ahead.ts) but never opened: not worth the space
   return new Set(qs.sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt).slice(0, n));
 }
 

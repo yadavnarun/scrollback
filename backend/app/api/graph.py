@@ -76,7 +76,7 @@ def build_graph(session: Session, user: User, scope: str = "all") -> dict:
         nodes.append({"id": f"r{r.id}", "type": "save", "ref": r.id, "label": _title(r), "kind": r.kind,
                       "theme": top.get(r.id), "subtheme": sub.get(r.id),
                       "topic": r.topics[0].name if r.topics else None,
-                      "thumb": f"/media/{r.id}/thumb" if r.thumb_path else None})
+                      "thumb": r.thumb_url})
     for link in session.scalars(select(ReelLink).where(ReelLink.reel_id.in_(ids or [-1]), ReelLink.other_id.in_(ids or [-1]))):
         edges.append({"source": f"r{link.reel_id}", "target": f"r{link.other_id}", "type": "link",
                       "kind": link_kind(link), "label": link.reason})

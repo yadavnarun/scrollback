@@ -233,6 +233,14 @@ class Reel(Base):
                                                           back_populates="reel")
     user_notes: Mapped[list["UserNote"]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
 
+    @property
+    def thumb_url(self) -> str | None:
+        """Where the app gets the thumbnail. The version changes when the item is processed again, so a device can keep
+        the picture for good instead of asking again every day (app.api.media)."""
+        if not self.thumb_path:
+            return None
+        return f"/media/{self.id}/thumb" + (f"?v={int(self.processed_at.timestamp())}" if self.processed_at else "")
+
     def note_of(self, user_id: int | None) -> str | None:
         """This user's own note on the item (notes are private)."""
         return next((n.note for n in self.user_notes if n.user_id == user_id), None) if user_id else None

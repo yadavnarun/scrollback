@@ -109,7 +109,7 @@ def synthesize_topic(session: Session, topic_id: int, synthesizer: Synthesizer, 
             parts.append(f"Owner's note: {notes[r.id]}")
         sources.append(Source(n=n, reel_id=r.id, title=r.title or r.source_title or "Untitled",
                               creator_handle=r.creator.handle if r.creator else None, text="\n".join(parts)[:2000],
-                              thumb_url=f"/media/{r.id}/thumb" if r.thumb_path else None, kind=r.kind))
+                              thumb_url=r.thumb_url, kind=r.kind))
     extra = {}
     if vault.kind == "shared" and (vault.context or "").strip() and _accepts_vault(synthesizer):
         extra = {"vault": {"name": vault.name, "context": vault.context.strip()}}

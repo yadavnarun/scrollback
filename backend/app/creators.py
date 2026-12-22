@@ -194,7 +194,7 @@ def creator_items(session: Session, creator_id: int, scope=None) -> list[dict]:
         f = r.features or {}
         out.append({"id": r.id, "title": r.title or r.source_title, "hook": f.get("hook"), "format": f.get("format"),
                     "duration_s": r.duration_s, "posted_at": r.posted_at.isoformat() if r.posted_at else None,
-                    "thumb_url": f"/media/{r.id}/thumb" if r.thumb_path else None, "kind": r.kind,
+                    "thumb_url": r.thumb_url, "kind": r.kind,
                     **_latest_views(session, r.id)})
     return out
 

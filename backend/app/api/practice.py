@@ -26,7 +26,7 @@ def _out(p: Practice) -> dict:
     i, r = p.insight, p.insight.reel
     return {"id": p.id, "insight_id": i.id, "text": i.text, "try_it": i.try_it, "status": p.status,
             "week_start": p.week_start.isoformat(), "reel_id": r.id, "reel_title": r.title or r.source_title,
-            "kind": r.kind, "thumb_url": f"/media/{r.id}/thumb" if r.thumb_path else None}
+            "kind": r.kind, "thumb_url": r.thumb_url}
 
 
 class Plan(BaseModel):

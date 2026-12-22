@@ -67,7 +67,7 @@ def build_digest(session: Session, week_start: date, synthesizer, vault_id: int 
         sources.append(Source(n=n, reel_id=r.id, title=r.title or r.source_title or "Untitled",
                               creator_handle=r.creator.handle if r.creator else None,
                               text=f"Title: {r.title or ''}\nSummary: {r.summary or ''}\nKey points:\n{pts}"[:1500],
-                              thumb_url=f"/media/{r.id}/thumb" if r.thumb_path else None, kind=r.kind))
+                              thumb_url=r.thumb_url, kind=r.kind))
     end = week_start + timedelta(days=6)
     label = f"Everything saved in the week of {week_start.day} {week_start:%b} – {end.day} {end:%b %Y} ({len(items)} items)"
     from app.synthesis import _accepts_vault

@@ -71,6 +71,28 @@ def test_retry_failed_skips_what_would_fail_again(authed, db_session, monkeypatc
     assert authed.post("/api/reels/retry-failed").json() == {"queued": 1, "skipped": 1}
 
 
+def test_thumbnail_address_changes_only_when_processed_again(authed, db_session):
+    from datetime import datetime, timedelta, timezone
+
+    r1, *_ = _seed(db_session)
+    d = Storage(get_settings().data_dir).reel_dir(r1.id)
+    (d / "thumb.jpg").write_bytes(b"jpg")
+    r1.thumb_path, r1.processed_at = f"reels/{r1.id}/thumb.jpg", datetime.now(timezone.utc)
+    db_session.flush()
+
+    def url():
+        return authed.get(f"/api/reels/{r1.id}").json()["thumb_url"]
+    first = url()
+    assert "immutable" in authed.get(first).headers["cache-control"]
+    assert "immutable" not in authed.get(first.split("?")[0]).headers["cache-control"]
+    r1.title = "Renamed"  # anything else about the item: same picture, same address
+    db_session.flush()
+    assert url() == first
+    r1.processed_at += timedelta(minutes=5)
+    db_session.flush()
+    assert url() != first
+
+
 def test_delete_removes_files(authed, db_session):
     r1, *_ = _seed(db_session)
     d = Storage(get_settings().data_dir).reel_dir(r1.id)

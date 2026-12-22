@@ -63,7 +63,7 @@ def reel_card(r: Reel, user_id: int | None = None) -> dict:
         "id": r.id, "kind": r.kind, "source_key": r.source_key, "url": r.url, "source_title": r.source_title, "status": r.status, "error": r.error,
         "current_step": r.current_step, "steps": _steps(r.kind), "error_code": r.error_code, "title": r.title, "summary": r.summary,
         "thumb_aspect": _aspect(r), "partial": bool((r.features or {}).get("partial")),
-        "thumb_url": f"/media/{r.id}/thumb" if r.thumb_path else None, "file_type": file_type(r),
+        "thumb_url": r.thumb_url, "file_type": file_type(r),
         "creator_handle": r.creator.handle if r.creator else None,
         "topics": [{"id": t.id, "name": t.name} for t in sorted(r.topics, key=lambda t: t.name)],
         "note": r.note_of(user_id), "created_at": r.created_at.isoformat() if r.created_at else None,

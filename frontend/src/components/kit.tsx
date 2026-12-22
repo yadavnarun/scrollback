@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { api, type Citation, type ListQuery, type Page, type ReelCard as Card, type TopicRef } from "../lib/api";
 import { langOf } from "../lib/item";
 import { hostLabel, serverName } from "../lib/deployment";
+import { ItemLink } from "./ItemLink";
 import { errorText, isNetworkError, isNotFound, isOffline, useApi } from "../lib/query";
 import { runInScope, scopedKey, useScope } from "../lib/scope";
 import { kindLabel } from "../lib/share";
@@ -238,7 +239,7 @@ export function SampleTag({ className }: { className?: string }) {
 export function ItemRow({ r, onChanged, showSnippet = false }: { r: Card; onChanged?: () => void; showSnippet?: boolean }) {
   const title = r.title || r.source_title || (r.status === "failed" ? "Couldn't process this save" : `New save from ${hostOf(r.url) || kindLabel(r.kind)}`);
   return (
-    <Link to={`/reels/${r.id}`} state={{ card: r }} viewTransition className={ROW}>
+    <ItemLink r={r} className={ROW}>
       <Thumb r={{ ...r, title }} />
       <div className="min-w-0 flex-1">
         <div className="line-clamp-2 font-display text-[17px] leading-[22px] font-semibold tracking-[-0.014em] text-foreground [&:lang(hi)]:font-sans [&:lang(hi)]:leading-[26px]">{title}</div>
@@ -257,7 +258,7 @@ export function ItemRow({ r, onChanged, showSnippet = false }: { r: Card; onChan
           </Dots>
         )}
       </div>
-    </Link>
+    </ItemLink>
   );
 }
 

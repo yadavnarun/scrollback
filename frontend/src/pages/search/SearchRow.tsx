@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { ItemLink } from "@/components/ItemLink";
 import { at, Dots, Thumb, TopicTag } from "../../components/kit";
 import type { ReelCard } from "../../lib/api";
 import { langOf } from "../../lib/item";
@@ -27,7 +27,7 @@ export function SearchRow({ r, terms, onOpen }: { r: ReelCard; terms: string[]; 
   const title = r.title || r.source_title || "Untitled save";
   const snip = r.snippet ? snippetWindow(r.snippet, terms) : null;
   return (
-    <Link to={`/reels/${r.id}`} state={{ card: r }} viewTransition className={ROW} onClick={onOpen}>
+    <ItemLink r={r} className={ROW} onClick={onOpen}>
       <Thumb r={{ ...r, title }} />
       <div className="min-w-0 flex-1">
         <div lang={langOf(title)}
@@ -46,6 +46,6 @@ export function SearchRow({ r, terms, onOpen }: { r: ReelCard; terms: string[]; 
           <span className="tabular">{timeAgo(r.created_at)}</span>
         </Dots>
       </div>
-    </Link>
+    </ItemLink>
   );
 }

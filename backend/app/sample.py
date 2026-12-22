@@ -193,7 +193,7 @@ def _fill(s: Session, embedder, data_dir: Path, user_id: int, vault_id: int, *, 
     def cite(n: int, title: str) -> dict:
         r = by_title[title]
         return {"n": n, "kind": r.kind, "title": r.title, "reel_id": r.id,
-                "thumb_url": f"/media/{r.id}/thumb" if r.thumb_path else None,
+                "thumb_url": r.thumb_url,
                 "creator_handle": r.creator.handle if r.creator else None, **flag}
     for question, cited, answer in CONVERSATIONS:
         conv = Conversation(user_id=user_id, scope="all", title=question)

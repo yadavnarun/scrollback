@@ -15,13 +15,14 @@ from app.storage import Storage
 
 router = APIRouter(prefix="/media", dependencies=[Depends(require_auth)])
 CACHE = {"Cache-Control": "private, max-age=86400"}
+KEEP = {"Cache-Control": "private, max-age=31536000, immutable"}  # a versioned address (Reel.thumb_url)
 
 
-def _file(rel: str | None) -> FileResponse:
+def _file(rel: str | None, headers: dict = CACHE) -> FileResponse:
     path = Storage(get_settings().data_dir).absolute(rel) if rel else None
     if not path or not path.exists():
         raise HTTPException(status_code=404, detail="Not found")
-    return FileResponse(path, media_type=mimetypes.guess_type(path.name)[0] or "application/octet-stream", headers=CACHE)
+    return FileResponse(path, media_type=mimetypes.guess_type(path.name)[0] or "application/octet-stream", headers=headers)
 
 
 def _reel(session: Session, user: User, reel_id: int) -> Reel | None:
@@ -54,7 +55,9 @@ def document(reel_id: int, download: bool = False, user: User = Depends(current_
 
 
 @router.get("/{reel_id}/{kind}")
-def media(reel_id: int, kind: Literal["video", "thumb"], user: User = Depends(current_user),
+def media(reel_id: int, kind: Literal["video", "thumb"], v: int | None = None, user: User = Depends(current_user),
           session: Session = Depends(get_session)):
     reel = _reel(session, user, reel_id)
-    return _file((reel.video_path if kind == "video" else reel.thumb_path) if reel else None)
+    if kind == "thumb":
+        return _file(reel.thumb_path if reel else None, KEEP if v else CACHE)
+    return _file(reel.video_path if reel else None)

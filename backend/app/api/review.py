@@ -22,7 +22,7 @@ def _card_out(c: ReviewCard) -> dict:
     r = c.insight.reel
     return {"id": c.id, "question": c.insight.question, "answer": c.insight.answer, "insight": c.insight.text,
             "reel_id": r.id, "reel_title": r.title or r.source_title, "kind": r.kind,
-            "thumb_url": f"/media/{r.id}/thumb" if r.thumb_path else None, "reps": c.reps,
+            "thumb_url": r.thumb_url, "reps": c.reps,
             "interval_days": c.interval_days or 0, "ease": c.ease or 2.5,
             "at_s": c.insight.at_s, "insight_kind": c.insight.kind, "has_video": bool(r.video_path), "url": r.url,
             # days until the card comes back for each grade (FSRS) — the button labels

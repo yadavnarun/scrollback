@@ -131,7 +131,7 @@ def gather_sources(session: Session, embedder: Embedder, queries: list[str],
         sources.append(Source(n=len(sources) + 1, reel_id=r.id, title=r.title or "Untitled reel",
                               creator_handle=r.creator.handle if r.creator else None,
                               text=_source_text(r, chunks, user_id, vnotes),
-                              thumb_url=f"/media/{r.id}/thumb" if r.thumb_path else None, kind=r.kind))
+                              thumb_url=r.thumb_url, kind=r.kind))
     if sources and expand:
         try:
             sources += graph_sources(session, embedder, queries[0], sources, filters)
@@ -176,7 +176,7 @@ def graph_sources(session: Session, embedder: Embedder, question: str, found: li
         n += 1
         text = f"Connected to “{titles.get(via, '')}” ({link_kind(l).replace('_', ' ')}: {l.reason})\n" + _source_text(r, [], filters.user_id if filters else None)
         out.append(Source(n=n, reel_id=r.id, title=r.title or "Untitled", creator_handle=r.creator.handle if r.creator else None,
-                          text=text[:MAX_CHARS_PER_SOURCE], thumb_url=f"/media/{r.id}/thumb" if r.thumb_path else None,
+                          text=text[:MAX_CHARS_PER_SOURCE], thumb_url=r.thumb_url,
                           kind=r.kind, role="connected"))
         have.add(r.id)
 

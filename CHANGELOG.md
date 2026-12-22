@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.7.0](https://github.com/yadavnarun/scrollback/compare/v0.6.0...v0.7.0) (2026-12-22)
+
+
+### Features
+
+* read a post's comments: how people reacted, what draws them in, how it was made ([ecc4cfb](https://github.com/yadavnarun/scrollback/commit/ecc4cfb5e99fd958d4d8b768aa472b8411f55a9b))
+* retry all failed saves in one tap; bulk re-runs wait behind new shares ([b410e1a](https://github.com/yadavnarun/scrollback/commit/b410e1a69f07f03e118ed70ec3e0746ab914ad35))
+* **verify:** correct the notes the checker finds fault with, instead of only recording it ([d642060](https://github.com/yadavnarun/scrollback/commit/d6420600e9f4720fb42b9661c3a44a205e64c934))
+
+
+### Bug Fixes
+
+* **install:** don't hang forever on a stalled download ([f0f75e5](https://github.com/yadavnarun/scrollback/commit/f0f75e51c18d8fd057b721dc1f306b905f56a81a))
+* **pipeline:** a save that hits the AI's usage limit resumes by itself when the limit lifts ([a688b19](https://github.com/yadavnarun/scrollback/commit/a688b19cf5e46b29b9380570ef7b5838c1e48b97))
+* **pipeline:** keep the AI error code for usage limits (the app's rate-limit text is about sites) ([94fb3b9](https://github.com/yadavnarun/scrollback/commit/94fb3b9217e5a49148bfbdf419c4bb5bdd8fa527))
+* **recall:** exact duplicate detection for re-sent grades, and other review findings ([2fa85d3](https://github.com/yadavnarun/scrollback/commit/2fa85d371520f836ff56d712f42ec0f803558bcf))
+* **search:** stricter relevance floor, so off-topic queries stop returning a near-theme save ([1125ad9](https://github.com/yadavnarun/scrollback/commit/1125ad9e2bcefc4d9b4b77759eb0f73110b127dc))
+* **tunnel:** use HTTP/2, not QUIC, so the phone stops stalling on failed UDP dials ([a187a59](https://github.com/yadavnarun/scrollback/commit/a187a59341e6ea2bf037c06eb08779a45bc39620))
+
+
+### Performance
+
+* **app:** saves on screen load before you tap them; thumbnails stay on the device ([bca67d7](https://github.com/yadavnarun/scrollback/commit/bca67d7a95102c2ae48c130b68e272ae841655df))
+* **claude-cli:** send frames inline in one turn instead of one Read tool call each ([2981ce2](https://github.com/yadavnarun/scrollback/commit/2981ce278e0f52e6ceb4e33deedb2af1f8221dea))
+* **search:** word matches at once, a leaner relevance check, and lists without a query per item ([459b06f](https://github.com/yadavnarun/scrollback/commit/459b06ff031478da2f5d403338f768e05efdf516))
+
+
+### Documentation
+
+* the image is about 5 GB, not 6 ([be38905](https://github.com/yadavnarun/scrollback/commit/be38905ff4370d0b56ec50f73c69c356d72c1b18))
+
 ## [0.6.0](https://github.com/yadavnarun/scrollback/compare/v0.5.0...v0.6.0) (2026-12-16)
 
 

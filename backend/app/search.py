@@ -159,4 +159,3 @@ def _weak_meaning_matches(session: Session, reranker, query: str, hits: list[Ree
     if has_keyword_hits:
         floor = max(floor, cfg.rerank_keyword_floor)
     return drop | {h.reel_id for h, sc in scored if sc < floor}
-    return ranked[:limit]

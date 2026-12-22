@@ -508,10 +508,6 @@ def get_step(name: str) -> Any | None:
     return next((s for s in all_steps() if s.name == name), None)
 
 
-def step_names() -> list[str]:
-    return [s.name for s in all_steps()]
-
-
 def configured_steps(kind: str, settings: "Settings") -> list[Any]:
     """The steps a save of this kind goes through with this config: enabled, not skipped for its kind, and with
     every step it `requires` also in the list. (`applies_to` is checked again right before each step runs.)"""

@@ -371,12 +371,6 @@ def image_note(images: Sequence[Path]) -> str:
     return "\n\nThe attached images, in order, are: " + ", ".join(p.name for p in images) + "."
 
 
-def common_dir(images: Sequence[Path]) -> Path | None:
-    if not images:
-        return None
-    return Path(os.path.commonpath([str(Path(p).resolve().parent) for p in images]))
-
-
 def stage_images(images: Sequence[Path], folder: Path) -> list[Path]:
     """Copy images into an isolated working folder (the only thing a CLI's file tools can see). Keeps file names
     (prompts refer to them) unless two collide."""

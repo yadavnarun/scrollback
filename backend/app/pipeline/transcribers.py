@@ -183,11 +183,6 @@ class ConfiguredTranscriber:
             self.options = get_settings().pipeline.step("transcribe")
         return self.options
 
-    @property
-    def engine_name(self) -> str:
-        """The engine that will run with the current options (auto resolved)."""
-        return get_engine(getattr(self._current_options(), "engine", "auto")).name
-
     def _transcriber(self):
         opts = self._current_options()
         self.cleaner.device = getattr(opts, "device", None)

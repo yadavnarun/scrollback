@@ -122,10 +122,6 @@ def render(name: str, **variables) -> str:
     return _env(str(d) if d else None).get_template(f"{name}.j2").render(**variables).rstrip("\n")
 
 
-def builtin_source(name: str) -> str:
-    return (BUILTIN_DIR / f"{name}.j2").read_text()
-
-
 def catalog() -> list[dict]:
     """Every template with its variables and whether prompts.dir overrides it."""
     d = override_dir()

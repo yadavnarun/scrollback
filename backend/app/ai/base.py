@@ -171,7 +171,47 @@ def is_strict_schema(schema: dict) -> bool:
 _LOGIN = ("not logged in", "not signed in", "please run /login", "login required", "please log in", "unauthorized",
           "unauthenticated", "authentication", "invalid api key", "401", "auth token", "credentials")
 _RATE = ("rate limit", "rate_limit", "ratelimit", "429", "usage limit", "quota", "too many requests", "resource_exhausted",
-         "limit reached", "overloaded")
+         "limit reached", "overloaded", "weekly limit", "session limit", "hit your limit", "you've hit your", "limit · resets")
+
+
+_MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+
+
+def limit_resets_at(text: str, now: "datetime | None" = None) -> "datetime | None":
+    """When a usage limit lifts, from messages like "You've hit your weekly limit · resets Dec 20 at 3:30pm
+    (Asia/Calcutta)" or "… resets 9pm (Europe/Berlin)". None if the text doesn't say."""
+    import re
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    m = re.search(r"resets\s+(?:(?P<mon>[A-Za-z]{3})[a-z]*\s+(?P<day>\d{1,2})\s+at\s+)?"
+                  r"(?P<h>\d{1,2})(?::(?P<mi>\d{2}))?\s*(?P<ap>am|pm)?\s*(?:\((?P<tz>[^)]+)\))?", text or "", re.I)
+    if not m:
+        return None
+    try:
+        tz = ZoneInfo(m["tz"].strip()) if m["tz"] else timezone.utc
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = timezone.utc
+    now = (now or datetime.now(timezone.utc)).astimezone(tz)
+    hour = int(m["h"]) % 12 + (12 if (m["ap"] or "").lower() == "pm" else 0) if m["ap"] else int(m["h"])
+    minute = int(m["mi"] or 0)
+    if hour > 23 or minute > 59:
+        return None
+    if m["mon"]:
+        month = _MONTHS.get(m["mon"][:3].lower())
+        if not month:
+            return None
+        try:
+            at = now.replace(month=month, day=int(m["day"]), hour=hour, minute=minute, second=0, microsecond=0)
+        except ValueError:
+            return None
+        if at < now - timedelta(days=1):  # "resets Jan 2" seen in late December
+            at = at.replace(year=at.year + 1)
+    else:
+        at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if at <= now:
+            at += timedelta(days=1)
+    return at.astimezone(timezone.utc)
 
 
 def classify(provider: str, text: str, *, login_hint: str) -> ProviderError:

@@ -95,7 +95,7 @@ def error_detail(step: str, e: BaseException) -> str:
 def error_code(kind: str, step: str, e: Exception) -> str:
     """Machine-readable failure reason so the app can offer the right fix."""
     msg = f"{e} {getattr(e, 'detail', None) or ''}".lower()
-    if isinstance(e, TemporaryFailure):
+    if isinstance(e, TemporaryFailure) or (isinstance(e, ProviderError) and e.kind == "rate_limited"):
         return "rate_limited"
     if isinstance(e, DownloadBlocked):
         return "ig_login" if kind == "instagram" else "blocked"
@@ -267,7 +267,21 @@ def _run_steps(session: Session, reel_id: int, deps: Deps, settings, plan: list,
             log.warning("reel %s failed at %s (%s): %s", reel_id, step, reel.error_code, reel.error_detail,
                         exc_info=not isinstance(e, DownloadFailed))
             retrying = False
-            if isinstance(e, TemporaryFailure):
+            if isinstance(e, ProviderError) and e.kind == "rate_limited":
+                # The AI's usage limit ran out: pick up again once it lifts (the CLI says when), however long that is.
+                from app.ai.base import limit_resets_at
+
+                now = datetime.now(timezone.utc)
+                at = limit_resets_at(str(e))
+                at = at + timedelta(minutes=2) if at and at > now else now + timedelta(minutes=30)
+                retrying = True
+                jobs.enqueue(session, reel.id, run_after=at)
+                from zoneinfo import ZoneInfo
+
+                local = at.astimezone(ZoneInfo(settings.timezone)) if getattr(settings, "timezone", None) else at
+                reel.error = (f"Your AI provider's usage limit was reached. This save continues by itself on "
+                              f"{local.strftime('%-d %b at %-I:%M %p')}.")
+            elif isinstance(e, TemporaryFailure):
                 tries = (reel.features or {}).get("auto_retries", 0)
                 if tries < AUTO_RETRIES:
                     retrying = True

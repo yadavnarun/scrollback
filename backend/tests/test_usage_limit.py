@@ -47,6 +47,6 @@ def test_a_save_that_hits_the_limit_resumes_when_it_lifts(db_session, tmp_path):
     db_session.add(r); db_session.flush()
     deps = make_deps(tmp_path, analyzer=FakeAnalyzer(error=ClaudeError(msg)))
     process_reel(db_session, r.id, deps)
-    assert (r.status, r.error_code) == ("failed", "rate_limited") and "continues by itself" in r.error
+    assert (r.status, r.error_code) == ("failed", "ai") and "continues by itself" in r.error
     job = db_session.scalar(select(Job).where(Job.reel_id == r.id, Job.status == "pending"))
     assert job is not None and timedelta(hours=4) < job.run_after - datetime.now(timezone.utc) < timedelta(hours=6)

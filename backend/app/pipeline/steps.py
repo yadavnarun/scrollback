@@ -95,7 +95,7 @@ def error_detail(step: str, e: BaseException) -> str:
 def error_code(kind: str, step: str, e: Exception) -> str:
     """Machine-readable failure reason so the app can offer the right fix."""
     msg = f"{e} {getattr(e, 'detail', None) or ''}".lower()
-    if isinstance(e, TemporaryFailure) or (isinstance(e, ProviderError) and e.kind == "rate_limited"):
+    if isinstance(e, TemporaryFailure):
         return "rate_limited"
     if isinstance(e, DownloadBlocked):
         return "ig_login" if kind == "instagram" else "blocked"

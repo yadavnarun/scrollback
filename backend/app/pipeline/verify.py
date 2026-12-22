@@ -6,16 +6,21 @@ Policy (never fails the item — any error is logged and the step is skipped):
   * cheap fixes are applied directly: insights judged unsupported ("no") are dropped — never all of them, and never
     one whose recall card has review history or practice log; vague ones and near-duplicates are trimmed; tags and
     topics the checker names as wrong (bad_tags / bad_topics) are removed;
+  * a point that is only partly right is corrected in place: the checker returns the corrected wording with its
+    verdict (no extra AI call), and so for a wrong title or summary. Corrections may take claims out or soften them,
+    not reword the facts: the checker is a small model and is sometimes wrong itself (`safe_fix`). Claims the checker thinks come from the
+    images, which it can't see, are left alone;
   * only when that can't fix it — the score is < RETRY_BELOW (misleading notes) or more than RETRY_BAD_FRAC of the
     insights are unsupported — `understand` is re-run ONCE (capped at RETRY_TIMEOUT_S) with the critique as reviewer
     feedback (through understand_step, so review cards carry over), the new draft is checked again and whichever
     version scores higher is kept (the retry runs in a savepoint, so keeping the first draft is an exact rollback);
-  * the result is stored as features.quality = {score, issues, retried, checked_at, dropped}; issues the kept draft
-    no longer has (dropped insights, removed tags) aren't listed.
+  * the result is stored as features.quality = {score, issues, retried, checked_at, dropped, corrected}; issues the
+    kept draft no longer has (dropped or corrected insights, removed tags) aren't listed.
 """
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Protocol
 
@@ -32,15 +37,19 @@ RETRY_BELOW = 55        # 70 = "minor problems" (fixed in place); below ~50 = mi
 RETRY_BAD_FRAC = 0.3    # share of insights the checker calls unsupported ("no") that is worth a re-write
 RETRY_TIMEOUT_S = 150   # the re-write is a bonus: give up on it rather than hold the item for minutes
 MIN_SOURCE_CHARS = 40
-SOURCE_LIMITS = {"transcript": 12000, "transcript_en": 8000, "screen_text": 3000, "caption": 3000,
-                 "body_text": 16000, "how_its_made": 2000, "note": 1000, "parts": 14000}
+# Generous on purpose: a checker that sees less than the writer did calls true points invented.
+SOURCE_LIMITS = {"transcript": 60000, "transcript_en": 40000, "screen_text": 6000, "caption": 5000,
+                 "body_text": 60000, "how_its_made": 2000, "note": 1000, "parts": 30000}
 
 
 class InsightCheck(BaseModel):
     index: int
-    supported: str  # yes | partly | no
+    supported: str  # yes | partly | no | visual (probably from the images, which the checker can't see)
     specific: str   # yes | no
     issue: str
+    fixed_text: str = ""      # "partly" only: the point (and its question / answer) with the wrong part corrected
+    fixed_question: str = ""
+    fixed_answer: str = ""
 
 
 class QualityCheck(BaseModel):
@@ -52,6 +61,8 @@ class QualityCheck(BaseModel):
     bad_topics: list[str] = []
     score: int
     critique: str
+    fixed_title: str = ""
+    fixed_summary: str = ""
 
 
 def check_schema() -> dict:
@@ -60,7 +71,7 @@ def check_schema() -> dict:
     raw = QualityCheck.model_json_schema()
     schema = _close(raw, raw.get("$defs", {}))
     item = schema["properties"]["insights"]["items"]["properties"]
-    item["supported"]["enum"] = ["yes", "partly", "no"]
+    item["supported"]["enum"] = ["yes", "partly", "no", "visual"]
     item["specific"]["enum"] = ["yes", "no"]
     schema["properties"]["score"].update(minimum=0, maximum=100)
     return schema
@@ -199,7 +210,7 @@ def feedback_text(check: QualityCheck, reel: Reel) -> str:
     if not check.tags_ok:
         lines.append("- The tags aren't what the item is about.")
     for idx, c in sorted(_by_index(check, len(reel.insights)).items()):
-        if c.supported != "yes" or c.specific == "no":
+        if c.supported in ("no", "partly") or c.specific == "no":
             what = {"no": "not supported by the sources", "partly": "partly supported"}.get(c.supported, "vague")
             lines.append(f"- Insight \"{reel.insights[idx].text[:160]}\": {what}. {c.issue}".rstrip())
     return "\n".join(lines)[:3000]
@@ -250,18 +261,78 @@ def drop_unsupported(reel: Reel, check: QualityCheck) -> int:
     return dropped
 
 
-def _issues(check: QualityCheck, checked: list[Insight], kept: list[Insight], tags_fixed: bool) -> list[str]:
-    """What's still wrong with the notes as kept: problems with insights that were dropped, or tags that were
-    removed, are already fixed and not listed."""
-    out = [check.critique.strip()] if check.critique.strip() else []
-    for flag, msg in ((check.title_ok, "title"), (check.summary_ok, "summary"), (check.tags_ok or tags_fixed, "tags")):
-        if not flag:
+_NUMBER = r"\d+(?:[.,]\d+)*"
+_FACT = re.compile(_NUMBER + r"|\b\w*[A-Z]\w*")
+MAX_NEW_WORDS = 1  # content words a correction may add (one swapped word); more is a rewrite, which may be wrong itself
+# Words that attribute or soften a claim, or glue a sentence back together: free to add.
+_SOFT = frozenset("creator author speaker poster video post item says said saying claims claimed claim reports reported "
+                  "reportedly describes described according suggests about around roughly nearly some many most often "
+                  "with from that this they their them which while when where also then than have been were".split())
+
+
+def _stem(word: str) -> str:
+    return re.sub(r"(ings?|ed|es|s|ly)$", "", word)[:7]
+
+
+def safe_fix(fixed: str, draft: str, source: str) -> bool:
+    """Whether a correction may replace `draft`: it takes something out or softens it. It must stay a full statement
+    (not gut the point), bring in no number or name that neither the draft nor the sources have, and add at most
+    MAX_NEW_WORDS other words. A sentence's first word may be capitalised."""
+    fixed, draft = fixed.strip(), (draft or "").strip()
+    least = 0.3 if len(draft) < 120 else 0.5  # a long point has other details worth keeping
+    if not fixed or fixed == draft or len(fixed) < least * len(draft) or len(fixed) > 1.2 * len(draft) + 20:
+        return False
+    known = {w.lower() for w in re.findall(_NUMBER + r"|\w+", f"{draft} {source}")}
+    for m in _FACT.finditer(fixed):
+        starts = m.start() == 0 or fixed[:m.start()].rstrip(" \"'“‘(").endswith((".", "!", "?", ":"))
+        if m[0].lower() not in known and not (starts and m[0][1:].islower()):
+            return False
+    had = {_stem(w) for w in re.findall(r"[^\W\d]+", draft.lower())}
+    new = {w for w in re.findall(r"[^\W\d]{4,}", fixed.lower()) if w not in _SOFT and _stem(w) not in had}
+    return len(new) <= MAX_NEW_WORDS
+
+
+def apply_fixes(reel: Reel, check: QualityCheck, sources: dict[str, str]) -> tuple[set[int], set[str]]:
+    """Put the checker's corrections in place. Returns (indexes of corrected insights, corrected fields)."""
+    source = " ".join(sources.values())
+    points: set[int] = set()
+    for n, c in _by_index(check, len(reel.insights)).items():
+        i = reel.insights[n]
+        same = c.fixed_text.strip() in ("", i.text.strip())  # only the question / answer is wrong
+        if c.supported != "partly" or not (same or safe_fix(c.fixed_text, i.text, source)):
+            continue
+        if not same:
+            i.text = c.fixed_text.strip()
+            points.add(n)
+        # The Recall card changes only as a pair: a new question with the old answer could be wrong.
+        q, a = c.fixed_question.strip() or (i.question or ""), c.fixed_answer.strip() or (i.answer or "")
+        old = f"{i.question or ''} {i.answer or ''}"
+        if q and a and f"{q} {a}" != old and safe_fix(f"{q} {a}", old, f"{source} {i.text}"):
+            i.question, i.answer = q, a
+            points.add(n)
+    fields: set[str] = set()
+    for field, ok, fixed in (("title", check.title_ok, check.fixed_title), ("summary", check.summary_ok, check.fixed_summary)):
+        if not ok and safe_fix(fixed, getattr(reel, field) or "", source):
+            setattr(reel, field, fixed.strip())
+            fields.add(field)
+    return points, fields
+
+
+def _issues(check: QualityCheck, checked: list[Insight], kept: list[Insight], fixed: set[str],
+            corrected: set[int] = frozenset()) -> list[str]:
+    """What's still wrong with the notes as kept: problems with insights that were dropped or corrected, or tags that
+    were removed, are already fixed and not listed (nor is the critique, when nothing is left of it)."""
+    out = []
+    for flag, msg in ((check.title_ok, "title"), (check.summary_ok, "summary"), (check.tags_ok, "tags")):
+        if not flag and msg not in fixed:
             out.append(f"{msg} needs work")
     still = {id(i) for i in kept}
     for idx, c in sorted(_by_index(check, len(checked)).items()):
-        if (c.supported == "no" or c.specific == "no") and id(checked[idx]) in still:
-            what = c.issue or ("unsupported" if c.supported == "no" else "vague")
+        if id(checked[idx]) in still and idx not in corrected and (c.supported in ("no", "partly") or c.specific == "no"):
+            what = c.issue or {"no": "unsupported", "partly": "partly supported"}.get(c.supported, "vague")
             out.append(f"\"{checked[idx].text[:60]}\": {what}"[:200])
+    if out and check.critique.strip():
+        out.insert(0, check.critique.strip())
     return out[:8]
 
 
@@ -357,10 +428,13 @@ def _verify(session: Session, reel: Reel, storage: Storage, checker: Checker, an
                 session.refresh(reel)
                 log.info("reel %s retry scored %s; kept first draft", reel.id, second.score)
     checked = list(reel.insights)
+    corrected, fixed = apply_fixes(reel, check, sources)
     dropped = drop_unsupported(reel, check)
-    tags_fixed = fix_labels(reel, check)
-    issues = _issues(check, checked, list(reel.insights), tags_fixed)
+    if fix_labels(reel, check):
+        fixed.add("tags")
+    issues = _issues(check, checked, list(reel.insights), fixed, corrected)
     reel.features = {**(reel.features or {}), "quality": {
         "score": max(0, min(100, int(check.score))), "issues": issues, "retried": retried,
-        "checked_at": datetime.now(timezone.utc).isoformat(), "dropped": dropped}}
+        "checked_at": datetime.now(timezone.utc).isoformat(), "dropped": dropped,
+        "corrected": len(corrected) + len(fixed - {"tags"})}}
     session.flush()

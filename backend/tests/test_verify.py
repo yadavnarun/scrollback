@@ -51,7 +51,7 @@ def _ready(s, tmp_path, insights=THREE, key="V1"):
 def test_schema_is_strict():
     sc = check_schema()
     assert sc["additionalProperties"] is False and set(sc["required"]) == set(sc["properties"])
-    assert sc["properties"]["insights"]["items"]["properties"]["supported"]["enum"] == ["yes", "partly", "no"]
+    assert sc["properties"]["insights"]["items"]["properties"]["supported"]["enum"] == ["yes", "partly", "no", "visual"]
 
 
 def test_feedback_block_in_prompt():
@@ -300,3 +300,72 @@ def test_retry_is_time_capped(db_session, tmp_path):
     verify_step(db_session, r, Storage(tmp_path), FakeChecker(qc(["yes"] * 3, score=40), qc(["yes"] * 2, score=80)),
                 analyzer)
     assert analyzer.calls == 1 and analyzer.last_kwargs["timeout"] == RETRY_TIMEOUT_S
+
+def _fix(n, **kw):
+    return InsightCheck(index=n, specific="yes", issue="x", **{"supported": "partly", **kw})
+
+
+def _check(points, **kw):
+    return QualityCheck(**{"insights": points, "title_ok": True, "summary_ok": True, "tags_ok": True, "score": 72,
+                           "critique": "Fix the numbers.", **kw})
+
+
+def test_partly_wrong_points_are_corrected_in_place(db_session, tmp_path):
+    r = _ready(db_session, tmp_path, insights=["Losses feel about five times as strong as equal gains.", *THREE[1:]])
+    ids = [i.id for i in r.insights]
+    check = _check([_fix(0, fixed_text=THREE[0])], summary_ok=False,
+                   fixed_summary="People fear losses more than gains.")
+    verify_step(db_session, r, Storage(tmp_path), FakeChecker(check), FakeAnalyzer())
+    assert [i.text for i in r.insights] == THREE and [i.id for i in r.insights] == ids  # same rows: Recall cards stay
+    assert r.summary == "People fear losses more than gains."
+    q = r.features["quality"]
+    assert q["corrected"] == 2 and q["issues"] == [] and q["retried"] is False
+
+
+def test_a_correction_with_new_facts_is_refused(db_session, tmp_path):
+    r = _ready(db_session, tmp_path)
+    check = _check([_fix(0, fixed_text="Losses feel about 2.25 times as strong as equal gains."),
+                    _fix(1, fixed_text="Frame discounts as avoiding a loss, says Kahneman.")])
+    verify_step(db_session, r, Storage(tmp_path), FakeChecker(check), FakeAnalyzer())
+    assert [i.text for i in r.insights] == THREE
+    assert r.features["quality"]["corrected"] == 0 and len(r.features["quality"]["issues"]) == 3  # still reported
+
+
+def test_points_from_the_images_are_left_alone(db_session, tmp_path):
+    r = _ready(db_session, tmp_path)
+    verify_step(db_session, r, Storage(tmp_path), FakeChecker(_check([_fix(0, supported="visual", fixed_text="Losses hurt.")])),
+                FakeAnalyzer())
+    assert [i.text for i in r.insights] == THREE and r.features["quality"]["issues"] == []
+
+
+def test_checker_reads_a_long_transcript_whole():
+    from app.pipeline.verify import source_blocks
+
+    r = Reel(kind="youtube", source_key="L", url="https://y/l", transcript_original="word " * 9000 + "the ending")
+    assert source_blocks(r)["transcript"].endswith("the ending")
+
+
+@pytest.mark.parametrize("draft,fixed,ok", [
+    ("It flags unsafe work (e.g. an unsecured ladder) and people.", "It flags unsafe work and people.", True),
+    ("The 35 accounts prove the formula works everywhere.", "The creator says the 35 accounts prove the formula works.", True),
+    ("It runs at 65 FPS.", "It runs at 60 FPS.", True),  # the number the sources give
+    ("It runs at 65 FPS.", "It runs at 90 FPS.", False),
+    # A real one: the draft was right and the checker's "correction" wrong. Rewordings are never taken.
+    ("Tilting a flat metal plate so its edges sit 45 degrees from the radar axis lowered the peak return to 19 dB.",
+     "Tilting a flat metal plate so its edge faces the radar head-on lowered the peak return to 19 dB.", False),
+    ("The prompt ran 14 searches, found 89 videos and picked 6. Two of the six were strong content ideas: making $3,000, "
+     "editing 129 videos in a month, and building a website with AI.", "Two of the six were strong content ideas.", False),
+    ("A long point with several useful details in it that matter.", "A point.", False),
+])
+def test_corrections_only_take_out_or_soften(draft, fixed, ok):
+    from app.pipeline.verify import safe_fix
+
+    assert safe_fix(fixed, draft, "It renders at 60 FPS. The plate at 45 degrees gives 19 dB.") is ok
+
+
+def test_a_wrong_recall_answer_alone_is_corrected(db_session, tmp_path):
+    r = _ready(db_session, tmp_path)
+    i = r.insights[0]
+    i.question, i.answer = "How much stronger do losses feel?", "Twice as strong, in every culture"
+    verify_step(db_session, r, Storage(tmp_path), FakeChecker(_check([_fix(0, fixed_answer="Twice as strong")])), FakeAnalyzer())
+    assert (i.text, i.answer) == (THREE[0], "Twice as strong") and r.features["quality"]["issues"] == []

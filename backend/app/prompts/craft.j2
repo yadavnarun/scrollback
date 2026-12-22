@@ -13,6 +13,11 @@ Caption:
 
 Transcript (start):
 {{ transcript[:800] }}
+{% if comments is defined and comments %}
+
+Comments under the post (viewers guess; a line marked [the creator] is the creator saying how it was made):
+{{ comments | join("\n") }}
+{% endif %}
 
 Measured signals:
 {{ signals }}

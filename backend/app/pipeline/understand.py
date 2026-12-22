@@ -68,6 +68,7 @@ CARD_FIELDS = ("user_id", "due_at", "interval_days", "ease", "reps", "lapses", "
 def _importance(value: str) -> str:
     v = (value or "").strip().lower()
     return v if v in ("core", "supporting", "trivia") else "supporting"
+from app.pipeline.comments import comment_lines
 from app.profile import owner_context
 from app.storage import Storage
 from app.tagging import normalize_entities, normalize_tags, split_names, tag_vocabulary
@@ -98,6 +99,14 @@ class InsightOut(BaseModel):
     at_s: float = -1  # seconds into the video where this is said/shown; -1 if not tied to a moment
 
 
+class Audience(BaseModel):
+    """What the comments show; all empty when the item has none."""
+    reaction: str = ""       # what people respond to or argue about, and why
+    draws: list[str] = []    # what engages them, each with its evidence
+    how_made: str = ""       # what the creator (or commenters) said there about how it was made
+    doubts: list[str] = []   # corrections, objections and open questions
+
+
 class ReelAnalysis(BaseModel):
     title: str
     summary: str
@@ -110,6 +119,7 @@ class ReelAnalysis(BaseModel):
     screen_text: str
     transcript_en: str
     features: ReelFeatures
+    audience: Audience = Audience()
 
 
 def _close(schema: dict, defs: dict) -> dict:
@@ -142,6 +152,7 @@ KIND_LABEL = {"instagram": "Instagram reel", "youtube": "YouTube video", "x": "X
               "note": "answer the owner saved from asking their own library (a synthesis of earlier saves)"}
 VIDEO_KINDS = {"instagram", "youtube", "tiktok"}
 LONG_CHARS = 4000
+COMMENTS_HEADING = "Top comments:"  # in body_text, where a discussion's comments are part of the item (Reddit, HN)
 # Self-learning: who the owner is comes from app.profile (learned from behaviour), not a hard-coded persona.
 # Prompts: app/prompts/understand*.j2 (overridable with prompts.dir).
 
@@ -152,7 +163,7 @@ def build_prompt(*, frame_names: list[str], transcript: str, transcript_en: str,
                  existing_tags: list[tuple[str, int]] | None = None, craft: str | None = None,
                  collections: list[dict] | None = None, feedback: str | None = None, owner: str | None = None,
                  corrections: list[str] | None = None, options=None, vault_contexts: list[dict] | None = None,
-                 long_document: dict | None = None) -> str:
+                 long_document: dict | None = None, comments: list[str] | None = None) -> str:
     """The `understand` prompt (app/prompts/understand.j2). `options` = pipeline.steps.understand (default: config)."""
     from app.prompts import render
 
@@ -168,7 +179,8 @@ def build_prompt(*, frame_names: list[str], transcript: str, transcript_en: str,
                   existing_tags=existing_tags or [], frame_names=frame_names or [], caption=caption,
                   body_text=body_text or "", screen_text=screen_text or "", segments=segments or [],
                   transcript=transcript or "", transcript_en=transcript_en or "", craft=craft, note=note,
-                  feedback=feedback, vault_contexts=vault_contexts or [], long_document=long_document)
+                  feedback=feedback, vault_contexts=vault_contexts or [], long_document=long_document,
+                  comments=comments or [])
 
 
 class Analyzer(Protocol):
@@ -184,6 +196,7 @@ class Analyzer(Protocol):
 
 class LLMAnalyzer:
     uses_vaults = True
+    uses_comments = True  # analyze() takes comments=[prompt lines]
     uses_long_documents = True  # analyze() takes long_document=…, and summarize_part() writes notes on one part
 
     def __init__(self, model: str | None = None):
@@ -192,13 +205,13 @@ class LLMAnalyzer:
     def analyze(self, *, frames, transcript, transcript_en, caption, note, screen_text, existing_topics,
                 kind="instagram", source_title=None, body_text="", segments=None, existing_tags=None, craft=None,
                 collections=None, feedback=None, owner=None, corrections=None, timeout=None, vault_contexts=None,
-                long_document=None):
+                long_document=None, comments=None):
         prompt = build_prompt(frame_names=[f.name for f in frames], transcript=transcript, transcript_en=transcript_en,
                               caption=caption, note=note, screen_text=screen_text, existing_topics=existing_topics,
                               kind=kind, source_title=source_title, body_text=body_text, segments=segments,
                               existing_tags=existing_tags, craft=craft, collections=collections,
                               feedback=feedback, owner=owner, corrections=corrections, vault_contexts=vault_contexts,
-                              long_document=long_document)
+                              long_document=long_document, comments=comments)
         from app.prompts import render
 
         data = structured(prompt, reel_schema(), task="pipeline", model=self.model, system=render("understand_system"),
@@ -451,6 +464,7 @@ def understand_step(session: Session, reel: Reel, storage: Storage, analyzer: An
         **({"corrections": fixes} if (fixes := topic_corrections(session, user_id=primary)) else {}),
         **({"vault_contexts": contexts} if contexts and getattr(analyzer, "uses_vaults", False) else {}),
         **({"long_document": long_doc} if long_doc and getattr(analyzer, "uses_long_documents", False) else {}),
+        **({"comments": said} if (said := comment_lines(reel.features)) and getattr(analyzer, "uses_comments", False) else {}),
     )
     descriptions = {t.name.strip().lower(): t.description for t in a.new_topics}
     topics: list[Topic] = []
@@ -507,4 +521,9 @@ def understand_step(session: Session, reel: Reel, storage: Storage, analyzer: An
     if a.transcript_en.strip() and reel.transcript_original and reel.transcript_lang != "en":
         reel.transcript_en = a.transcript_en.strip()
     reel.features = {**(reel.features or {}), **a.features.model_dump(), "entities": normalize_entities(a.entities + names)}
+    audience = {k: v for k, v in a.audience.model_dump().items() if v}
+    if audience and (said or COMMENTS_HEADING in (reel.body_text or "")):  # never a guess about an audience we didn't see
+        reel.features = {**reel.features, "audience": audience}
+    elif "audience" in reel.features:
+        reel.features = {k: v for k, v in reel.features.items() if k != "audience"}
     session.flush()

@@ -60,6 +60,9 @@ pipeline:
       # YouTube videos longer than this (seconds) without creator subtitles use YouTube's automatic captions instead
       # of being transcribed here (Whisper is more accurate, but costs minutes on an hour-long video). 0 = never.
       youtube_auto_captions_over_s: 900
+      # Top comments read with a YouTube video, Instagram reel (about a dozen) or Bluesky post: how people reacted and
+      # how it was made. Commenters' names aren't kept. 0 = don't read them.
+      comments: 40
     media:             # thumbnail, audio track, small 480p copy of videos
       enabled: true
     transcribe:        # speech to text with Whisper (speech regions only; no speech in the mix = nothing decoded)

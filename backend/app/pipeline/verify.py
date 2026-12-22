@@ -28,6 +28,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.models import Insight, Practice, Reel, ReviewCard
+from app.pipeline.comments import comment_lines
 from app.pipeline.understand import CARD_FIELDS
 from app.storage import Storage
 
@@ -39,7 +40,7 @@ RETRY_TIMEOUT_S = 150   # the re-write is a bonus: give up on it rather than hol
 MIN_SOURCE_CHARS = 40
 # Generous on purpose: a checker that sees less than the writer did calls true points invented.
 SOURCE_LIMITS = {"transcript": 60000, "transcript_en": 40000, "screen_text": 6000, "caption": 5000,
-                 "body_text": 60000, "how_its_made": 2000, "note": 1000, "parts": 30000}
+                 "body_text": 60000, "how_its_made": 2000, "note": 1000, "comments": 12000, "parts": 30000}
 
 
 class InsightCheck(BaseModel):
@@ -123,6 +124,8 @@ def source_blocks(reel: Reel) -> dict[str, str]:
         out["on_screen_text"] = _cut(reel.screen_text, SOURCE_LIMITS["screen_text"])
     if reel.caption:
         out["caption"] = _cut(reel.caption, SOURCE_LIMITS["caption"])
+    if said := comment_lines(reel.features):
+        out["comments_by_viewers"] = _cut("\n".join(said), SOURCE_LIMITS["comments"])
     if reel.body_text:
         out["body_text"] = _cut(reel.body_text, SOURCE_LIMITS["body_text"])
     parts = ((reel.features or {}).get("long_doc") or {}).get("parts") or []

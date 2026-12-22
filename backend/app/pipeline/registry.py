@@ -126,6 +126,9 @@ class FetchOptions(StepOptions):
     gitea_hosts: list[str] = Field(["codeberg.org", "gitea.com"], description="Gitea/Forgejo servers whose repositories, files and "
                                    "issues are read through their public API (add your self-hosted one, e.g. git.example.org).")
     gitlab_hosts: list[str] = Field(["gitlab.com"], description="GitLab servers read through their public API (add self-hosted ones).")
+    comments: int = Field(40, ge=0, le=200, description="How many top comments to read with a YouTube video, Instagram reel or "
+                          "Bluesky post, for how people reacted and how it was made. Instagram shows about a dozen. "
+                          "Commenters' names aren't kept. 0 = don't read comments.")
     youtube_auto_captions_over_s: int = Field(
         900, ge=0, description="YouTube videos longer than this (seconds) without creator subtitles use YouTube's automatic "
                                "captions instead of being transcribed here (minutes of Whisper per hour of video). "

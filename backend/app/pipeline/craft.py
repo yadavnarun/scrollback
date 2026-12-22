@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.models import Reel
+from app.pipeline.comments import comment_lines
 from app.storage import Storage
 
 log = logging.getLogger("reel.craft")
@@ -210,16 +211,18 @@ class CraftAnalyst(Protocol):
 
 
 class LLMCraftAnalyst:
+    uses_comments = True  # analyze() takes comments=[prompt lines]
+
     def __init__(self, model: str | None = None):
         self.model = model  # None = the provider's model for the "pipeline" task
 
-    def analyze(self, *, sheet_dir, sheets, signals, caption, transcript, vocabulary=None):
+    def analyze(self, *, sheet_dir, sheets, signals, caption, transcript, vocabulary=None, comments=None):
         from app.ai import structured
 
         from app.prompts import render
 
         prompt = render("craft", caption=caption or "", transcript=transcript or "", signals=signals or "",
-                        sheets=list(sheets), vocabulary=list(vocabulary or []))
+                        sheets=list(sheets), vocabulary=list(vocabulary or []), comments=list(comments or []))
         data = structured(prompt, craft_schema(), task="pipeline", model=self.model, system=render("craft_system"),
                           images=[Path(sheet_dir) / s for s in sheets])
         return CraftAnalysis.model_validate(data)
@@ -254,17 +257,19 @@ def craft_inputs(session: Session, reel: Reel, storage: Storage, analyst: CraftA
     video = storage.absolute(reel.video_path)
     feats = reel.features or {}
     caption, transcript = reel.caption or "", reel.transcript_en or reel.transcript_original or ""
-    key = _input_key(video, caption, transcript)
+    said = comment_lines(feats) if getattr(analyst, "uses_comments", False) else []
+    key = _input_key(video, "\n".join([caption, *said]), transcript)
     if feats.get("craft") and not feats.get("craft_error") and feats.get("craft_key") == key:
         return None
     return {"video": video, "duration": float(reel.duration_s or 0),
             "shots": [tuple(s) for s in feats.get("shots") or []], "sheet_dir": storage.reel_dir(reel.id) / "craft",
-            "caption": caption, "transcript": transcript, "key": key, "analyst": analyst,
+            "caption": caption, "transcript": transcript, "comments": said, "key": key, "analyst": analyst,
             "vocab": technique_vocabulary(session, exclude_reel_id=reel.id), "shots_detector": shots_detector}
 
 
 def craft_compute(*, video: Path, duration: float, shots: list, sheet_dir: Path, caption: str, transcript: str,
-                  vocab: list[tuple[str, int]], key: str, analyst: CraftAnalyst, shots_detector=None) -> dict:
+                  vocab: list[tuple[str, int]], key: str, analyst: CraftAnalyst, shots_detector=None,
+                  comments: list[str] | None = None) -> dict:
     """Motion, audio onsets, contact sheets and the craft AI call — no database access, so it can run on the side lane
     while the notes are written. Never raises: {"craft": {...}, "key": ...} or {"error": "..."}."""
     try:
@@ -277,7 +282,8 @@ def craft_compute(*, video: Path, duration: float, shots: list, sheet_dir: Path,
         signals = summarize(rows, shots, onsets, bpm, duration or (rows[-1]["t"] if rows else 0))
         sheets = contact_sheets(video, windows(shots), sheet_dir)
         a = analyst.analyze(sheet_dir=sheet_dir, sheets=[p.name for p in sheets], signals=signals,
-                            caption=caption, transcript=transcript, vocabulary=vocab)
+                            caption=caption, transcript=transcript, vocabulary=vocab,
+                            **({"comments": comments} if comments else {}))
         from app.tagging import normalize_tags
 
         craft = a.model_dump()

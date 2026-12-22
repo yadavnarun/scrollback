@@ -90,7 +90,7 @@ Every save goes through these steps, in this order. The notes (`understand`) are
 
 | Step | Does | Options |
 |---|---|---|
-| `fetch` | Downloads the post / video / page / document / upload. Always on. | `render_js` (`off` \| `auto`), `render_timeout_s` (30), `max_document_mb` (50), `max_audio_mb` (300), `gitea_hosts` ([codeberg.org, gitea.com]), `gitlab_hosts` ([gitlab.com]), `youtube_auto_captions_over_s` (900: longer YouTube videos without creator subtitles use YouTube's automatic captions instead of Whisper; 0 = never) — [below](#links-documents-and-javascript-pages) |
+| `fetch` | Downloads the post / video / page / document / upload. Always on. | `render_js` (`off` \| `auto`), `render_timeout_s` (30), `comments` (40: how many top comments to read with a YouTube video, Instagram reel or Bluesky post; `0` = none), `max_document_mb` (50), `max_audio_mb` (300), `gitea_hosts` ([codeberg.org, gitea.com]), `gitlab_hosts` ([gitlab.com]), `youtube_auto_captions_over_s` (900: longer YouTube videos without creator subtitles use YouTube's automatic captions instead of Whisper; 0 = never) — [below](#links-documents-and-javascript-pages) |
 | `media` | Thumbnail, audio track, small 480p copy of videos | — |
 | `transcribe` | Speech to text with Whisper | `engine` (auto), `model` (large-v3-turbo), `language` (null = detect), `device`, `compute_type`, `beam_size`, `separate_vocals` (auto), `temperature_fallback` (1), `api_*` — [below](#speech-to-text-engines) |
 | `visual` | Shot detection, keyframes, on-screen text (alongside `transcribe`) | `max_keyframes` (10), `ocr_languages` ([en, hi]), `device` (auto) |

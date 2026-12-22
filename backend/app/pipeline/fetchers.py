@@ -12,6 +12,7 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
+from app.pipeline.comments import clean
 from app.pipeline.fetch import (Downloader, DownloadFailed, DownloadResult, NoVideo, TemporaryFailure, result_from_info,
                                 unreachable)
 
@@ -653,6 +654,10 @@ class BlueskyFetcher:
     def __init__(self, http: httpx.Client | None = None, video: Downloader | None = None):
         self.http = http or default_http()
         self.video = video
+        self.comments = 0  # pipeline.steps.fetch.comments
+
+    def configure(self, options) -> None:
+        self.comments = getattr(options, "comments", self.comments)
 
     def _get(self, method: str, params: dict) -> httpx.Response:
         try:
@@ -715,6 +720,11 @@ class BlueskyFetcher:
         if video and not images and video.get("thumbnail"):
             if (thumb := save_image(self.http, video["thumbnail"], dest_dir, "image_0")):
                 images.append(thumb)
+        replies = [r["post"] for r in thread.get("replies") or [] if (r.get("post") or {}).get("record")]
+        mine = {p.get("uri") for p in posts}
+        comments = clean(({"text": _bsky_text(p["record"]), "likes": p.get("likeCount"),
+                           "creator": (p.get("author") or {}).get("did") == author.get("did")}
+                          for p in replies if p.get("uri") not in mine), self.comments) if self.comments else None
         handle = author.get("handle")
         record = post.get("record") or {}
         return DownloadResult(
@@ -727,6 +737,7 @@ class BlueskyFetcher:
                  "likes": post.get("likeCount"), "reposts": post.get("repostCount"), "replies": post.get("replyCount"),
                  "quotes": post.get("quoteCount"), "created_at": record.get("createdAt"),
                  "thread_posts": len(posts), "lang": (record.get("langs") or [None])[0]},
+            comments=comments,
         )
 
     @staticmethod
@@ -923,6 +934,10 @@ class InstagramFetcher:
 
     def __init__(self, video: Downloader, http: httpx.Client | None = None):
         self.video, self.http = video, http or default_http()
+
+    def configure(self, options) -> None:
+        if callable(getattr(self.video, "configure", None)):
+            self.video.configure(options)
 
     def _resolve_share(self, url: str) -> str:
         """/share/reel/<id>/ redirects to /reel/<code>/ — follow it so download and dedupe use the real code."""

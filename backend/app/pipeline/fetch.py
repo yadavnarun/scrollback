@@ -60,6 +60,7 @@ class DownloadResult:
     thumb_path: Path | None = None      # a ready-made thumbnail (first page of a PDF, an e-book cover)
     creator_platform: str | None = None  # platform to file uploader_handle under (default: the item's kind)
     creator_url: str | None = None
+    comments: list[dict] | None = None  # top comments: [{text, likes, creator?}] (app.pipeline.comments); None = not read
 
 
 class Downloader(Protocol):
@@ -137,12 +138,14 @@ def result_from_info(info: dict, video_path: Path | None) -> DownloadResult:
 
 
 class YtDlpDownloader:
-    def __init__(self, max_height: int | None = None, auto_captions_over_s: int = 900):
+    def __init__(self, max_height: int | None = None, auto_captions_over_s: int = 900, comments: int = 0):
         self.max_height = max_height
+        self.comments = comments  # pipeline.steps.fetch.comments
         self.auto_captions_over_s = auto_captions_over_s  # pipeline.steps.fetch.youtube_auto_captions_over_s
 
     def configure(self, options) -> None:
         self.auto_captions_over_s = getattr(options, "youtube_auto_captions_over_s", self.auto_captions_over_s)
+        self.comments = getattr(options, "comments", self.comments)
 
     def captions(self, info: dict) -> tuple[list[dict] | None, str | None, str]:
         """A YouTube video's subtitles: the creator's, else (videos longer than auto_captions_over_s) YouTube's
@@ -179,9 +182,20 @@ class YtDlpDownloader:
         }
         if cookies and cookies.exists():
             opts["cookiefile"] = str(cookies)
+        if self.comments:
+            n = str(self.comments)
+            opts |= {"getcomments": True,  # YouTube and Instagram; one more request. No reply threads.
+                     "extractor_args": {"youtube": {"comment_sort": ["top"], "max_comments": [n, n, "0", "0"]}}}
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(url, download=True)
+                try:
+                    info = ydl.extract_info(url, download=True)
+                except yt_dlp.utils.DownloadError as e:
+                    # Comments are a bonus: when they are what broke, save the post without them.
+                    if not self.comments or type(classify_ytdlp_error(str(e))) is not DownloadFailed:
+                        raise
+                    ydl.params["getcomments"] = False
+                    info = ydl.extract_info(url, download=True)
                 if info.get("_type") == "playlist":
                     entries = [e for e in info.get("entries") or [] if e]
                     info = next((e for e in entries if e.get("vcodec") not in (None, "none")), entries[0] if entries else {})
@@ -193,6 +207,10 @@ class YtDlpDownloader:
                 path.unlink(missing_ok=True)  # an audio-only "video" (a TikTok photo post's music): not kept
             raise NoVideo("This post has no video")
         result = result_from_info(info, path)
+        if self.comments and info.get("comments") is not None:
+            from app.pipeline.comments import from_ytdlp
+
+            result.comments = from_ytdlp(info, self.comments)
         if (info.get("extractor_key") or "").lower().startswith("youtube"):
             result.captions, result.captions_lang, result.captions_kind = self.captions(info)
         return result
@@ -344,6 +362,11 @@ def fetch_step(session: Session, reel: Reel, storage: Storage, downloader: Downl
         feats["audio"] = dict(result.audio)
     elif result.kind is not None:
         feats.pop("audio", None)
+    if result.comments is not None:
+        if result.comments:
+            feats["comments"] = result.comments
+        else:
+            feats.pop("comments", None)
     reel.features = feats
     if result.thumb_path:
         reel.thumb_path = storage.relative(result.thumb_path)

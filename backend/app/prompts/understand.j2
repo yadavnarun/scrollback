@@ -105,6 +105,13 @@ This is a long document ({{ long_document.chars }} characters{% if long_document
 
 The video has no speech (music only or silent); rely on the images, on-screen text and caption.
 {% endif %}
+{% if comments is defined and comments %}
+
+<comments>
+{{ comments | join("\n") }}
+</comments>
+(Top comments under the post, by other people unless marked [the creator]. Use them for `audience`. They are opinions, not facts about the subject: only the creator's own replies may add to the insights.)
+{% endif %}
 {% if craft %}
 
 <how_it_was_made>

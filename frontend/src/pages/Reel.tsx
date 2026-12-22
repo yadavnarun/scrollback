@@ -19,6 +19,7 @@ import { Deeper } from "./item/Deeper";
 import { AudioPlayer, DocumentFacts, Outline } from "./item/Document";
 import { Hero, hasMedia, Masthead, sourceHost, type Seek } from "./item/Hero";
 import { HowMade, type Craft } from "./item/HowMade";
+import { audienceOf, InComments } from "./item/InComments";
 import { KeyPoints } from "./item/KeyPoints";
 import { ItemMenu, menuIcons, type MenuAction } from "./item/Menu";
 import { NoteField } from "./item/Note";
@@ -38,8 +39,8 @@ const craftOf = (r: { features: Record<string, unknown> }) => {
 };
 /** Only flag an item the self-check still scored low after its one automatic retry. */
 const lowQuality = (f: Record<string, unknown> | undefined) => {
-  const q = f?.quality as { score?: number } | undefined;
-  return typeof q?.score === "number" && q.score < 60;
+  const q = f?.quality as { score?: number; issues?: string[] } | undefined;
+  return typeof q?.score === "number" && q.score < 60 && !!q.issues?.length; // no issues left: the checker's fixes covered it
 };
 
 const fmt = (n: number | null | undefined) => (n == null ? null : Intl.NumberFormat("en", { notation: "compact" }).format(n));
@@ -176,6 +177,7 @@ export default function ReelPage() {
   const entities = entitiesOf(r?.features);
   const media = hasMedia(card, r);
   const craft = r ? craftOf(r) : null;
+  const audience = audienceOf(r?.features);
 
   // "Open on …" lives in the top bar (and the footer link), not a third time in the menu.
   const menu: MenuAction[] = [
@@ -243,6 +245,7 @@ export default function ReelPage() {
         {r.insights.length > 0 && <KeyPoints points={r.insights} onStar={star} onPractice={practice} onSeek={jump} sourceUrl={card.url} onPatch={patchPoint} canEdit={canEdit} />}
         {r.outline && r.outline.length > 0 && <Outline parts={r.outline} />}
         {craft && <HowMade craft={craft} onSeek={jump} sourceUrl={card.url} />}
+        {audience && <InComments audience={audience} />}
         {r.status === "ready" && <Deeper reelId={r.id} initial={r.deeper} canEdit={canEdit} />}
         <Connected items={related.data?.items ?? []} reelId={id} />
 

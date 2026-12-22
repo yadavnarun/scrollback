@@ -252,6 +252,14 @@
           "title": "Gitlab Hosts",
           "type": "array"
         },
+        "comments": {
+          "default": 40,
+          "description": "How many top comments to read with a YouTube video, Instagram reel or Bluesky post, for how people reacted and how it was made. Instagram shows about a dozen. Commenters' names aren't kept. 0 = don't read comments.",
+          "maximum": 200,
+          "minimum": 0,
+          "title": "Comments",
+          "type": "integer"
+        },
         "youtube_auto_captions_over_s": {
           "default": 900,
           "description": "YouTube videos longer than this (seconds) without creator subtitles use YouTube's automatic captions instead of being transcribed here (minutes of Whisper per hour of video). Shorter videos are always transcribed, which is more accurate. 0 = never use them.",

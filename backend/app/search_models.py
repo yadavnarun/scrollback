@@ -4,14 +4,15 @@ and the reranker (the relevance gate on meaning-only matches).
 The vectors stored in `chunks.embedding` only make sense next to the model that made them, so a release that changes
 the default embedding model must not swap it under an existing library. The models in use are therefore recorded in
 the database (`app_meta`) the first time an install starts with this code (`sync`, run by the API and every worker at
-start-up):
+start-up). The reranker isn't tied to anything stored, so it is simply RERANK_MODEL or the current default; only the
+embedding model is recorded:
 
-- an install that already had items when it upgraded (migration 0025 marks it) keeps the models it was using: the
-  old defaults (LEGACY), or EMBED_MODEL / RERANK_MODEL when those were set;
-- a new install records the current defaults (app.config).
+- an install that already had items when it upgraded (migration 0025 marks it) keeps the model it was using: the
+  old default (LEGACY), or EMBED_MODEL when that was set;
+- a new install records the current default (app.config).
 
-From then on the recorded models are used, whatever later releases make the default. Setting EMBED_MODEL or
-RERANK_MODEL explicitly switches: for the embedding model the stored vectors are dropped (and the column resized when
+From then on the recorded model is used, whatever later releases make the default. Setting EMBED_MODEL
+explicitly switches: the stored vectors are dropped (and the column resized when
 the new model's vectors have another size) and the worker re-embeds the library in the background (its start-up and
 hourly maintenance run `reindex_all_missing`); search by words keeps working meanwhile.
 
@@ -28,10 +29,10 @@ from app.config import get_settings
 
 log = logging.getLogger("reel.models")
 
-KEYS = ("embed_model", "rerank_model")
+KEYS = ("embed_model",)
 LEGACY_MARK = "search_models_legacy"  # set by migration 0025 on installs that already had items
-# The defaults up to 0.4: what an install that has items but no record was using.
-LEGACY = {"embed_model": "intfloat/multilingual-e5-large", "rerank_model": "BAAI/bge-reranker-v2-m3"}
+# The default up to 0.4: what an install that has items but no record was using.
+LEGACY = {"embed_model": "intfloat/multilingual-e5-large"}
 LOCK = 0x5C801BAD  # one sync at a time (the API and the workers start together)
 
 _active: dict[str, str] = {}
@@ -90,7 +91,7 @@ def sync(session: Session, settings=None) -> dict[str, str]:
     have = recorded(session)
     existing = bool(session.execute(text("SELECT EXISTS (SELECT 1 FROM app_meta WHERE key = :k)"),
                                     {"k": LEGACY_MARK}).scalar())
-    active: dict[str, str] = {}
+    active: dict[str, str] = {"rerank_model": s.rerank_model}
     switched = False
     for key in KEYS:
         want, was = explicit(key, s), have.get(key)
@@ -100,7 +101,7 @@ def sync(session: Session, settings=None) -> dict[str, str]:
             now = want or was
         if now != was:
             _record(session, key, now)
-            if key == "embed_model" and was is not None:
+            if was is not None:
                 switched = True
                 log.warning("embedding model changed from %s to %s: the library will be re-embedded", was, now)
         active[key] = now

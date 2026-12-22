@@ -37,6 +37,21 @@ def _mount_frontend(app: FastAPI, dist: Path) -> None:
         return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+class CompressText:
+    """Gzip for the API's JSON and the app's own files: much less to send through a tunnel from a home connection.
+    Media is left alone (already compressed, and video needs byte ranges)."""
+
+    def __init__(self, app):
+        from starlette.middleware.gzip import GZipMiddleware
+
+        self.app, self.gzip = app, GZipMiddleware(app, minimum_size=1000, compresslevel=5)
+
+    async def __call__(self, scope, receive, send):
+        zipped = scope["type"] == "http" and scope["path"].startswith(("/api/", "/assets/")) \
+            and not scope["path"].endswith(".zip")
+        await (self.gzip if zipped else self.app)(scope, receive, send)
+
+
 def warm_up_models() -> threading.Thread:
     """Load the search models in the background so the first search after a restart isn't slow."""
     def run():
@@ -67,6 +82,7 @@ def create_app() -> FastAPI:
         yield
 
     app = FastAPI(title="Scrollback", lifespan=lifespan)
+    app.add_middleware(CompressText)
     for module in (auth, reels, topics, settings, media, search, ask, review, browse, tidy, digests, practice, push, creators, export, collections):
         app.include_router(module.router)
     from app.api.today import router as today_router; app.include_router(today_router)  # noqa: E702

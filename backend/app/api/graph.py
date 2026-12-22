@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.schemas import reel_card
+from app.api.schemas import card_options, reel_card
 from app.auth import current_user, require_auth
 from app.connect import link_kind
 from app.db import get_session
@@ -67,7 +67,7 @@ def _similar_edges(session: Session, ids: list[int], have: set[tuple[str, str]])
 
 def build_graph(session: Session, user: User, scope: str = "all") -> dict:
     sc = resolve_scope(session, user, scope)
-    reels = list(session.scalars(select(Reel).where(Reel.status == "ready", visible(sc))))
+    reels = list(session.scalars(select(Reel).options(*card_options()).where(Reel.status == "ready", visible(sc))))
     ids = [r.id for r in reels]
     top, sub, themes = _themes_of(session, user.id, ids)
     nodes: list[dict] = []
@@ -99,6 +99,7 @@ def build_graph(session: Session, user: User, scope: str = "all") -> dict:
                           "verdict": (m.check or {}).get("verdict")})
     # names (entities) shared by several saves become small hub nodes — unless a Deeper node already is that thing
     node_names = {n.name.lower(): n.id for n in research.values()}
+    mentioned = {(m.reel_id, m.node_id) for m in mentions}
     by_name: dict[str, list[int]] = collections.defaultdict(list)
     shown: dict[str, str] = {}
     for r in reels:
@@ -110,7 +111,7 @@ def build_graph(session: Session, user: User, scope: str = "all") -> dict:
     for k, rs in by_name.items():
         if k in node_names:
             for rid in rs:  # the save mentions a researched thing by name: link it even if Deeper didn't pick it
-                if not any(m.reel_id == rid and m.node_id == node_names[k] for m in mentions):
+                if (rid, node_names[k]) not in mentioned:
                     edges.append({"source": f"r{rid}", "target": f"n{node_names[k]}", "type": "mention"})
             continue
         if 2 <= len(rs) <= MAX_NAME_SHARE:
@@ -163,7 +164,7 @@ def list_themes(scope: str = "all", user: User = Depends(current_user), session:
     """The user's themes (broad, each with its sub-themes) with a few typical saves, counted within `scope`."""
     sc = resolve_scope(session, user, scope)
     themes = list(session.scalars(select(Theme).where(Theme.user_id == user.id).order_by(Theme.size.desc())))
-    vis = {r.id: r for r in session.scalars(select(Reel).join(theme_items, theme_items.c.reel_id == Reel.id)
+    vis = {r.id: r for r in session.scalars(select(Reel).options(*card_options()).join(theme_items, theme_items.c.reel_id == Reel.id)
                                              .where(theme_items.c.theme_id.in_([t.id for t in themes] or [-1]), visible(sc)))}
     members: dict[int, list[int]] = collections.defaultdict(list)
     for tid, rid in session.execute(select(theme_items.c.theme_id, theme_items.c.reel_id)
@@ -189,7 +190,7 @@ def get_theme(theme_id: int, scope: str = "all", user: User = Depends(current_us
     if t is None or t.user_id != user.id:
         raise HTTPException(status_code=404, detail="Theme not found")
     sc = resolve_scope(session, user, scope)
-    rs = list(session.scalars(select(Reel).join(theme_items, theme_items.c.reel_id == Reel.id)
+    rs = list(session.scalars(select(Reel).options(*card_options()).join(theme_items, theme_items.c.reel_id == Reel.id)
                               .where(theme_items.c.theme_id == t.id, visible(sc)).order_by(Reel.created_at.desc())))
     subs = session.scalars(select(Theme).where(Theme.parent_id == t.id).order_by(Theme.size.desc())).all()
     parent = session.get(Theme, t.parent_id) if t.parent_id else None

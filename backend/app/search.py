@@ -9,6 +9,10 @@ from app.pipeline.index import Embedder
 
 RRF_K = 60
 POOL = 50
+# Meaning-only hits the cross-encoder reads at a time, nearest first (see _weak_meaning_matches). Measured on a real
+# library of 275 saves, 20 queries, against reading them all: 16 lost none of the 58 hits kept, 8 lost 2. Cutting each
+# text short (400 characters) was faster still but changed what was found, so the texts stay whole.
+GATE_BATCH = 16
 
 
 @dataclass
@@ -56,6 +60,16 @@ def is_junk(s: str) -> bool:
     return bool(_JUNK.search(s)) or (len(s) > 0 and digits / len(s) > 0.15)
 
 
+def excerpt(body: str, query: str, size: int = 300) -> str:
+    """The part of a matching text to show: its start, or around the first searched word when that comes later."""
+    words = [re.escape(w) for w in re.findall(r"\w+", query) if len(w) > 2]
+    m = re.search(rf"\b(?:{'|'.join(words)})\b", body, re.I) if words else None
+    if m is None or m.end() <= size:
+        return body[:size]
+    start = body.rfind(" ", 0, max(0, m.start() - 60)) + 1
+    return ("..." if start else "") + body[start:start + size]
+
+
 @dataclass
 class ReelHit:
     reel_id: int
@@ -65,19 +79,26 @@ class ReelHit:
     chunks: list[str]
 
 
-def hybrid_search(session: Session, embedder: Embedder, query: str, limit: int = 20,
-                  filters: Filters | None = None, reranker=None) -> list[ReelHit]:
-    query = (query or "").strip()
-    if not query:
-        return []
+def _nearest(session: Session, embedder: Embedder, query: str, where: str, fparams: dict) -> list:
+    """The chunks closest in meaning to the query, nearest first, within `search.max_distance`."""
     qvec = embedder.embed([query], kind="query")[0]
-    where, fparams = (filters or Filters()).sql()
-    vec_rows = session.execute(text("""
+    rows = session.execute(text("""
         SELECT c.id, c.reel_id, c.kind, c.text, c.embedding <=> CAST(:q AS vector) AS dist
         FROM chunks c JOIN reels r ON r.id = c.reel_id AND r.status = 'ready'
         WHERE c.embedding IS NOT NULL""" + where + """
         ORDER BY dist LIMIT :pool"""), {"q": str(qvec), "pool": POOL, **fparams}).all()
-    vec_rows = [r for r in vec_rows if r.dist <= get_settings().search_max_distance]
+    return [r for r in rows if r.dist <= get_settings().search_max_distance]
+
+
+def hybrid_search(session: Session, embedder: Embedder, query: str, limit: int = 20,
+                  filters: Filters | None = None, reranker=None, words_only: bool = False) -> list[ReelHit]:
+    """`words_only`: just the items containing the words, without any model (milliseconds); the full search returns
+    those too, plus matches by meaning."""
+    query = (query or "").strip()
+    if not query:
+        return []
+    where, fparams = (filters or Filters()).sql()
+    vec_rows = [] if words_only else _nearest(session, embedder, query, where, fparams)
     fts_rows = session.execute(text("""
         SELECT c.id, c.reel_id, c.kind, c.text,
                ts_rank(c.tsv, websearch_to_tsquery('simple', :q)) AS rank
@@ -113,7 +134,7 @@ def hybrid_search(session: Session, embedder: Embedder, query: str, limit: int =
     for reel_id, hit in by_reel.items():
         if reel_id in best:
             _, _, hit.chunk_kind, body = best[reel_id]
-            hit.snippet = body[:300]
+            hit.snippet = excerpt(body, query)
     ranked = sorted(by_reel.values(), key=lambda h: -h.score)
     if reranker is not None and ranked:
         ranked = ranked[:max(limit * 2, 20)]  # gate a wider pool, then cut, so dropped hits are backfilled
@@ -142,20 +163,25 @@ def _weak_meaning_matches(session: Session, reranker, query: str, hits: list[Ree
     from app.models import Reel
 
     cfg = get_settings()
-    info = {r.id: r for r in session.scalars(select(Reel).where(Reel.id.in_([h.reel_id for h in hits])))}
-    solid = set(session.scalars(select(Reel.id).where(Reel.id.in_(list(info)), has_substance())))
+    solid = set(session.scalars(select(Reel.id).where(Reel.id.in_([h.reel_id for h in hits]), has_substance())))
+    info = {r.id: r for r in session.execute(select(Reel.id, Reel.title, Reel.source_title, Reel.summary)
+                                             .where(Reel.id.in_(solid)))}
 
     def about(h: ReelHit) -> str:  # what the item is about, not raw (possibly junk) chunks
-        r = info.get(h.reel_id)
-        head = f"{(r.title or r.source_title or '') if r else ''}. {(r.summary or '') if r else ''}"
-        return f"{head} {h.snippet}"[:1500]
+        r = info[h.reel_id]
+        return f"{r.title or r.source_title or ''}. {r.summary or ''} {h.snippet}"[:1500]
 
-    scored = [(h, sc) for h, sc in zip(hits, reranker.score(query, [about(h) for h in hits])) if h.reel_id in solid]
-    drop = {h.reel_id for h in hits if h.reel_id not in solid}
-    if not scored:
-        return drop
-    best = max(sc for _, sc in scored)
-    floor = max(cfg.rerank_min_score, best - cfg.rerank_relative_gap)
-    if has_keyword_hits:
-        floor = max(floor, cfg.rerank_keyword_floor)
-    return drop | {h.reel_id for h, sc in scored if sc < floor}
+    def floor() -> float:
+        f = max(cfg.rerank_min_score, max(sc for _, sc in scored) - cfg.rerank_relative_gap)
+        return max(f, cfg.rerank_keyword_floor) if has_keyword_hits else f
+
+    # The cross-encoder is nearly all of a search's time, and hits come nearest first: read them in batches and stop
+    # at the first batch with nothing worth keeping, instead of reading 40 items to keep 3.
+    todo, scored = [h for h in hits if h.reel_id in solid], []
+    for i in range(0, len(todo), GATE_BATCH):
+        batch = todo[i:i + GATE_BATCH]
+        scored += zip(batch, reranker.score(query, [about(h) for h in batch]))
+        if all(sc < floor() for _, sc in scored[i:]):
+            break
+    keep = {h.reel_id for h, sc in scored if sc >= floor()}
+    return {h.reel_id for h in hits} - keep

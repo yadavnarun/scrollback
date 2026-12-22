@@ -51,15 +51,16 @@ def test_defaults_are_the_small_int8_models():
 def test_a_new_install_records_the_defaults(db):
     active = sm.sync(db, settings())
     assert active == {"embed_model": LARGE_INT8, "rerank_model": "BAAI/bge-reranker-v2-m3-int8"}
-    assert sm.recorded(db) == active
+    assert sm.recorded(db) == {"embed_model": LARGE_INT8}
     assert sm.embed_model() == LARGE_INT8 and sm.rerank_model() == "BAAI/bge-reranker-v2-m3-int8"
 
 
-def test_an_existing_library_keeps_the_models_it_was_made_with(db):
+def test_an_existing_library_keeps_its_embedding_model_and_gets_the_lighter_reranker(db):
     _legacy_install(db)
     r = _item(db)
     active = sm.sync(db, settings())
-    assert active == sm.LEGACY == {"embed_model": LARGE, "rerank_model": "BAAI/bge-reranker-v2-m3"}
+    assert sm.LEGACY == {"embed_model": LARGE}
+    assert active == {"embed_model": LARGE, "rerank_model": "BAAI/bge-reranker-v2-m3-int8"}
     assert sm.embed_model() == LARGE  # not the new default
     assert all(v is not None for v in _vectors(db, r))  # nothing to re-embed
 
@@ -125,7 +126,7 @@ def test_model_warmup_downloads_the_recorded_models(tmp_path):
     assert small["embedder"] < mw.GB and small["reranker"] < mw.GB
     sm._active.update(sm.LEGACY)  # an existing install
     big = {m.key: m.size for m in mw.plan(s)}
-    assert big["embedder"] > 2 * mw.GB and big["reranker"] > 2 * mw.GB
+    assert big["embedder"] > 2 * mw.GB and big["reranker"] < mw.GB
 
 
 def test_extra_embedders_are_known_to_fastembed():

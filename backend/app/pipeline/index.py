@@ -82,21 +82,32 @@ class FastEmbedder:
 
 
 class CrossEncoderReranker:
-    """Scores (query, passage) relevance; used as a gate for meaning-only matches."""
+    """Scores (query, passage) relevance; used as a gate for meaning-only matches. Recent scores are remembered: the
+    same search again, or with another filter, reads only what it hasn't read yet."""
 
+    REMEMBER = 5000  # scores
     _models: dict = {}
     _lock = Lock()
 
     def __init__(self, model: str):
         self.model = model
+        self._known: dict[tuple[str, str], float] = {}
 
     def score(self, query: str, texts: list[str]) -> list[float]:
         from fastembed.rerank.cross_encoder import TextCrossEncoder
 
         with self._lock:
-            if self.model not in self._models:
-                self._models[self.model] = TextCrossEncoder(self.model, cache_dir=_model_cache())
-            return [float(x) for x in self._models[self.model].rerank(query, list(texts))]
+            # Texts of similar length together, in small batches: every text in a batch costs as much as its longest.
+            todo = sorted({t for t in texts if (query, t) not in self._known}, key=lambda t: (len(t), t))
+            if todo:
+                if self.model not in self._models:
+                    self._models[self.model] = TextCrossEncoder(self.model, cache_dir=_model_cache())
+                scores = list(map(float, self._models[self.model].rerank(query, todo, batch_size=8)))
+                self._known.update(((query, t), sc) for t, sc in zip(todo, scores))
+            out = [self._known[query, t] for t in texts]
+            if len(self._known) > self.REMEMBER:
+                self._known.clear()
+            return out
 
 
 def reindex_all_missing(session: Session, embedder: Embedder, batch: int = 25, on_batch=None) -> int:

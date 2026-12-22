@@ -223,9 +223,11 @@ and `BAAI/bge-reranker-v2-m3`, 2.27 GB). On a labelled eval (`backend/scripts/ev
 plus near-duplicate distractors, some of it Hindi, 69 queries) they find the same items: recall@5 94.6 vs 94.1, MRR
 97.1 vs 97.1, every no-answer query still empty, and a search's reranking is about a quarter faster.
 
-**An install keeps the models it started with.** The first start records them in the database (`app_meta`): an
-install that already had items before the int8 defaults (0.4 and earlier) keeps the full-precision models (no new download, its vectors
-stay valid); a new install records the defaults above. A later release changing the defaults doesn't change yours.
+**An install keeps the embedding model it started with.** The first start records it in the database (`app_meta`): an
+install that already had items before the int8 defaults (0.4 and earlier) keeps the full-precision one, so its vectors
+stay valid; a new install records the default above. A later release changing the default doesn't change yours. The
+reranker isn't tied to anything stored, so it is always the default above unless you set `RERANK_MODEL` (an older
+install downloads it, 0.57 GB, on its first start after upgrading).
 
 **To switch**, set `EMBED_MODEL` / `RERANK_MODEL` and restart. A new reranker just takes over. A new embedding model
 makes the stored vectors meaningless, so on start the app drops them (resizing the column if the new model's vectors

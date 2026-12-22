@@ -14,6 +14,7 @@ Communities: Louvain (networkx), seeded for stability. Names: one fast-model cal
 previous name when a theme's members mostly carried over (no renaming churn, no wasted calls).
 """
 import collections
+import json
 import logging
 import math
 from typing import Protocol
@@ -61,18 +62,14 @@ class LLMNamer:
 def item_vectors(session: Session, reel_ids: list[int]) -> dict[int, np.ndarray]:
     if not reel_ids:
         return {}
-    rows = session.execute(text(
-        "SELECT reel_id, embedding::text AS e FROM chunks WHERE reel_id = ANY(:ids) "
-        "AND kind IN ('summary', 'insight') AND embedding IS NOT NULL"), {"ids": reel_ids}).all()
-    acc: dict[int, list[np.ndarray]] = collections.defaultdict(list)
-    for r in rows:
-        acc[r.reel_id].append(np.fromstring(r.e.strip("[]"), sep=","))
+    rows = session.execute(text(  # averaged in the database: one vector per item to read, not one per key point
+        "SELECT reel_id, avg(embedding)::text AS e FROM chunks WHERE reel_id = ANY(:ids) "
+        "AND kind IN ('summary', 'insight') AND embedding IS NOT NULL GROUP BY reel_id"), {"ids": reel_ids}).all()
     out = {}
-    for rid, vs in acc.items():
-        v = np.mean(vs, axis=0)
-        n = np.linalg.norm(v)
-        if n:
-            out[rid] = v / n
+    for r in rows:
+        v = np.array(json.loads(r.e))
+        if n := np.linalg.norm(v):
+            out[r.reel_id] = v / n
     return out
 
 

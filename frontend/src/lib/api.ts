@@ -214,8 +214,10 @@ export const api = {
   sampleStatus: () => req<{ count: number }>("/api/sample"),
   addSample: () => req<{ count: number; indexing: boolean }>("/api/sample", { method: "POST" }),
   removeSample: () => req<{ removed: number }>("/api/sample", { method: "DELETE" }),
-  search: (q: string, f: { kinds?: string[]; topicIds?: number[] } = {}) => {
+  /** `quick`: only the saves containing the words, in milliseconds; the full search adds matches by meaning. */
+  search: (q: string, f: { kinds?: string[]; topicIds?: number[]; quick?: boolean } = {}) => {
     const p = new URLSearchParams({ q });
+    if (f.quick) p.set("quick", "true");
     f.kinds?.forEach((k) => p.append("kind", k));
     f.topicIds?.forEach((t) => p.append("topic_id", String(t)));
     return req<{ items: ReelCard[]; interpreted_as?: string | null }>(`/api/search?${p}`);

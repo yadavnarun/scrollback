@@ -6,10 +6,10 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import extract, func, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.api.practice import practice_week
-from app.api.schemas import reel_card
+from app.api.schemas import card_options, reel_card
 from app.auth import current_user, require_auth
 from app.config import get_settings
 from app.db import get_session
@@ -52,7 +52,7 @@ def _recall(session: Session, user_id: int) -> dict:
 def _just_understood(session: Session, sc: Scope) -> list[dict]:
     since = datetime.now(timezone.utc) - timedelta(hours=JUST_HOURS)
     rows = session.scalars(
-        select(Reel).where(Reel.status == "ready", Reel.processed_at >= since, visible(sc))
+        select(Reel).options(*card_options(), selectinload(Reel.insights)).where(Reel.status == "ready", Reel.processed_at >= since, visible(sc))
         .order_by(Reel.processed_at.desc(), Reel.id.desc()).limit(JUST_LIMIT)).all()
     return [_with_insight(r, sc.user_id) for r in rows]
 
@@ -79,7 +79,7 @@ def _past(session: Session, sc: Scope) -> list[dict]:
     daily = func.md5(func.concat(Reel.id, func.current_date()))
     older = (Reel.status == "ready", Reel.created_at < func.now() - timedelta(days=PAST_MIN_AGE_DAYS), visible(sc))
     on_day = session.scalars(
-        select(Reel).where(*older, Reel.created_at < func.now() - timedelta(days=ON_THIS_DAY_MIN_AGE_DAYS),
+        select(Reel).options(*card_options(), selectinload(Reel.insights)).where(*older, Reel.created_at < func.now() - timedelta(days=ON_THIS_DAY_MIN_AGE_DAYS),
                            extract("day", local) == extract("day", today_local))
         .order_by(daily).limit(PAST_LIMIT)).all()
     picked = [_with_insight(r, sc.user_id) | {"on_this_day": True, "unopened": False} for r in on_day]
@@ -88,13 +88,13 @@ def _past(session: Session, sc: Scope) -> list[dict]:
         opened = select(Event.reel_id).where(Event.kind == "item_open", Event.user_id == sc.user_id,
                                              Event.reel_id.is_not(None))
         never = session.scalars(
-            select(Reel).where(*older, Reel.id.not_in(seen or [-1]), Reel.id.not_in(opened))
+            select(Reel).options(*card_options(), selectinload(Reel.insights)).where(*older, Reel.id.not_in(seen or [-1]), Reel.id.not_in(opened))
             .order_by(daily).limit(PAST_LIMIT - len(picked))).all()
         picked += [_with_insight(r, sc.user_id) | {"on_this_day": False, "unopened": True} for r in never]
         seen += [r.id for r in never]
     if len(picked) < PAST_LIMIT:
         rest = session.scalars(
-            select(Reel).where(*older, Reel.id.not_in(seen or [-1]))
+            select(Reel).options(*card_options(), selectinload(Reel.insights)).where(*older, Reel.id.not_in(seen or [-1]))
             .order_by(daily).limit(PAST_LIMIT - len(picked))).all()
         picked += [_with_insight(r, sc.user_id) | {"on_this_day": False, "unopened": False} for r in rest]
     return picked

@@ -18,6 +18,17 @@ export function queryTerms(q: string, interpreted?: string | null): string[] {
   return [...out].sort((a, b) => b.length - a.length);
 }
 
+type Results = { term: string; items: unknown[] };
+/** Which results to show for `term`: the full search's once they're in; until then the saves containing the words, if
+ *  there are any; else whatever was on screen (greyed out by the page). `partial`: the full search is still to come. */
+export function pickResults<T extends Results>(term: string, full: { data?: T; stale: boolean }, words: { data?: T; stale: boolean }):
+  { data: T | undefined; partial: boolean } {
+  if (!term) return { data: undefined, partial: false };
+  if (full.data?.term === term && !full.stale) return { data: full.data, partial: false };
+  if (words.data?.term === term && !words.stale && words.data.items.length) return { data: words.data, partial: true };
+  return { data: full.data ?? words.data, partial: false };
+}
+
 export type Seg = { text: string; hit: boolean };
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

@@ -47,6 +47,16 @@ def document_info(r: Reel) -> dict | None:
     return {k: doc.get(k) for k in keys} | {"url": f"/media/{r.id}/document" if doc.get("path") else None}
 
 
+def card_options() -> tuple:
+    """Load options for a list of `reel_card`s: what every card shows comes along in a few queries instead of three per
+    item, and the long texts no card shows stay in the database."""
+    from sqlalchemy.orm import defer, joinedload, selectinload
+
+    return (joinedload(Reel.creator), selectinload(Reel.topics), selectinload(Reel.user_notes),
+            *(defer(c) for c in (Reel.transcript_original, Reel.transcript_en, Reel.transcript_segments,
+                                 Reel.screen_text, Reel.body_text)))
+
+
 def reel_card(r: Reel, user_id: int | None = None) -> dict:
     """The list/card shape of an item, as `user_id` sees it (`note` is their own note)."""
     return {

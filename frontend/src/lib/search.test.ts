@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { highlight, loadRecent, pushRecent, queryTerms, removeRecent, snippetWindow, topicFacets } from "./search";
+import { highlight, loadRecent, pickResults, pushRecent, queryTerms, removeRecent, snippetWindow, topicFacets } from "./search";
 
 describe("queryTerms", () => {
   it("drops stopwords, keeps the interpreted query's words, longest first", () => {
@@ -62,5 +62,20 @@ describe("recent searches", () => {
     expect(loadRecent(bad)).toEqual([]);
     expect(pushRecent("a", bad)).toEqual(["a"]);
     expect(loadRecent(null)).toEqual([]);
+  });
+});
+
+describe("pickResults", () => {
+  const r = (term: string, ...items: number[]) => ({ term, items });
+  it("shows word matches until the full search is in", () => {
+    expect(pickResults("pricing", { data: r("pri", 9), stale: true }, { data: r("pricing", 1), stale: false })).toEqual({ data: r("pricing", 1), partial: true });
+    expect(pickResults("pricing", { data: r("pricing", 1, 2), stale: false }, { data: r("pricing", 1), stale: false })).toEqual({ data: r("pricing", 1, 2), partial: false });
+  });
+  it("never calls it empty on word matches alone", () => {
+    expect(pickResults("prix", { stale: false }, { data: r("prix"), stale: false })).toEqual({ data: r("prix"), partial: false });
+    expect(pickResults("prix", { data: r("pri", 9), stale: true }, { data: r("prix"), stale: false }).data).toEqual(r("pri", 9));
+  });
+  it("shows nothing for a cleared box", () => {
+    expect(pickResults("", { data: r("a", 1), stale: false }, { data: r("a", 1), stale: false }).data).toBeUndefined();
   });
 });

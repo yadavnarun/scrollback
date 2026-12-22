@@ -10,7 +10,7 @@ import { Button } from "../components/ui/button";
 import { api, type ReelCard as Card } from "../lib/api";
 import { browseApi } from "../lib/browse";
 import { langOf } from "../lib/item";
-import { loadRecent, pushRecent, queryTerms, removeRecent, topicFacets } from "../lib/search";
+import { loadRecent, pickResults, pushRecent, queryTerms, removeRecent, topicFacets } from "../lib/search";
 import { kindLabel } from "../lib/share";
 import { cn } from "../lib/utils";
 import { SearchRow } from "./search/SearchRow";
@@ -27,8 +27,10 @@ export default function Search() {
   const [topic, setTopic] = useState<{ id: number; name: string } | null>(() => {
     const id = Number(params.get("topic")); return id ? { id, name: params.get("tname") || "Topic" } : null;
   });
-  // the query actually searched: the box, settled for 300ms (a cleared box clears at once)
+  // What is searched: the box once it settles (a cleared box clears at once). Saves containing the words show right
+  // away; the full search, which reads for meaning and costs far more, waits for a real pause in typing.
   const [term, setTerm] = useState(initialQ.current.trim());
+  const [fullTerm, setFullTerm] = useState(term);
   const topics = useApi(["topics"], () => api.topics());
   const sources = useApi(["sources"], () => api.sources());
   const stats = useApi(["stats"], () => api.stats());
@@ -39,9 +41,10 @@ export default function Search() {
 
   useEffect(() => {
     const t = q.trim();
-    if (!t) { setTerm(""); return; }
-    const h = setTimeout(() => setTerm(t), 300);
-    return () => clearTimeout(h);
+    if (!t) { setTerm(""); setFullTerm(""); return; }
+    const h = setTimeout(() => setTerm(t), 150);
+    const full = setTimeout(() => setFullTerm(t), 450);
+    return () => { clearTimeout(h); clearTimeout(full); };
   }, [q]);
 
   useEffect(() => {
@@ -53,14 +56,17 @@ export default function Search() {
   }, [term, kind, topic]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Results live in the query cache, so Back from a result shows them at once (no empty list, no second search).
-  const res = useApi(["search", term, kind, topic?.id ?? null], // + { scope } (lib/scope.ts)
-    () => api.search(term, { kinds: kind ? [kind] : undefined, topicIds: topic ? [topic.id] : undefined }).then((r) => ({ ...r, term })),
-    { enabled: !!term, placeholderData: keepPreviousData, staleTime: 5 * 60_000, refetchOnWindowFocus: false });
-  const data = term ? res.data : undefined;
+  const filters = { kinds: kind ? [kind] : undefined, topicIds: topic ? [topic.id] : undefined };
+  const opts = { placeholderData: keepPreviousData, staleTime: 5 * 60_000, refetchOnWindowFocus: false };
+  const res = useApi(["search", fullTerm, kind, topic?.id ?? null], // + { scope } (lib/scope.ts)
+    () => api.search(fullTerm, filters).then((r) => ({ ...r, term: fullTerm })), { enabled: !!fullTerm, ...opts });
+  const words = useApi(["search-words", term, kind, topic?.id ?? null],
+    () => api.search(term, { ...filters, quick: true }).then((r) => ({ ...r, term })), { enabled: !!term, ...opts });
+  const { data, partial } = pickResults(term, { data: res.data, stale: res.isPlaceholderData }, { data: words.data, stale: words.isPlaceholderData });
   const items = data?.items ?? null;
   const shownFor = data?.term ?? "";
   const interpreted = data?.interpreted_as ?? null;
-  const loading = !!term && res.isFetching;
+  const loading = !!term && (res.isFetching || fullTerm !== term);
   const error = term ? res.error : null;
 
   // Remember a search only once the query has settled, not every keystroke.
@@ -75,7 +81,7 @@ export default function Search() {
   const facets = useMemo(() => topicFacets(items ?? []), [items]);
   const haveKinds = new Set((sources.data ?? []).map((s) => s.kind));
   const typing = q.trim() !== shownFor && q.trim() !== "";
-  const stale = !!items && (loading || typing || res.isPlaceholderData);
+  const stale = !!items && (typing || (!partial && (loading || res.isPlaceholderData)));
   const idle = !q.trim();
   const filtered = !!kind || !!topic;
 
@@ -149,6 +155,7 @@ export default function Search() {
             <>
               <div className="mt-3 mb-1 flex flex-wrap items-baseline gap-x-1.5 text-meta text-muted-foreground">
                 <span><span className="tabular font-semibold text-foreground">{items.length}</span> result{items.length > 1 ? "s" : ""}</span>
+                {partial && <span>· looking for related saves…</span>}
                 {interpreted && <span lang={langOf(interpreted)}>· searched for “{interpreted}”</span>}
               </div>
               <List>{items.map((r, i) => <SearchRow key={r.id} r={r} terms={terms}

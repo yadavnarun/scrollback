@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select, text, tuple_
 from sqlalchemy.orm import Session
 
-from app.api.schemas import reel_card, reel_detail
+from app.api.schemas import card_options, reel_card, reel_detail
 from app.config import get_settings
 from app.models import Collection, ReelLink, Topic, ReelCollection, User, UserNote, VaultItem, VaultMember
 from app.pipeline.steps import can_retry, reprocess_all, retry_reel
@@ -397,7 +397,7 @@ def list_reels(topic_id: int | None = None, status: str | None = None, kind: str
             raise HTTPException(status_code=422, detail="Bad cursor")
         q = q.where(tuple_(Reel.created_at, Reel.id) < tuple_(ts, rid))
     limit = max(1, min(limit, 200))
-    rows = session.scalars(q.order_by(Reel.created_at.desc(), Reel.id.desc()).limit(limit + 1)
+    rows = session.scalars(q.options(*card_options()).order_by(Reel.created_at.desc(), Reel.id.desc()).limit(limit + 1)
                            .offset(0 if cursor else max(0, offset))).all()
     more = len(rows) > limit
     rows = rows[:limit]
@@ -444,7 +444,7 @@ def related(reel_id: int, limit: int = 5, scope: str = "all", user: User = Depen
         if r.d <= get_settings().related_max_distance:
             found.setdefault(r.reel_id, {"link_reason": None, "link_kind": None})
     ids = list(found)
-    reels = {r.id: r for r in session.scalars(select(Reel).where(Reel.id.in_(ids), Reel.status == "ready", visible(sc)))}
+    reels = {r.id: r for r in session.scalars(select(Reel).options(*card_options()).where(Reel.id.in_(ids), Reel.status == "ready", visible(sc)))}
     items = [reel_card(reels[i], user.id) | found[i] for i in ids if i in reels]
     return {"items": items[:max(limit, sum(1 for x in items if x["link_reason"]))][:20]}
 

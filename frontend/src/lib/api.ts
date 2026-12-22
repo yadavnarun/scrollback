@@ -191,6 +191,7 @@ export const api = {
   patchReel: (id: number, body: { note?: string; tags?: string[]; topic_ids?: number[] }) =>
     req<ReelDetail>(`/api/reels/${id}`, { method: "PATCH", body: json(body) }),
   retry: (id: number) => req<ReelCard>(`/api/reels/${id}/retry`, { method: "POST" }),
+  retryFailed: () => req<{ queued: number; skipped: number }>("/api/reels/retry-failed", { method: "POST" }),
   deleteReel: (id: number) => req(`/api/reels/${id}`, { method: "DELETE" }),
   reprocessAll: (fromStep: "understand" | "media" = "understand") => req<{ queued: number }>(`/api/reels/reprocess-all?from_step=${fromStep}`, { method: "POST" }),
   topics: () => req<Topic[]>("/api/topics"),

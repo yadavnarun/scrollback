@@ -560,3 +560,19 @@ def test_profiles_are_per_user(world, db_session):
     assert "quokka" not in owner_context(db_session, world.owner_id)
     assert world.bob.get("/api/profile").json()["markdown"] == "Bob likes quokkas"
     assert world.owner.get("/api/profile").json()["markdown"] == ""
+
+
+def test_retry_failed_only_touches_saves_you_can_edit(db_session, world):
+    w = world
+    for r in (w.p, w.b, w.s):
+        r.status, r.error_code = "failed", "ai"
+    db_session.flush()
+
+    def statuses():
+        for r in (w.p, w.b, w.s):
+            db_session.refresh(r)
+        return [r.status for r in (w.p, w.b, w.s)]
+    assert w.carol.post("/api/reels/retry-failed").json() == {"queued": 0, "skipped": 0}  # only views Team
+    assert statuses() == ["failed", "failed", "failed"]
+    assert w.bob.post("/api/reels/retry-failed").json() == {"queued": 2, "skipped": 0}
+    assert statuses() == ["failed", "queued", "queued"]

@@ -56,6 +56,21 @@ def test_retry(authed, db_session):
     assert db_session.scalar(select(Job).where(Job.reel_id == r2.id)) is not None
 
 
+def test_retry_failed_skips_what_would_fail_again(authed, db_session, monkeypatch):
+    r1, r2, *_ = _seed(db_session)
+    gone = Reel(source_key="L3", url="https://x.com/a/status/3", kind="x", status="failed", error_code="gone")
+    reddit = Reel(source_key="L4", url="https://reddit.com/4", kind="reddit", status="failed", error_code="reddit_key")
+    db_session.add_all([gone, reddit]); db_session.flush()
+    monkeypatch.setattr(get_settings(), "reddit_client_id", None)
+    assert authed.post("/api/reels/retry-failed").json() == {"queued": 1, "skipped": 2}
+    for r in (r1, r2, gone, reddit):
+        db_session.refresh(r)
+    assert [r.status for r in (r1, r2, gone, reddit)] == ["ready", "queued", "failed", "failed"]
+    monkeypatch.setattr(get_settings(), "reddit_client_id", "id")
+    monkeypatch.setattr(get_settings(), "reddit_client_secret", "secret")
+    assert authed.post("/api/reels/retry-failed").json() == {"queued": 1, "skipped": 1}
+
+
 def test_delete_removes_files(authed, db_session):
     r1, *_ = _seed(db_session)
     d = Storage(get_settings().data_dir).reel_dir(r1.id)

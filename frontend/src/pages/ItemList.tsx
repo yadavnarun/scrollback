@@ -98,6 +98,17 @@ export default function ItemList() {
     try { await api.synthesize(d.id, d.synthesis_vault_id); toast("Writing it — this page updates when it's ready"); }
     catch (e) { clearRun(runKey); rerender(); toast(errorText(e) ?? "Couldn't start it"); }
   }
+  const [retrying, setRetrying] = useState(false);
+  async function retryAll() {
+    setRetrying(true);
+    try {
+      const r = await api.retryFailed();
+      const rest = r.skipped ? `${r.skipped} would only fail again (the reason is on each one)` : "";
+      toast(r.queued ? `Trying ${savedCount(r.queued)} again${rest ? `. ${rest}` : ""}` : rest || "Nothing to retry");
+      feed.reload();
+    } catch (e) { toast(errorText(e) ?? "Couldn't retry them"); }
+    finally { setRetrying(false); }
+  }
   const writing = !!detail.data && runPending(runKey, detail.data.synthesis_at);
 
   // Missing or bogus targets resolve to a not-found page, never an endless skeleton or "SOURCE / nope / 0 items".
@@ -146,6 +157,11 @@ export default function ItemList() {
             <span className="inline-flex items-center gap-1.5">mostly in{mostlyIn.map((t, i) => <span key={t.id} className="inline-flex">{i > 0 && <span className="mr-1.5">,</span>}<TopicTag t={t} /></span>)}</span>
           )}
         </Dots>
+        {query.status === "failed" && feed.items.some((r) => r.status === "failed" && r.error_code !== "gone") && (
+          <Button variant="secondary" className="mt-4" onClick={retryAll} disabled={retrying} aria-busy={retrying}>
+            {retrying ? <Spinner /> : <RotateCw />}Retry all
+          </Button>
+        )}
       </header>
 
       {suggested > 0 && (

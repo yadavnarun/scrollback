@@ -361,7 +361,8 @@ def _forget_reuse(features: dict | None, from_step: str | None) -> dict:
     return feats
 
 
-def retry_reel(session: Session, reel_id: int, from_step: str | None = None) -> Reel | None:
+def retry_reel(session: Session, reel_id: int, from_step: str | None = None,
+               priority: int | None = None) -> Reel | None:
     reel = session.get(Reel, reel_id)
     if reel is None:
         return None
@@ -369,9 +370,17 @@ def retry_reel(session: Session, reel_id: int, from_step: str | None = None) -> 
         reel.current_step = from_step
     reel.status, reel.error, reel.error_code, reel.error_detail = "queued", None, None, None
     reel.features = {**_forget_reuse(reel.features, from_step), "auto_retries": 0}
-    jobs.enqueue(session, reel.id, run_after=datetime.now(timezone.utc))  # runs now, even during an auto-retry wait
+    # runs now, even during an auto-retry wait
+    jobs.enqueue(session, reel.id, run_after=datetime.now(timezone.utc), priority=priority)
     session.commit()
     return reel
+
+
+def can_retry(reel: Reel, settings) -> bool:
+    """Whether trying a failed save again could work without the user changing something first."""
+    if reel.error_code == "gone":
+        return False
+    return reel.error_code != "reddit_key" or bool(settings.reddit_client_id and settings.reddit_client_secret)
 
 
 def reprocess_all(session: Session, from_step: str = "understand") -> int:
@@ -382,7 +391,7 @@ def reprocess_all(session: Session, from_step: str = "understand") -> int:
         r.status, r.current_step = "queued", from_step
         if from_step == "craft":
             r.features = _forget_reuse(r.features, from_step)
-        jobs.enqueue(session, r.id)
+        jobs.enqueue(session, r.id, priority=jobs.IMPORT_PRIORITY)  # behind anything shared meanwhile
     session.commit()
     return len(reels)
 

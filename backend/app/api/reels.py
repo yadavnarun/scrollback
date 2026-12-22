@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.api.schemas import reel_card, reel_detail
 from app.config import get_settings
-from app.models import Collection, ReelLink, Topic, ReelCollection, User, UserNote
-from app.pipeline.steps import reprocess_all, retry_reel
+from app.models import Collection, ReelLink, Topic, ReelCollection, User, UserNote, VaultItem, VaultMember
+from app.pipeline.steps import can_retry, reprocess_all, retry_reel
 from app.storage import Storage
 
 from app import jobs
@@ -457,6 +457,19 @@ def reprocess(from_step: str = "understand", owner: User = Depends(require_owner
         return {"queued": reprocess_all(session, from_step)}
     except ValueError:
         raise HTTPException(status_code=422, detail="Unknown step")
+
+
+@router.post("/retry-failed")
+def retry_failed(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """Try the user's failed saves again, behind anything shared meanwhile. Skips the ones that would only fail again
+    (deleted posts, Reddit without its key)."""
+    editable = select(VaultItem.reel_id).join(VaultMember, VaultMember.vault_id == VaultItem.vault_id).where(
+        VaultMember.user_id == user.id, VaultMember.role.in_(("editor", "owner")))
+    failed = session.scalars(select(Reel).where(Reel.status == "failed", Reel.id.in_(editable)).order_by(Reel.id)).all()
+    again = [r.id for r in failed if can_retry(r, get_settings())]
+    for reel_id in again:
+        retry_reel(session, reel_id, priority=jobs.IMPORT_PRIORITY)
+    return {"queued": len(again), "skipped": len(failed) - len(again)}
 
 
 def _detail(session: Session, reel: Reel, user: User) -> dict:

@@ -398,7 +398,7 @@ export default function Settings() {
                 const n = st?.ready;
                 if (!await confirmDialog({
                   title: `Re-run understanding on ${n != null ? `all ${n} saves` : "every save"}?`,
-                  body: `Key points, topics and summaries are written again by ${aiName}. Your notes, stars and Recall progress stay.`,
+                  body: `Key points, topics and summaries are written again by ${aiName}. Your notes, stars and Recall progress stay. A large library can take hours; anything you share meanwhile goes first.`,
                   confirm: "Re-run understanding",
                 })) return;
                 try { const r = await api.reprocessAll(); toast(`Queued ${r.queued} save${r.queued === 1 ? "" : "s"}`); } catch (e) { toast(msg(e)); }
@@ -407,7 +407,7 @@ export default function Settings() {
                 const n = st?.ready;
                 if (!await confirmDialog({
                   title: `Re-process ${n != null ? `all ${n} saves` : "every save"} from scratch?`,
-                  body: `Audio and frames are read again with the newest speech recognition and on-screen text, then ${aiName} understands each one again. Takes a few minutes.`,
+                  body: `Audio and frames are read again with the newest speech recognition and on-screen text, then ${aiName} understands each one again. Allow about a minute per save; anything you share meanwhile goes first.`,
                   confirm: "Re-run everything",
                 })) return;
                 try { const r = await api.reprocessAll("media"); toast(`Queued ${r.queued} save${r.queued === 1 ? "" : "s"}`); } catch (e) { toast(msg(e)); }
